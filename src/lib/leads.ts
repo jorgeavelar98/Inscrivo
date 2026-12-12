@@ -8,6 +8,8 @@
  * (inscrivo.lead_facets), so a new category added in InscrivoSites shows up with no change.
  */
 
+import type { Tone } from '@/components/ui/tones'
+
 export const LEAD_STATUSES = ['new', 'contacted', 'interested', 'not_interested', 'do_not_contact', 'converted'] as const
 export type LeadStatus = (typeof LEAD_STATUSES)[number]
 
@@ -20,15 +22,13 @@ export const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
   converted: 'Converted',
 }
 
-export function leadStatusBadgeClass(status: LeadStatus): string {
-  switch (status) {
-    case 'new': return 'bg-blue-100 text-blue-800'
-    case 'contacted': return 'bg-yellow-100 text-yellow-800'
-    case 'interested': return 'bg-purple-100 text-purple-800'
-    case 'not_interested': return 'bg-gray-100 text-gray-700'
-    case 'do_not_contact': return 'bg-red-100 text-red-800'
-    case 'converted': return 'bg-green-100 text-green-800'
-  }
+export const LEAD_STATUS_TONES: Record<LeadStatus, Tone> = {
+  new: 'info',
+  contacted: 'warning',
+  interested: 'highlight',
+  not_interested: 'neutral',
+  do_not_contact: 'danger',
+  converted: 'success',
 }
 
 export const LEAD_WEBSITE_TYPES = ['instagram', 'facebook', 'listing', 'no-website', 'broken'] as const
@@ -40,6 +40,15 @@ export const WEBSITE_TYPE_LABELS: Record<LeadWebsiteType, string> = {
   listing: 'Listing page',
   'no-website': 'No website',
   broken: 'Broken site',
+}
+
+/** No website is the best opening for a pitch, so it stands out; a broken site is a close second. */
+export const WEBSITE_TYPE_TONES: Record<LeadWebsiteType, Tone> = {
+  instagram: 'neutral',
+  facebook: 'neutral',
+  listing: 'neutral',
+  'no-website': 'highlight',
+  broken: 'warning',
 }
 
 /** "beauty" → "Beauty", "home-services" → "Home services". */
@@ -105,10 +114,12 @@ export const LEADS_PAGE_SIZE = 50
 
 /** Everything the Leads page filters on. It lives in the URL, so a filtered view can be bookmarked or shared. */
 export interface LeadFilters {
-  status: LeadStatus | null
-  category: string | null
-  /** "City, ST" — see formatLocation() */
-  location: string | null
+  /** Show only these statuses; empty shows every status */
+  status: LeadStatus[]
+  /** Show only these categories; empty shows every category */
+  category: string[]
+  /** "City, ST" — see formatLocation(); empty shows every location */
+  location: string[]
   /** An assignee name, or UNASSIGNED */
   assignee: string | null
   q: string
@@ -119,9 +130,9 @@ export interface LeadFilters {
 }
 
 export const DEFAULT_LEAD_FILTERS: LeadFilters = {
-  status: null,
-  category: null,
-  location: null,
+  status: [],
+  category: [],
+  location: [],
   assignee: null,
   q: '',
   due: false,
@@ -147,20 +158,33 @@ function first(value: string | string[] | undefined): string {
   return (v ?? '').trim().slice(0, 100)
 }
 
+/** Every value of a repeated query param (`?x=a&x=b`), untouched: for values that may contain commas. */
+function all(value: string | string[] | undefined): string[] {
+  const raw = Array.isArray(value) ? value : [value ?? '']
+  return raw.map((v) => v.trim().slice(0, 100)).filter(Boolean)
+}
+
+/** A query value as a list: `a,b`, `?x=a&x=b` and `?x=a,b&x=c` all read as their separate values. */
+function list(value: string | string[] | undefined): string[] {
+  const raw = Array.isArray(value) ? value : [value ?? '']
+  return raw.flatMap((v) => v.split(',')).map((v) => v.trim().slice(0, 100)).filter(Boolean)
+}
+
 function isOneOf<T extends string>(list: readonly T[], value: string): value is T {
   return (list as readonly string[]).includes(value)
 }
 
 /** Reads the filters from page searchParams. Unknown or malformed values fall back to the defaults. */
 export function parseLeadFilters(params: SearchParams): LeadFilters {
-  const status = first(params.status)
+  const statuses = list(params.status)
   const sort = first(params.sort)
   const page = Number(first(params.page))
-  const location = first(params.location)
   return {
-    status: isOneOf(LEAD_STATUSES, status) ? status : null,
-    category: first(params.category) || null,
-    location: location && parseLocation(location) ? location : null,
+    // Unknown names are dropped, duplicates collapse, and the order is always the canonical one
+    status: LEAD_STATUSES.filter((s) => statuses.includes(s)),
+    category: Array.from(new Set(all(params.category))).slice(0, 50),
+    // Repeated ?location= params. Values that aren't "City, ST" are dropped and duplicates collapse.
+    location: Array.from(new Set(all(params.location))).filter((l) => parseLocation(l)).slice(0, 50),
     assignee: first(params.assignee) || null,
     q: first(params.q),
     due: first(params.due) === '1',
@@ -172,15 +196,16 @@ export function parseLeadFilters(params: SearchParams): LeadFilters {
 /** The inverse of parseLeadFilters: a query string with the defaults left out. */
 export function toLeadsQueryString(filters: LeadFilters): string {
   const params = new URLSearchParams()
-  if (filters.status) params.set('status', filters.status)
-  if (filters.category) params.set('category', filters.category)
-  if (filters.location) params.set('location', filters.location)
+  if (filters.status.length > 0) params.set('status', filters.status.join(','))
+  for (const category of filters.category) params.append('category', category)
+  for (const location of filters.location) params.append('location', location)
   if (filters.assignee) params.set('assignee', filters.assignee)
   if (filters.q) params.set('q', filters.q)
   if (filters.due) params.set('due', '1')
   if (filters.sort !== DEFAULT_LEAD_FILTERS.sort) params.set('sort', filters.sort)
   if (filters.page > 1) params.set('page', String(filters.page))
-  const qs = params.toString()
+  // Commas are fine in a query string, and `status=new,contacted` reads better than `%2C`
+  const qs = params.toString().replace(/%2C/g, ',')
   return qs ? `?${qs}` : ''
 }
 

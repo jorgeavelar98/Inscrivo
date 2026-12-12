@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useTranslation } from "@/lib/i18n";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { CtaButton } from "@/components/CtaButton";
+import { Wordmark } from "@/components/ui/Wordmark";
 
 export function Navbar() {
   const { t } = useTranslation();
@@ -13,11 +14,8 @@ export function Navbar() {
   return (
     <header className="fixed inset-x-0 top-0 z-50 border-b border-border/70 bg-background/85 backdrop-blur-md">
       <nav className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-        <Link
-          href="#top"
-          className="text-xl font-extrabold tracking-tight text-primary"
-        >
-          Inscrivo<span className="text-accent">.</span>
+        <Link href="#top">
+          <Wordmark />
         </Link>
 
         {/* Desktop links */}

@@ -27,6 +27,11 @@ function selectLeads(supabase: OperatorClient, columns: string, options?: { coun
 }
 type LeadsQuery = ReturnType<typeof selectLeads>
 
+/** A value as a quoted PostgREST filter literal, so commas, parentheses and dots in it are just text. */
+function quoteFilterValue(value: string): string {
+  return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
+}
+
 /**
  * Applies the page's filters to a leads query — the one place filter logic lives, so the row list
  * and the status counts can never disagree. `skipStatus` is for the per-status counts.
@@ -37,11 +42,13 @@ function applyLeadFilters(
   { skipStatus = false }: { skipStatus?: boolean } = {},
 ): LeadsQuery {
   let q = query
-  if (filters.status && !skipStatus) q = q.eq('status', filters.status)
-  if (filters.category) q = q.eq('category', filters.category)
-  if (filters.location) {
-    const location = parseLocation(filters.location)
-    if (location) q = q.eq('city', location.city).eq('state', location.state)
+  if (filters.status.length > 0 && !skipStatus) q = q.in('status', filters.status)
+  if (filters.category.length > 0) q = q.in('category', filters.category)
+  const locations = filters.location.flatMap((l) => parseLocation(l) ?? [])
+  if (locations.length > 0) {
+    // A lead matches if its city and state are any one of the chosen pairs. Values are quoted
+    // because a city can contain characters that are syntax in a PostgREST or() filter.
+    q = q.or(locations.map((l) => `and(city.eq.${quoteFilterValue(l.city)},state.eq.${quoteFilterValue(l.state)})`).join(','))
   }
   if (filters.assignee === UNASSIGNED) q = q.is('assigned_to', null)
   else if (filters.assignee) q = q.eq('assigned_to', filters.assignee)
@@ -94,6 +101,17 @@ export async function getStatusCounts(filters: LeadFilters): Promise<Record<Lead
   return Object.fromEntries(results) as Record<LeadStatus, number>
 }
 
+/** How many leads have a follow-up due today or earlier, under every filter except the status one. */
+export async function getFollowUpsDueCount(filters: LeadFilters): Promise<number> {
+  const { count, error } = await applyLeadFilters(
+    selectLeads(createOperatorClient(), 'place_id', { count: 'exact', head: true }),
+    { ...filters, due: true },
+    { skipStatus: true },
+  )
+  if (error) throw new Error(`Failed to count follow-ups due: ${error.message}`)
+  return count ?? 0
+}
+
 export interface LeadFacets {
   categories: string[]
   /** "City, ST" */
@@ -119,7 +137,8 @@ export async function getLeadFacets(): Promise<LeadFacets> {
   const sorted = (values: string[]) => [...values].sort((a, b) => a.localeCompare(b))
   return {
     categories: sorted(facets.categories),
-    locations: sorted(facets.locations.map((l) => formatLocation(l.city, l.state))),
+    // A Set so a location can never be listed twice, whatever the database function returns
+    locations: sorted(Array.from(new Set(facets.locations.map((l) => formatLocation(l.city, l.state))))),
     assignees: sorted(facets.assignees),
   }
 }

@@ -27,6 +27,24 @@
   --color-foreground: #14241c;
   --color-muted: #586660;
   --color-border: #e4e2da;
+
+  /*
+   * Status tones (badges, stat icons, alerts). Each has a strong color for text and icons and
+   * a soft one for backgrounds; the pair passes WCAG AA. Tuned to sit with the forest + gold
+   * palette rather than stock Tailwind hues. Pick tones through src/components/ui/tones.ts.
+   */
+  --color-success: #1f6b44;
+  --color-success-soft: #e3f1e8;
+  --color-warning: #9a4f12;
+  --color-warning-soft: #fcebd9;
+  --color-danger: #a13a29;
+  --color-danger-soft: #f9e4df;
+  --color-info: #285c68;
+  --color-info-soft: #e0eef1;
+  --color-highlight: #6b4a0c;
+  --color-highlight-soft: #f6e7c2;
+  --color-neutral: #586660;
+  --color-neutral-soft: #eeede6;
 }
 
 @theme inline {
@@ -42,6 +60,19 @@
   --color-foreground: var(--color-foreground);
   --color-muted: var(--color-muted);
   --color-border: var(--color-border);
+
+  --color-success: var(--color-success);
+  --color-success-soft: var(--color-success-soft);
+  --color-warning: var(--color-warning);
+  --color-warning-soft: var(--color-warning-soft);
+  --color-danger: var(--color-danger);
+  --color-danger-soft: var(--color-danger-soft);
+  --color-info: var(--color-info);
+  --color-info-soft: var(--color-info-soft);
+  --color-highlight: var(--color-highlight);
+  --color-highlight-soft: var(--color-highlight-soft);
+  --color-neutral: var(--color-neutral);
+  --color-neutral-soft: var(--color-neutral-soft);
 
   --font-sans: var(--font-inter), system-ui, sans-serif;
 }

@@ -27,3 +27,23 @@ export function todayForOperators(): string {
     day: '2-digit',
   }).format(new Date())
 }
+
+const usd = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 0,
+})
+
+/** Whole dollars from cents: 9900 → "$99", 118800 → "$1,188"; an em dash when there's no amount. */
+export function formatCurrency(cents: number | null): string {
+  return cents == null ? '—' : usd.format(cents / 100)
+}
+
+/**
+ * A link target from a value that may be a bare domain ("example.com", as custom_domain is stored).
+ * Without a scheme the browser reads it as a path on the current site, so https:// is added.
+ */
+export function toExternalUrl(value: string): string {
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `https://${value}`
+}

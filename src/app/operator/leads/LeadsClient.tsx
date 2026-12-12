@@ -2,6 +2,11 @@
 
 import { useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
+import { Button } from '@/components/ui/Button'
+import { SearchInput, ToggleButton } from '@/components/ui/Field'
+import { Icon } from '@/components/ui/Icon'
+import { MultiSelect } from '@/components/ui/MultiSelect'
+import { Select } from '@/components/ui/Select'
 import {
   LEAD_SORTS,
   LEAD_SORT_LABELS,
@@ -13,22 +18,22 @@ import {
   toLeadsQueryString,
   type LeadFilters,
   type LeadRow as Lead,
-  type LeadSort,
   type LeadStatus,
 } from '@/lib/leads'
 import DataTable from '../_components/DataTable'
-import FilterPills from '../_components/FilterPills'
-import LeadRow from './LeadRow'
+import PageHeader from '../_components/PageHeader'
+import Pagination from '../_components/Pagination'
+import { StatCard, StatGrid } from '../_components/StatCard'
+import Toolbar from '../_components/Toolbar'
+import { leadColumns, useLeadRow } from './leadColumns'
 
 const ALL = 'all'
-
-const selectClass =
-  'text-sm bg-white border border-gray-200 rounded px-2 py-1.5 text-gray-700 hover:border-gray-400 focus:outline-none focus:ring-1 focus:ring-blue-500'
 
 export default function LeadsClient({
   leads,
   total,
   counts,
+  dueCount,
   filters,
   categories,
   locations,
@@ -39,6 +44,8 @@ export default function LeadsClient({
   leads: Lead[]
   total: number
   counts: Record<LeadStatus, number>
+  /** Leads with a follow-up due, under every filter except status (like `counts`) */
+  dueCount: number
   filters: LeadFilters
   categories: string[]
   locations: string[]
@@ -82,151 +89,142 @@ export default function LeadsClient({
     searchTimer.current = setTimeout(() => navigate({ q: value.trim() }), 300)
   }
 
-  const showAssignees = assignees.length > 0
   const allCount = LEAD_STATUSES.reduce((sum, s) => sum + counts[s], 0)
-  const pills = [
-    { key: ALL, label: 'All', count: allCount },
-    ...LEAD_STATUSES.map((s) => ({ key: s, label: LEAD_STATUS_LABELS[s], count: counts[s] })),
-  ]
+  const statusOptions = LEAD_STATUSES.map((s) => ({ value: s, label: LEAD_STATUS_LABELS[s], count: counts[s] }))
+  const onlyStatus = (status: LeadStatus) => filters.status.length === 1 && filters.status[0] === status
 
-  const firstShown = total === 0 ? 0 : (filters.page - 1) * LEADS_PAGE_SIZE + 1
-  const lastShown = Math.min(filters.page * LEADS_PAGE_SIZE, total)
   const hasFilters = toLeadsQueryString({ ...filters, page: 1, sort: 'reviews' }) !== ''
+  // The stat cards and pills count across every filter except status
+  const hasCountFilters = toLeadsQueryString({ ...filters, status: [], page: 1, sort: 'reviews' }) !== ''
 
-  const columns = [
-    'Business',
-    'Category',
-    'Phone',
-    'Website',
-    'Rating',
-    'Status',
-    ...(showAssignees ? ['Assigned'] : []),
-    'Follow-up',
-    'Notes',
-    'Onboard',
-    'Found',
-  ]
+  const columns = leadColumns({ assignees, today })
 
   return (
     <>
-      <div className="mb-3">
-        <FilterPills
-          pills={pills}
-          active={filters.status ?? ALL}
-          onSelect={(key) => navigate({ status: key === ALL ? null : (key as LeadStatus) })}
-        />
-      </div>
+      <PageHeader title="Leads" description="Local businesses found by find-leads, ready to pitch." />
 
-      <div className="flex gap-2 mb-4 flex-wrap items-center">
-        <input
-          type="search"
+      <StatGrid>
+        <StatCard
+          label="Leads"
+          value={allCount.toLocaleString('en-US')}
+          hint={hasCountFilters ? 'Matching your filters' : 'In the pipeline'}
+          icon="target"
+          tone="info"
+        />
+        <StatCard
+          label="Follow-ups due"
+          value={dueCount.toLocaleString('en-US')}
+          hint={filters.due ? 'Showing only these' : 'Today or earlier'}
+          icon="clock"
+          tone={dueCount > 0 ? 'warning' : 'neutral'}
+          onClick={() => navigate({ due: !filters.due })}
+          active={filters.due}
+        />
+        <StatCard
+          label="Interested"
+          value={counts.interested.toLocaleString('en-US')}
+          icon="heart"
+          tone="highlight"
+          onClick={() => navigate({ status: onlyStatus('interested') ? [] : ['interested'] })}
+          active={onlyStatus('interested')}
+        />
+        <StatCard
+          label="Converted"
+          value={counts.converted.toLocaleString('en-US')}
+          hint={allCount > 0 ? `${Math.round((counts.converted / allCount) * 100)}% of leads` : undefined}
+          icon="check"
+          tone="success"
+          onClick={() => navigate({ status: onlyStatus('converted') ? [] : ['converted'] })}
+          active={onlyStatus('converted')}
+        />
+      </StatGrid>
+
+      <div className="mb-3">
+        <SearchInput
           value={search}
           onChange={(e) => handleSearchChange(e.target.value)}
           placeholder="Search name, city, phone"
-          className={`${selectClass} w-56`}
+          aria-label="Search leads"
+          className="w-full"
+        />
+      </div>
+
+      <Toolbar>
+        <MultiSelect
+          label="Status"
+          options={statusOptions}
+          value={filters.status}
+          onChange={(status) => navigate({ status })}
         />
 
-        <select
-          value={filters.category ?? ALL}
-          onChange={(e) => navigate({ category: e.target.value === ALL ? null : e.target.value })}
-          className={selectClass}
-        >
-          <option value={ALL}>All categories</option>
-          {categories.map((c) => (
-            <option key={c} value={c}>{categoryLabel(c)}</option>
-          ))}
-        </select>
+        <MultiSelect
+          label="Category"
+          options={categories.map((c) => ({ value: c, label: categoryLabel(c) }))}
+          value={filters.category}
+          onChange={(category) => navigate({ category })}
+        />
 
-        <select
-          value={filters.location ?? ALL}
-          onChange={(e) => navigate({ location: e.target.value === ALL ? null : e.target.value })}
-          className={selectClass}
-        >
-          <option value={ALL}>All locations</option>
-          {locations.map((l) => (
-            <option key={l} value={l}>{l}</option>
-          ))}
-        </select>
+        <MultiSelect
+          label="Location"
+          options={locations.map((l) => ({ value: l, label: l }))}
+          value={filters.location}
+          onChange={(location) => navigate({ location })}
+        />
 
         {assigneeOptions.length > 0 && (
-          <select
+          <Select
+            label="Assigned"
             value={filters.assignee ?? ALL}
-            onChange={(e) => navigate({ assignee: e.target.value === ALL ? null : e.target.value })}
-            className={selectClass}
-          >
-            <option value={ALL}>Anyone</option>
-            <option value={UNASSIGNED}>Unassigned</option>
-            {assigneeOptions.map((a) => (
-              <option key={a} value={a}>{a}</option>
-            ))}
-          </select>
+            options={[
+              { value: ALL, label: 'Anyone' },
+              { value: UNASSIGNED, label: 'Unassigned' },
+              ...assigneeOptions.map((a) => ({ value: a, label: a })),
+            ]}
+            onChange={(assignee) => navigate({ assignee: assignee === ALL ? null : assignee })}
+          />
         )}
 
-        <label className="flex items-center gap-1.5 text-sm text-gray-700 bg-white border border-gray-200 rounded px-2 py-1.5 cursor-pointer hover:border-gray-400">
-          <input type="checkbox" checked={filters.due} onChange={(e) => navigate({ due: e.target.checked })} />
-          Follow-ups due
-        </label>
-
-        <select
+        <Select
+          label="Sort"
           value={filters.sort}
-          onChange={(e) => navigate({ sort: e.target.value as LeadSort })}
-          className={selectClass}
-        >
-          {LEAD_SORTS.map((s) => (
-            <option key={s} value={s}>{LEAD_SORT_LABELS[s]}</option>
-          ))}
-        </select>
+          options={LEAD_SORTS.map((sort) => ({ value: sort, label: LEAD_SORT_LABELS[sort] }))}
+          onChange={(sort) => navigate({ sort })}
+        />
+
+        <ToggleButton size="sm" icon="clock" pressed={filters.due} onPressedChange={(due) => navigate({ due })}>
+          Follow-ups due
+        </ToggleButton>
 
         {hasFilters && (
-          <button
+          <Button
+            variant="subtle"
+            size="sm"
             onClick={() => {
               setSearch('')
-              navigate({ status: null, category: null, location: null, assignee: null, q: '', due: false })
+              navigate({ status: [], category: [], location: [], assignee: null, q: '', due: false })
             }}
-            className="text-sm text-gray-500 hover:text-gray-900 underline"
           >
+            <Icon name="x" className="h-3.5 w-3.5" />
             Clear filters
-          </button>
+          </Button>
         )}
-      </div>
+      </Toolbar>
 
       <DataTable
         columns={columns}
-        rowCount={leads.length}
+        rows={leads}
+        rowKey={(lead) => lead.place_id}
+        useRow={useLeadRow}
         emptyMessage={hasFilters ? 'No leads match these filters.' : 'No leads yet. Run find-leads in InscrivoSites to add some.'}
         dimmed={isPending}
-      >
-        {leads.map((lead) => (
-          <LeadRow
-            key={lead.place_id}
-            lead={lead}
-            assignees={showAssignees ? assignees : null}
-            today={today}
-          />
-        ))}
-      </DataTable>
+      />
 
-      <div className="flex items-center justify-between mt-3 text-sm text-gray-500">
-        <span>
-          {firstShown}–{lastShown} of {total}
-        </span>
-        <div className="flex gap-2">
-          <button
-            disabled={filters.page <= 1}
-            onClick={() => navigate({ page: filters.page - 1 })}
-            className="px-3 py-1 rounded border border-gray-200 bg-white disabled:opacity-40 hover:border-gray-400"
-          >
-            Previous
-          </button>
-          <button
-            disabled={lastShown >= total}
-            onClick={() => navigate({ page: filters.page + 1 })}
-            className="px-3 py-1 rounded border border-gray-200 bg-white disabled:opacity-40 hover:border-gray-400"
-          >
-            Next
-          </button>
-        </div>
-      </div>
+      <Pagination
+        page={filters.page}
+        pageSize={LEADS_PAGE_SIZE}
+        total={total}
+        onPageChange={(page) => navigate({ page })}
+      />
     </>
   )
 }

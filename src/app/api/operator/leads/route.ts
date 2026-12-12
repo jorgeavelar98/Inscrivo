@@ -1,5 +1,5 @@
 import { type NextRequest } from 'next/server'
-import { checkOperatorCookie } from '@/lib/operator-auth'
+import { readOperatorJson } from '@/lib/operator-api'
 import { createOperatorClient } from '@/lib/supabase-admin'
 import { getAssignees } from '@/lib/leads-server'
 import { isDateOnly, LEAD_STATUSES, type LeadPatch, type LeadStatus } from '@/lib/leads'
@@ -10,19 +10,10 @@ import { isDateOnly, LEAD_STATUSES, type LeadPatch, type LeadStatus } from '@/li
  * client_id to onboarding, so they are never read from the body.
  */
 export async function PATCH(request: NextRequest) {
-  const isAuthed = await checkOperatorCookie()
-  if (!isAuthed) {
-    return Response.json({ error: 'Unauthorized' }, { status: 401 })
-  }
+  const parsed = await readOperatorJson(request)
+  if ('error' in parsed) return parsed.error
 
-  let body: Record<string, unknown>
-  try {
-    body = await request.json()
-  } catch {
-    return Response.json({ error: 'invalid JSON' }, { status: 400 })
-  }
-
-  const { place_id, status, assigned_to, notes, next_follow_up } = body
+  const { place_id, status, assigned_to, notes, next_follow_up } = parsed.body
   if (typeof place_id !== 'string' || !place_id) {
     return Response.json({ error: 'place_id required' }, { status: 400 })
   }

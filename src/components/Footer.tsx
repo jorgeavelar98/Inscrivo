@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useTranslation } from "@/lib/i18n";
 import { LanguageToggle } from "@/components/LanguageToggle";
+import { Wordmark } from "@/components/ui/Wordmark";
 
 export function Footer() {
   const { t } = useTranslation();
@@ -13,8 +14,8 @@ export function Footer() {
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="flex flex-col gap-8 md:flex-row md:items-start md:justify-between">
           <div className="max-w-sm">
-            <p className="text-xl font-extrabold tracking-tight">
-              Inscrivo<span className="text-accent">.</span>
+            <p>
+              <Wordmark tone="light" />
             </p>
             <p className="mt-3 text-sm leading-relaxed text-white/60">
               {t.footer.tagline}
