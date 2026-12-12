@@ -1,6 +1,12 @@
 'use client'
 
-import { useState, useRef } from 'react'
+import { useState } from 'react'
+import { formatDate } from '@/lib/format'
+import BadgeSelect from './_components/BadgeSelect'
+import CopyButton from './_components/CopyButton'
+import DataTable from './_components/DataTable'
+import FilterPills from './_components/FilterPills'
+import InlineNotes from './_components/InlineNotes'
 
 type Client = {
   slug: string
@@ -20,27 +26,9 @@ type Client = {
   operator_token: string | null
 }
 
-function CopyToken({ token }: { token: string }) {
-  const [copied, setCopied] = useState(false)
-
-  function handleCopy() {
-    navigator.clipboard.writeText(token)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1500)
-  }
-
-  return (
-    <button
-      onClick={handleCopy}
-      title={token}
-      className="text-xs font-mono text-gray-400 hover:text-gray-700 mt-0.5 block truncate max-w-40"
-    >
-      {copied ? 'copied!' : `${token.slice(0, 12)}…`}
-    </button>
-  )
-}
-
 const LEAD_STATUSES = ['prospect', 'demo_sent', 'active', 'churned'] as const
+
+const COLUMNS = ['Name + URL', 'Lead Status', 'Owner', 'Subscription', '$/mo', 'Setup Fee', 'Notes', 'Token', 'Since']
 
 const LEAD_LABELS: Record<string, string> = {
   prospect: 'Prospect',
@@ -72,15 +60,6 @@ function subBadgeClass(status: string | null): string {
   }
 }
 
-function formatDate(dateStr: string | null): string {
-  if (!dateStr) return '—'
-  const d = new Date(dateStr)
-  const month = d.toLocaleString('en-US', { month: 'short' })
-  const day = d.getDate()
-  const year = String(d.getFullYear()).slice(2)
-  return `${month} ${day}, '${year}`
-}
-
 async function patchClient(slug: string, patch: { lead_status?: string; notes?: string }) {
   const res = await fetch('/api/operator/update', {
     method: 'PATCH',
@@ -97,13 +76,9 @@ function ClientRow({
   client: Client
   onUpdate: (slug: string, patch: Partial<Client>) => void
 }) {
-  const [editingNotes, setEditingNotes] = useState(false)
-  const [notesBuffer, setNotesBuffer] = useState('')
-  const textareaRef = useRef<HTMLTextAreaElement>(null)
   const liveUrl = client.custom_domain ?? client.preview_url
 
-  async function handleLeadStatusChange(e: React.ChangeEvent<HTMLSelectElement>) {
-    const next = e.target.value
+  async function handleLeadStatusChange(next: string) {
     const prev = client.lead_status
     onUpdate(client.slug, { lead_status: next })
     try {
@@ -113,18 +88,10 @@ function ClientRow({
     }
   }
 
-  function handleNotesClick() {
-    setNotesBuffer(client.notes ?? '')
-    setEditingNotes(true)
-    setTimeout(() => textareaRef.current?.focus(), 0)
-  }
-
-  async function handleNotesBlur() {
-    setEditingNotes(false)
-    if (notesBuffer === (client.notes ?? '')) return
-    onUpdate(client.slug, { notes: notesBuffer })
+  async function handleNotesSave(notes: string) {
+    onUpdate(client.slug, { notes })
     try {
-      await patchClient(client.slug, { notes: notesBuffer })
+      await patchClient(client.slug, { notes })
     } catch {
       onUpdate(client.slug, { notes: client.notes })
     }
@@ -148,17 +115,13 @@ function ClientRow({
       </td>
 
       <td className="px-4 py-3">
-        <select
+        <BadgeSelect
           value={client.lead_status}
+          options={LEAD_STATUSES}
+          labels={LEAD_LABELS}
+          badgeClass={leadBadgeClass}
           onChange={handleLeadStatusChange}
-          className={`text-xs font-semibold px-2 py-1 rounded cursor-pointer border-0 appearance-none ${leadBadgeClass(client.lead_status)}`}
-        >
-          {LEAD_STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {LEAD_LABELS[s]}
-            </option>
-          ))}
-        </select>
+        />
       </td>
 
       <td className="px-4 py-3">
@@ -209,30 +172,16 @@ function ClientRow({
       </td>
 
       <td className="px-4 py-3 w-48">
-        {editingNotes ? (
-          <textarea
-            ref={textareaRef}
-            value={notesBuffer}
-            onChange={(e) => setNotesBuffer(e.target.value)}
-            onBlur={handleNotesBlur}
-            rows={3}
-            className="w-full text-sm border border-gray-300 rounded px-2 py-1 resize-none focus:outline-none focus:ring-1 focus:ring-blue-500"
-          />
-        ) : (
-          <span
-            onClick={handleNotesClick}
-            className="text-sm text-gray-600 cursor-pointer hover:text-gray-900 block min-h-6"
-          >
-            {client.notes || (
-              <span className="text-gray-300 italic text-xs">click to add</span>
-            )}
-          </span>
-        )}
+        <InlineNotes value={client.notes} onSave={handleNotesSave} />
       </td>
 
       <td className="px-4 py-3">
         {client.operator_token ? (
-          <CopyToken token={client.operator_token} />
+          <CopyButton
+            value={client.operator_token}
+            label={`${client.operator_token.slice(0, 12)}…`}
+            className="text-xs font-mono text-gray-400 hover:text-gray-700 mt-0.5 block truncate max-w-40"
+          />
         ) : (
           <span className="text-gray-300 text-xs italic">—</span>
         )}
@@ -261,64 +210,21 @@ export default function OperatorClient({ clients: initialClients }: { clients: C
   const filtered = filter === 'all' ? clients : clients.filter((c) => c.lead_status === filter)
 
   const pills = [
-    { key: 'all', label: 'All' },
-    ...LEAD_STATUSES.map((s) => ({ key: s, label: LEAD_LABELS[s] })),
+    { key: 'all', label: 'All', count: counts.all },
+    ...LEAD_STATUSES.map((s) => ({ key: s, label: LEAD_LABELS[s], count: counts[s] ?? 0 })),
   ]
 
   return (
-    <div className="min-h-screen bg-gray-50 p-6">
-      <div className="max-w-7xl mx-auto">
-        <h1 className="text-2xl font-bold text-gray-900 mb-6">Operator Dashboard</h1>
-
-        <div className="flex gap-2 mb-4 flex-wrap">
-          {pills.map(({ key, label }) => (
-            <button
-              key={key}
-              onClick={() => setFilter(key)}
-              className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
-                filter === key
-                  ? 'bg-gray-900 text-white'
-                  : 'bg-white text-gray-600 border border-gray-200 hover:border-gray-400'
-              }`}
-            >
-              {label}{' '}
-              <span className="opacity-60">({counts[key] ?? 0})</span>
-            </button>
-          ))}
-        </div>
-
-        <div className="bg-white rounded-lg shadow overflow-x-auto">
-          <table className="w-full text-left">
-            <thead>
-              <tr className="border-b border-gray-200">
-                {['Name + URL', 'Lead Status', 'Owner', 'Subscription', '$/mo', 'Setup Fee', 'Notes', 'Token', 'Since'].map(
-                  (col) => (
-                    <th
-                      key={col}
-                      className="px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide whitespace-nowrap"
-                    >
-                      {col}
-                    </th>
-                  ),
-                )}
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.length === 0 ? (
-                <tr>
-                  <td colSpan={9} className="px-4 py-12 text-center text-gray-400">
-                    No clients found.
-                  </td>
-                </tr>
-              ) : (
-                filtered.map((client) => (
-                  <ClientRow key={client.slug} client={client} onUpdate={handleUpdate} />
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+    <>
+      <div className="mb-4">
+        <FilterPills pills={pills} active={filter} onSelect={setFilter} />
       </div>
-    </div>
+
+      <DataTable columns={COLUMNS} rowCount={filtered.length} emptyMessage="No clients found.">
+        {filtered.map((client) => (
+          <ClientRow key={client.slug} client={client} onUpdate={handleUpdate} />
+        ))}
+      </DataTable>
+    </>
   )
 }

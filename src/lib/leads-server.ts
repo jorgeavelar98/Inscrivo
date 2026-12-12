@@ -1,0 +1,143 @@
+// Server only: uses the service-role Supabase client. Client code imports '@/lib/leads' instead.
+import { createOperatorClient } from '@/lib/supabase-admin'
+import { todayForOperators } from '@/lib/format'
+import {
+  LEAD_STATUSES,
+  LEADS_PAGE_SIZE,
+  UNASSIGNED,
+  formatLocation,
+  parseLocation,
+  type LeadFilters,
+  type LeadRow,
+  type LeadStatus,
+} from '@/lib/leads'
+
+/** The columns the Leads page shows, with the client the lead became embedded via leads.client_id. */
+const LEAD_COLUMNS =
+  'place_id, category, name, address, city, state, phone, website_uri, website_type, rating, review_count, first_seen_at, status, assigned_to, notes, next_follow_up, client:clients(slug, name)'
+
+type OperatorClient = ReturnType<typeof createOperatorClient>
+
+/**
+ * Starts a query on inscrivo.leads. `columns` is a plain string so the row and count queries share
+ * one builder type for applyLeadFilters (results are cast to LeadRow rather than type-parsed).
+ */
+function selectLeads(supabase: OperatorClient, columns: string, options?: { count: 'exact'; head?: boolean }) {
+  return supabase.from('leads').select(columns, options)
+}
+type LeadsQuery = ReturnType<typeof selectLeads>
+
+/**
+ * Applies the page's filters to a leads query — the one place filter logic lives, so the row list
+ * and the status counts can never disagree. `skipStatus` is for the per-status counts.
+ */
+function applyLeadFilters(
+  query: LeadsQuery,
+  filters: LeadFilters,
+  { skipStatus = false }: { skipStatus?: boolean } = {},
+): LeadsQuery {
+  let q = query
+  if (filters.status && !skipStatus) q = q.eq('status', filters.status)
+  if (filters.category) q = q.eq('category', filters.category)
+  if (filters.location) {
+    const location = parseLocation(filters.location)
+    if (location) q = q.eq('city', location.city).eq('state', location.state)
+  }
+  if (filters.assignee === UNASSIGNED) q = q.is('assigned_to', null)
+  else if (filters.assignee) q = q.eq('assigned_to', filters.assignee)
+  if (filters.due) q = q.lte('next_follow_up', todayForOperators())
+  // Characters that are syntax in a PostgREST or() filter or a LIKE pattern are dropped, so typed
+  // text can only ever be a search term
+  const search = filters.q.replace(/[,()"*%_\\]/g, ' ').trim()
+  if (search) q = q.or(`name.ilike.*${search}*,city.ilike.*${search}*,phone.ilike.*${search}*`)
+  return q
+}
+
+export type LeadsPage = { rows: LeadRow[]; total: number } | { outOfRange: true }
+
+/** One page of leads for the given filters, plus how many match in total. */
+export async function getLeadsPage(filters: LeadFilters): Promise<LeadsPage> {
+  const supabase = createOperatorClient()
+  const from = (filters.page - 1) * LEADS_PAGE_SIZE
+
+  let query = applyLeadFilters(selectLeads(supabase, LEAD_COLUMNS, { count: 'exact' }), filters)
+  if (filters.sort === 'follow_up') {
+    query = query.order('next_follow_up', { ascending: true, nullsFirst: false }).order('review_count', { ascending: false, nullsFirst: false })
+  } else if (filters.sort === 'newest') {
+    query = query.order('first_seen_at', { ascending: false })
+  } else {
+    query = query.order('review_count', { ascending: false, nullsFirst: false })
+  }
+  // place_id last keeps the order stable between pages when the sort column ties
+  const { data, count, error } = await query.order('place_id').range(from, from + LEADS_PAGE_SIZE - 1)
+
+  // PGRST103: the page is past the last result (e.g. a bookmarked page 4 after leads were filtered away)
+  if (error?.code === 'PGRST103') return { outOfRange: true }
+  if (error) throw new Error(`Failed to load leads: ${error.message}`)
+  return { rows: (data ?? []) as unknown as LeadRow[], total: count ?? 0 }
+}
+
+/** How many leads have each status, under every filter except the status one. */
+export async function getStatusCounts(filters: LeadFilters): Promise<Record<LeadStatus, number>> {
+  const supabase = createOperatorClient()
+  const results = await Promise.all(
+    LEAD_STATUSES.map(async (status) => {
+      const { count, error } = await applyLeadFilters(
+        selectLeads(supabase, 'place_id', { count: 'exact', head: true }),
+        filters,
+        { skipStatus: true },
+      ).eq('status', status)
+      if (error) throw new Error(`Failed to count leads: ${error.message}`)
+      return [status, count ?? 0] as const
+    }),
+  )
+  return Object.fromEntries(results) as Record<LeadStatus, number>
+}
+
+export interface LeadFacets {
+  categories: string[]
+  /** "City, ST" */
+  locations: string[]
+  /** Names leads are currently assigned to (may include people no longer in OPERATOR_ASSIGNEES) */
+  assignees: string[]
+}
+
+/**
+ * The filter dropdown options, from the inscrivo.lead_facets() function (InscrivoSites migration 017).
+ * It returns one small jsonb value sized by the distinct values, so no option is lost to the
+ * 1000-row response cap. If the function is missing or fails, the page still works, just without
+ * dropdown options.
+ */
+export async function getLeadFacets(): Promise<LeadFacets> {
+  const { data, error } = await createOperatorClient().rpc('lead_facets')
+  if (error || !data) {
+    console.warn(`[leads] Could not load filter options from lead_facets(): ${error?.message ?? 'no data'}`)
+    return { categories: [], locations: [], assignees: [] }
+  }
+
+  const facets = data as { categories: string[]; locations: { city: string; state: string }[]; assignees: string[] }
+  const sorted = (values: string[]) => [...values].sort((a, b) => a.localeCompare(b))
+  return {
+    categories: sorted(facets.categories),
+    locations: sorted(facets.locations.map((l) => formatLocation(l.city, l.state))),
+    assignees: sorted(facets.assignees),
+  }
+}
+
+let warnedNoAssignees = false
+
+/**
+ * The people leads can be assigned to, from OPERATOR_ASSIGNEES (comma-separated names), so no
+ * names live in code. Empty when unset: the page then hides assignment rather than failing.
+ */
+export function getAssignees(): string[] {
+  const names = (process.env.OPERATOR_ASSIGNEES ?? '')
+    .split(',')
+    .map((name) => name.trim())
+    .filter(Boolean)
+  if (names.length === 0 && !warnedNoAssignees) {
+    console.warn('[leads] OPERATOR_ASSIGNEES is not set — lead assignment is hidden. Set it to a comma-separated list of names.')
+    warnedNoAssignees = true
+  }
+  return names
+}

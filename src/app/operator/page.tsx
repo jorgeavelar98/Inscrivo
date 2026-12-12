@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import { checkOperatorCookie } from '@/lib/operator-auth'
 import { createOperatorClient } from '@/lib/supabase-admin'
 import OperatorClient from './OperatorClient'
+import Unauthorized from './_components/Unauthorized'
 
 export default async function OperatorPage({
   searchParams,
@@ -19,13 +20,7 @@ export default async function OperatorPage({
   }
 
   const isAuthed = await checkOperatorCookie()
-  if (!isAuthed) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <p className="text-gray-500 text-sm">Unauthorized</p>
-      </div>
-    )
-  }
+  if (!isAuthed) return <Unauthorized />
 
   const supabase = createOperatorClient()
 
