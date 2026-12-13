@@ -134,7 +134,9 @@ As built: operators are recognized from `OPERATOR_EMAILS` (one source of truth) 
   - DB: an operator can update business B, a non-operator can't, and an accepted invite creates a membership.
 - **Hosted:** sending invites to the 3 migrated owners and adding operators are hosted writes, so I ask before doing either.
 
-### W2. Branded dashboard chrome — before Phase 3 — S/M
+### W2. Branded dashboard chrome — before Phase 3 — S/M — ✅ built 2026-12-12
+
+As built: `src/lib/branding/chrome.ts` (`dashboardChrome`, `dashboardChromeVars`, tested on every preset) feeds `--chrome-*` tokens; `AppShell` uses them, so `/ops` keeps the platform colors. The business switcher *is* the sidebar header (logo or monogram plus name in the brand font, two lines max; one line in the mobile bar), and lists each business with its own mark. Tabs read the business name (`%s · <name>` for pages that set a title) with the logo as favicon. "Powered by" sits under the sidebar footer and hides with `removeBadge`. `BrandPreview` shows the first featured item, or a per-vertical sample. Operator invites now reply to `PLATFORM.email.support`.
 - **Data:** none.
 - **UI and logic:** section 2, sketch B.
 - **i18n:** `nav.ownerDashboard` (replaces the subtitle) and `common.poweredBy` (already exists).
@@ -197,6 +199,8 @@ As built: operators are recognized from `OPERATOR_EMAILS` (one source of truth) 
 Videos, brands & materials, service area list and map, nav customization, legal page templates (needed with booking PII), staged publish with drafts, Spanish content (`*_es`), QR code and a contact form.
 
 ## 4. Open questions
+
+Answered 2026-12-12: 1 → option B; 2 → automatic, with banner and activity log (built in W1); 3 → yes, `removeBadge` hides the dashboard credit too; 4 → manual entry only; 5 → drop for now; 6 → keep live saves; 7 → done in W1 (see PLAN.md).
 
 1. Branding scope: is option B (the whole dashboard's chrome while a business is selected) right, rather than the Website section only?
 2. Operator access: should operators automatically get edit access to every business (audited, with a banner)? Or only to businesses whose owner grants it?

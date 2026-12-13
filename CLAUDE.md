@@ -25,7 +25,7 @@ One Next.js app serves the marketing site, the owner dashboard, the operator con
 ## Conventions
 
 - **Brand and URLs:** never hard-code "Inscrivo", domains or emails. Use `PLATFORM` and `marketingUrl`/`appUrl`/`tenantUrl` from `src/lib/brand.ts`.
-- **Styling:** platform UI uses the platform palette (`primary`, `accent`, …). Tenant sites use only tenant tokens (`bg-brand`, `text-site-text`, `bg-site-surface`, `font-heading`, `rounded-site`, …). `brandCssVars()` in `src/lib/branding/css.ts` sets those tokens per business.
+- **Styling:** platform UI uses the platform palette (`primary`, `accent`, …). Tenant sites use only tenant tokens (`bg-brand`, `text-site-text`, `bg-site-surface`, `font-heading`, `rounded-site`, …). `brandCssVars()` in `src/lib/branding/css.ts` sets those tokens per business. The dashboard's chrome (sidebar, mobile bar, switcher) uses `bg-chrome`, `text-chrome-fg`, `bg-chrome-accent`, `font-chrome`, …: platform colors by default (`/ops`), and the selected business's brand under `/[biz]` through `dashboardChromeVars()` (`src/lib/branding/chrome.ts`). Content areas keep the platform palette.
 - **UI kit:**
   - Shared primitives are in `src/components/ui/`.
   - Dashboard pieces are in `src/components/dashboard/`.

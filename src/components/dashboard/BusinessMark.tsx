@@ -12,6 +12,7 @@ export function BusinessMark({
   color,
   size = 'md',
   showName = true,
+  nameLines = 2,
   className,
   nameClassName,
 }: {
@@ -21,6 +22,8 @@ export function BusinessMark({
   color: string
   size?: 'sm' | 'md' | 'lg'
   showName?: boolean
+  /** 1 truncates the name on one line (tight bars); 2 wraps it to two */
+  nameLines?: 1 | 2
   className?: string
   nameClassName?: string
 }) {
@@ -38,7 +41,11 @@ export function BusinessMark({
           {initial}
         </span>
       )}
-      {showName && <span className={cx('line-clamp-2 min-w-0 break-words font-bold leading-tight', nameClassName)} title={name}>{name}</span>}
+      {showName && (
+        <span className={cx('min-w-0 font-bold leading-tight', nameLines === 1 ? 'truncate' : 'line-clamp-2 break-words', nameClassName)} title={name}>
+          {name}
+        </span>
+      )}
     </span>
   )
 }

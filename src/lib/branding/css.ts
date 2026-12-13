@@ -48,9 +48,15 @@ export function brandCssVars(brand: Brand): Record<string, string> {
   }
 }
 
+/** One Google Fonts stylesheet URL for the given families. */
+export function googleFontsHref(families: string[]): string {
+  const query = Array.from(new Set(families.filter(Boolean)))
+    .map((f) => `family=${encodeURIComponent(f).replace(/%20/g, '+')}:wght@400;500;600;700`)
+    .join('&')
+  return `https://fonts.googleapis.com/css2?${query}&display=swap`
+}
+
 /** One Google Fonts stylesheet URL for the brand's fonts. */
 export function googleFontsUrl(brand: Brand): string {
-  const families = Array.from(new Set([brand.fonts.heading, brand.fonts.body, brand.fonts.brand].filter(Boolean) as string[]))
-  const query = families.map((f) => `family=${encodeURIComponent(f).replace(/%20/g, '+')}:wght@400;500;600;700`).join('&')
-  return `https://fonts.googleapis.com/css2?${query}&display=swap`
+  return googleFontsHref([brand.fonts.heading, brand.fonts.body, brand.fonts.brand ?? ''])
 }

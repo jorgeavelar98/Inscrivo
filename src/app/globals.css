@@ -93,6 +93,16 @@
   --font-body: var(--site-font-body, var(--font-inter)), system-ui, sans-serif;
   --font-brand: var(--site-font-brand, var(--font-inter)), ui-serif, serif;
   --radius-site: var(--site-radius, 9999px);
+
+  /*
+   * App chrome (sidebar, mobile bar). Defaults to the platform palette; the dashboard sets the
+   * --chrome-* variables from the selected business's brand (src/lib/branding/chrome.ts).
+   */
+  --color-chrome: var(--chrome-bg, #14241c);
+  --color-chrome-fg: var(--chrome-fg, #ffffff);
+  --color-chrome-accent: var(--chrome-accent, #d4a23c);
+  --color-chrome-accent-fg: var(--chrome-accent-fg, #14241c);
+  --font-chrome: var(--chrome-font, var(--font-inter)), ui-sans-serif, system-ui, sans-serif;
 }
 
 html {

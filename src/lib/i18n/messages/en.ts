@@ -94,7 +94,7 @@ export const en = {
     callbackError: "That sign-in link didn't work or has expired. Request a new one.",
   },
   nav: {
-    dashboard: 'Dashboard',
+    ownerDashboard: 'Owner dashboard',
     overview: 'Overview',
     calendar: 'Calendar',
     bookings: 'Bookings',
@@ -298,6 +298,13 @@ export const en = {
     buttonRounded: 'Pill',
     buttonSoft: 'Soft',
     buttonSquare: 'Square',
+    /** Shown in the live preview until the catalog has an item */
+    sampleItem: {
+      food: { name: 'Chocolate cake', meta: '$45' },
+      beauty: { name: 'Gel manicure', meta: '60 min · $45' },
+      services: { name: 'Consultation', meta: '1 h · from $90' },
+      other: { name: 'Consultation', meta: '1 h · $60' },
+    },
     logo: 'Logo',
     logoHint: 'PNG or SVG with a transparent background works best.',
     showLogoInHero: 'Show the logo on the home page banner',

@@ -92,7 +92,7 @@ export const es: Messages = {
     callbackError: 'Ese enlace no funcionó o ya venció. Pide uno nuevo.',
   },
   nav: {
-    dashboard: 'Panel',
+    ownerDashboard: 'Panel del negocio',
     overview: 'Resumen',
     calendar: 'Calendario',
     bookings: 'Reservas',
@@ -296,6 +296,12 @@ export const es: Messages = {
     buttonRounded: 'Píldora',
     buttonSoft: 'Suave',
     buttonSquare: 'Cuadrado',
+    sampleItem: {
+      food: { name: 'Pastel de chocolate', meta: '$45' },
+      beauty: { name: 'Manicure de gel', meta: '60 min · $45' },
+      services: { name: 'Consulta', meta: '1 h · desde $90' },
+      other: { name: 'Consulta', meta: '1 h · $60' },
+    },
     logo: 'Logo',
     logoHint: 'Un PNG o SVG con fondo transparente se ve mejor.',
     showLogoInHero: 'Mostrar el logo en el banner de inicio',

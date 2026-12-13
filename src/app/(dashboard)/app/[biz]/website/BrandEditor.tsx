@@ -6,6 +6,7 @@ import { saveBrand } from '@/lib/site/actions'
 import { FONT_OPTIONS, THEME_PRESETS, brandFromPreset, type Brand, type Palette } from '@/lib/branding/schema'
 import { brandCssVars, contrastRatio, googleFontsUrl } from '@/lib/branding/css'
 import { mediaUrl } from '@/lib/media'
+import type { PreviewSample } from '@/lib/catalog/present'
 import { useMessages } from '@/lib/i18n/provider'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
@@ -18,11 +19,13 @@ import { ImageUpload } from '@/components/dashboard/ImageUpload'
 
 const COLOR_KEYS: (keyof Palette)[] = ['primary', 'secondary', 'background', 'surface', 'text', 'muted', 'border']
 
-export function BrandEditor({ businessId, businessName, tagline, initial }: {
+export function BrandEditor({ businessId, businessName, tagline, initial, sample }: {
   businessId: string
   businessName: string
   tagline: string | null
   initial: Brand
+  /** The item card in the preview */
+  sample: PreviewSample
 }) {
   const m = useMessages()
   const w = m.website
@@ -140,14 +143,14 @@ export function BrandEditor({ businessId, businessName, tagline, initial }: {
 
       <div className="xl:sticky xl:top-10 xl:self-start">
         <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">{w.livePreview}</p>
-        <BrandPreview brand={brand} name={businessName} tagline={tagline} bookLabel={m.site.book} />
+        <BrandPreview brand={brand} name={businessName} tagline={tagline} bookLabel={m.site.book} sample={sample} />
       </div>
     </div>
   )
 }
 
 /** A miniature of the tenant home page, styled exactly as the real site (same CSS variables). */
-function BrandPreview({ brand, name, tagline, bookLabel }: { brand: Brand; name: string; tagline: string | null; bookLabel: string }) {
+function BrandPreview({ brand, name, tagline, bookLabel, sample }: { brand: Brand; name: string; tagline: string | null; bookLabel: string; sample: PreviewSample }) {
   const hero = mediaUrl(brand.heroImage)
   const logo = brand.showLogoInHero ? mediaUrl(brand.logo) : null
   return (
@@ -176,9 +179,9 @@ function BrandPreview({ brand, name, tagline, bookLabel }: { brand: Brand; name:
         </div>
       </div>
       <div className="bg-site-surface p-4">
-        <p className="font-heading text-lg font-bold">Gel manicure</p>
-        <p className="text-sm text-site-muted">60 min · $45</p>
-        <span className="mt-3 inline-block rounded-site bg-brand px-4 py-2 text-sm font-semibold text-brand-contrast">{bookLabel}</span>
+        <p className="font-heading text-lg font-bold">{sample.name}</p>
+        {sample.meta && <p className="text-sm text-site-muted">{sample.meta}</p>}
+        {sample.action && <span className="mt-3 inline-block rounded-site bg-brand px-4 py-2 text-sm font-semibold text-brand-contrast">{sample.action}</span>}
       </div>
     </div>
   )

@@ -23,7 +23,7 @@ export default async function OverviewPage({ params }: PageProps<'/app/[biz]'>) 
     <>
       <PageHeader title={business.name} description={m.overview.greeting} />
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card className="p-6">
+        <Card className="min-w-0 p-6">
           <h2 className="font-bold text-primary">{m.overview.yourSite}</h2>
           <p className="mt-1 text-sm text-muted">{m.overview.shareHint}</p>
           <div className="mt-4 flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-3">

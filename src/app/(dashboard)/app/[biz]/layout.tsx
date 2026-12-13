@@ -1,9 +1,24 @@
+import type { Metadata } from 'next'
 import { getBusinessContext, getMemberships } from '@/lib/auth/access'
 import { DASHBOARD_NAV } from '@/components/dashboard/nav'
 import { DashboardShell } from '@/components/dashboard/DashboardShell'
 import { marketingUrl, tenantUrl } from '@/lib/brand'
+import { chromeFont, dashboardChromeVars } from '@/lib/branding/chrome'
+import { googleFontsHref } from '@/lib/branding/css'
+import { mediaUrl } from '@/lib/media'
 import { OPS_HOME } from '@/lib/operator-access'
 import { hasPermission } from '@/lib/rbac'
+
+/** Tabs read "Catalog · <business>", with the business's logo as the icon. */
+export async function generateMetadata({ params }: LayoutProps<'/app/[biz]'>): Promise<Metadata> {
+  const { business } = await getBusinessContext((await params).biz)
+  const icon = mediaUrl(business.brand.logo)
+  return {
+    // absolute: the business name alone, not "<name> | <platform>" from the parent template
+    title: { absolute: business.name, template: `%s · ${business.name}` },
+    icons: icon ? { icon } : undefined,
+  }
+}
 
 /**
  * Frame for one business's dashboard. Access is checked here for drawing the shell, and again
@@ -16,15 +31,19 @@ export default async function BusinessLayout({ children, params }: LayoutProps<'
   const allowedPaths = DASHBOARD_NAV.filter(
     (e) => (!e.permission || hasPermission(role, e.permission)) && (!e.entitlement || business.entitlements[e.entitlement]),
   ).map((e) => e.path)
-  const businesses = memberships.map((mb) => ({ slug: mb.slug, name: mb.name }))
+  const current = { slug: business.slug, name: business.name, logoUrl: mediaUrl(business.brand.logo), color: business.brand.palette.primary }
+  const businesses = memberships.map((mb) => ({ slug: mb.slug, name: mb.name, logoUrl: mb.logoUrl, color: mb.color }))
   // An operator in support mode isn't a member, so the current business joins their list
-  if (!businesses.some((b) => b.slug === business.slug)) businesses.unshift({ slug: business.slug, name: business.name })
+  if (!businesses.some((b) => b.slug === business.slug)) businesses.unshift(current)
 
   return (
     <DashboardShell
-      business={{ slug: business.slug, name: business.name }}
+      business={current}
       vertical={business.vertical}
       businesses={businesses}
+      chromeVars={dashboardChromeVars(business.brand)}
+      fontsHref={googleFontsHref([chromeFont(business.brand)])}
+      showCredit={!business.entitlements.removeBadge}
       allowedPaths={allowedPaths}
       siteUrl={tenantUrl(business.slug)}
       via={via}

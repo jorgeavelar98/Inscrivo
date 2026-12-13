@@ -80,7 +80,8 @@ async function issueInvite(ctx: BusinessContext, email: string, inviteRole: Role
     html,
     text,
     businessName: business.name,
-    replyTo: ctx.via === 'member' ? ctx.user.email : business.contact.email,
+    // An operator's invite often goes to the business's own contact address, so replies go to support
+    replyTo: ctx.via === 'member' ? ctx.user.email : PLATFORM.email.support,
   })
   await recordActivity(business.id, actorOf(ctx), 'team.invite', { email, role: inviteRole, emailed: sent })
   return { url, emailed: sent }

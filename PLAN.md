@@ -238,7 +238,9 @@ Work happens in this repo (`/Users/jorge/Documents/Repos/Inscrivo`), which becom
   - Operators get support access to every business (`requireBusinessAccess` returns `ctx.db`); `/ops` Clients rows link to each dashboard.
   - Image uploads now use server-signed URLs (`createMediaUpload`), so they work in support mode too.
   - Verified locally (isolated dev server on the local stack): invite → wrong-account guard → sign in → accept → member listed; operator opens a business it doesn't belong to, edits content, and the activity log records it. 7 DB tests for the team SQL, 2 for signed uploads.
-  - Hosted (2026-12-12): migration applied and recorded as `20261212001000`. Vercel has `OPERATOR_EMAILS` (production, and preview for `platform-redesign`) and `RESEND_API_KEY` (send-only; `bookings@inscrivo.com` verified). Still to do: invite the migrated owner of Arsenal Roofing; Simply Cheesekake's owner is already a member; Feeling Coffee has no owner email on file.
+  - Hosted (2026-12-12): migration applied and recorded as `20261212001000`. Vercel has `OPERATOR_EMAILS` (production, and preview for `platform-redesign`) and `RESEND_API_KEY` (send-only; `bookings@inscrivo.com` verified). Operator memberships removed (operators have default access). Arsenal Roofing's owner invited as Owner (expires 2026-12-20); Simply Cheesekake's owner is already a member; Feeling Coffee has no owner yet (no email on file).
+
+- [x] Branded dashboard chrome (2026-12-12; audit W2). The `/[biz]` dashboard wears the business's logo, name (brand font) and colors in its sidebar, mobile bar and switcher; content keeps platform neutrals. Colors come from `src/lib/branding/chrome.ts` (white text ≥ 7:1 on the sidebar, accent ≥ 3:1), exposed as `--chrome-*` tokens; `/ops` keeps the defaults. Tab titles and favicon follow the business; the "Powered by" credit hides with `removeBadge`. Verified locally with a no-logo brand, a very light primary and a 61-character name, on desktop and a 390 px width.
 
 **Operator tasks (not code):**
 - [ ] Move `inscrivo.com` DNS to Vercel nameservers for the wildcard.

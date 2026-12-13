@@ -11,6 +11,7 @@ import {
   moveId,
   optionsSummary,
   previewItems,
+  previewSample,
   priceLabel,
   uniqueSlug,
 } from './present'
@@ -181,5 +182,22 @@ describe('catalogPhotos', () => {
   it('collects every listed item photo with the item name as caption', () => {
     const sections = [{ category: null, items: [item({ id: 'a', name: 'Cake', photos: [{ path: 'b/1.jpg', alt: null }, { path: 'b/2.jpg', alt: null }] }), item({ id: 'b' })] }]
     expect(catalogPhotos(sections)).toEqual([{ path: 'b/1.jpg', caption: 'Cake' }, { path: 'b/2.jpg', caption: 'Cake' }])
+  })
+})
+
+describe('previewSample', () => {
+  it('uses the first featured item', () => {
+    const sections = groupCatalog([], [item({ id: 'a', sort: 0 }), item({ id: 'b', sort: 1, featured: true, durationMin: 45, priceCents: 4500 })], 'public')
+    expect(previewSample(sections, 'beauty', m, 'en')).toEqual({ name: 'b', meta: '45 min · $45', action: m.site.book })
+  })
+
+  it('leaves out a missing duration and the button of a display-only item', () => {
+    const sections = groupCatalog([], [item({ id: 'cake', durationMin: null, bookingMode: 'display_only', priceType: 'quote' })], 'public')
+    expect(previewSample(sections, 'food', m, 'en')).toEqual({ name: 'cake', meta: m.common.priceOnRequest, action: null })
+  })
+
+  it('falls back to a sample for the vertical', () => {
+    expect(previewSample([], 'food', m, 'en')).toEqual({ ...m.website.sampleItem.food, action: m.site.order })
+    expect(previewSample([], 'services', m, 'en')).toEqual({ ...m.website.sampleItem.services, action: m.site.book })
   })
 })

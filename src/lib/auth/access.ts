@@ -6,6 +6,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import type { Db } from '@/lib/supabase/types'
 import { BUSINESS_COLUMNS, toBusiness, type Business } from '@/lib/businesses/model'
+import { parseBrand } from '@/lib/branding/schema'
+import { mediaUrl } from '@/lib/media'
 import { hasPermission, isRole, type Permission, type Role } from '@/lib/rbac'
 import { ActionError } from '@/lib/actions'
 import { isOperator } from '@/lib/operator-auth'
@@ -21,20 +23,26 @@ export interface Membership {
   slug: string
   name: string
   vertical: string
+  /** For the business switcher: logo URL, or the brand color for a monogram */
+  logoUrl: string | null
+  color: string
 }
 
 /** Every business the user belongs to, oldest first. */
 export const getMemberships = cache(async (userId: string): Promise<Membership[]> => {
   const { data, error } = await createAdminClient()
     .from('business_members')
-    .select('role, business_id, businesses(slug, name, vertical, created_at)')
+    .select('role, business_id, businesses(slug, name, vertical, brand, created_at)')
     .eq('user_id', userId)
     .eq('status', 'active')
   if (error) throw new Error(`memberships: ${error.message}`)
   return (data ?? [])
     .flatMap((m) => {
-      const b = m.businesses as { slug: string; name: string; vertical: string; created_at: string } | null
-      return b && isRole(m.role) ? [{ m: { businessId: m.business_id, role: m.role, slug: b.slug, name: b.name, vertical: b.vertical }, createdAt: b.created_at }] : []
+      const b = m.businesses as { slug: string; name: string; vertical: string; brand: unknown; created_at: string } | null
+      if (!b || !isRole(m.role)) return []
+      const brand = parseBrand(b.brand, b.vertical)
+      const membership = { businessId: m.business_id, role: m.role, slug: b.slug, name: b.name, vertical: b.vertical, logoUrl: mediaUrl(brand.logo), color: brand.palette.primary }
+      return [{ m: membership, createdAt: b.created_at }]
     })
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
     .map((x) => x.m)
