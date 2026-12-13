@@ -9,6 +9,10 @@ const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a hex color like #1a2b3c'
 export const BUTTON_STYLES = ['rounded', 'soft', 'square'] as const
 export type ButtonStyle = (typeof BUTTON_STYLES)[number]
 
+/** The text on the main color; `auto` picks black or white, whichever reads better. */
+export const ON_PRIMARY = ['auto', 'white', 'black'] as const
+export type OnPrimary = (typeof ON_PRIMARY)[number]
+
 export const paletteSchema = z.object({
   primary: hex,
   secondary: hex,
@@ -38,6 +42,8 @@ export const brandSchema = z.object({
     brand: z.string().max(60).optional(),
   }),
   buttonStyle: z.enum(BUTTON_STYLES).default('rounded'),
+  /** Text on the main color: buttons, page title bands, announcements */
+  onPrimary: z.enum(ON_PRIMARY).default('auto'),
   /** Paths in the business-media bucket */
   logo: z.string().max(500).nullable().default(null),
   heroImage: z.string().max(500).nullable().default(null),

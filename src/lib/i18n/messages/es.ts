@@ -5,6 +5,7 @@ export const es: Messages = {
   common: {
     save: 'Guardar',
     saving: 'Guardando…',
+    discardChanges: 'Descartar cambios',
     saved: 'Guardado',
     cancel: 'Cancelar',
     close: 'Cerrar',
@@ -289,6 +290,10 @@ export const es: Messages = {
     colorMuted: 'Texto secundario',
     colorBorder: 'Bordes',
     contrastWarning: 'El texto podría ser difícil de leer sobre este fondo.',
+    textOnPrimary: 'Texto sobre el color principal',
+    textOnPrimaryHint: 'Botones, franjas de título de las páginas y anuncios.',
+    textOnPrimaryOptions: { auto: 'Automático', white: 'Blanco', black: 'Negro' },
+    textOnPrimaryWarning: 'Este texto podría ser difícil de leer sobre tu color principal.',
     fonts: 'Fuentes',
     fontHeading: 'Títulos',
     fontBody: 'Texto',

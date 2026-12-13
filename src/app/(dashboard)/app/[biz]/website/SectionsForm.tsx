@@ -62,7 +62,7 @@ export function SectionsForm<T extends SiteSections>({ businessId, initial, prev
       <form onSubmit={save} noValidate>
         {Object.keys(errors).length > 0 && <Alert tone="danger" className="mb-6">{m.errors.invalid}</Alert>}
         {children({ values, set: (patch) => setValues((v) => ({ ...v, ...patch })), setWith: (fn) => setValues((v) => ({ ...v, ...fn(v) })), listChange: (key) => (update) => setValues((v) => ({ ...v, [key]: update(v[key]) })), err: (path) => fieldMessage(errors[path]?.[0]), pending })}
-        <SaveBar pending={pending} disabled={!dirty} />
+        <SaveBar pending={pending} disabled={!dirty} onDiscard={dirty ? () => { setValues(initial); setErrors({}) } : undefined} />
       </form>
     </Card>
   )

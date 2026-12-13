@@ -3,13 +3,14 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { saveBrand } from '@/lib/site/actions'
-import { FONT_OPTIONS, THEME_PRESETS, brandFromPreset, type Brand, type Palette } from '@/lib/branding/schema'
-import { contrastRatio } from '@/lib/branding/css'
+import { FONT_OPTIONS, ON_PRIMARY, THEME_PRESETS, brandFromPreset, type Brand, type Palette } from '@/lib/branding/schema'
+import { contrastRatio, onPrimaryColor } from '@/lib/branding/css'
 import { useMessages } from '@/lib/i18n/provider'
 import { SaveBar } from '@/components/dashboard/SaveBar'
 import { Card } from '@/components/ui/Card'
 import { FormField, FormSection, Switch } from '@/components/ui/Form'
 import { Select } from '@/components/ui/Select'
+import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { Alert } from '@/components/ui/Alert'
 import { useToast } from '@/components/ui/Toast'
 import { cx } from '@/components/ui/cx'
@@ -35,6 +36,8 @@ export function BrandEditor({ businessId, initial }: { businessId: string; initi
   const fontOptions = FONT_OPTIONS.map((f) => ({ value: f as string, label: f as string }))
   const set = (patch: Partial<Brand>) => setBrand((b) => ({ ...b, ...patch, presetId: patch.presetId ?? (patch.palette || patch.fonts ? undefined : b.presetId) }))
   const lowContrast = contrastRatio(brand.palette.text, brand.palette.background) < 4.5
+  // Only an explicit pick can be clearly unreadable (3:1); Automatic already takes the better one
+  const lowOnPrimary = brand.onPrimary !== 'auto' && contrastRatio(onPrimaryColor(brand), brand.palette.primary) < 3
 
   function save() {
     start(async () => {
@@ -100,6 +103,18 @@ export function BrandEditor({ businessId, initial }: { businessId: string; initi
           ))}
         </div>
         {lowContrast && <Alert tone="warning">{w.contrastWarning}</Alert>}
+        <div className="flex flex-col gap-1.5">
+          <span className="text-sm font-semibold text-foreground">{w.textOnPrimary}</span>
+          <p className="-mt-1 text-xs text-muted">{w.textOnPrimaryHint}</p>
+          <SegmentedControl
+            label={w.textOnPrimary}
+            value={brand.onPrimary}
+            onChange={(onPrimary) => set({ onPrimary })}
+            options={ON_PRIMARY.map((value) => ({ value, label: w.textOnPrimaryOptions[value] }))}
+            className="self-start"
+          />
+        </div>
+        {lowOnPrimary && <Alert tone="warning">{w.textOnPrimaryWarning}</Alert>}
       </FormSection>
 
       <FormSection title={w.fonts}>
@@ -126,7 +141,7 @@ export function BrandEditor({ businessId, initial }: { businessId: string; initi
         </div>
       </FormSection>
 
-      <SaveBar pending={pending} disabled={!dirty} onSave={save} />
+      <SaveBar pending={pending} disabled={!dirty} onSave={save} onDiscard={dirty ? () => setBrand(initial) : undefined} />
     </Card>
   )
 }

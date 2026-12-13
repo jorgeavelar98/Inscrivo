@@ -42,6 +42,7 @@ export function ContentForm({ businessId, initial }: { businessId: string; initi
   const [v, setV] = useState<Values>(initial)
   const [errors, setErrors] = useState<Record<string, string[]>>({})
   const [pending, start] = useTransition()
+  const dirty = JSON.stringify(v) !== JSON.stringify(initial)
   usePreviewDraft(v, '/')
 
   const site = (patch: Partial<SiteFields>) => setV((x) => ({ ...x, site: { ...x.site, ...patch } }))
@@ -174,7 +175,7 @@ export function ContentForm({ businessId, initial }: { businessId: string; initi
           </div>
         </FormSection>
 
-        <SaveBar pending={pending} />
+        <SaveBar pending={pending} disabled={!dirty} onDiscard={dirty ? () => { setV(initial); setErrors({}) } : undefined} />
       </form>
     </Card>
   )

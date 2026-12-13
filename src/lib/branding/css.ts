@@ -27,13 +27,20 @@ export function readableOn(background: string): '#ffffff' | '#111111' {
   return contrastRatio(background, '#ffffff') >= contrastRatio(background, '#111111') ? '#ffffff' : '#111111'
 }
 
+/** The text color on the brand's main color: the owner's pick, else whichever of black or white reads better. */
+export function onPrimaryColor(brand: Pick<Brand, 'palette' | 'onPrimary'>): string {
+  if (brand.onPrimary === 'white') return '#ffffff'
+  if (brand.onPrimary === 'black') return '#111111'
+  return readableOn(brand.palette.primary)
+}
+
 const RADII: Record<Brand['buttonStyle'], string> = { rounded: '9999px', soft: '0.75rem', square: '0.25rem' }
 
 export function brandCssVars(brand: Brand): Record<string, string> {
   const { palette, fonts } = brand
   return {
     '--brand': palette.primary,
-    '--brand-contrast': readableOn(palette.primary),
+    '--brand-contrast': onPrimaryColor(brand),
     '--brand-secondary': palette.secondary,
     '--site-bg': palette.background,
     '--site-surface': palette.surface,
@@ -44,7 +51,8 @@ export function brandCssVars(brand: Brand): Record<string, string> {
     '--site-font-heading': `'${fonts.heading}', ui-serif, Georgia, serif`,
     '--site-font-body': `'${fonts.body}', ui-sans-serif, system-ui, sans-serif`,
     '--site-font-brand': `'${fonts.brand || fonts.heading}', ui-serif, Georgia, serif`,
-    'color-scheme': brand.mode,
+    // A React style key (callers pass this object as `style`), so camelCase
+    colorScheme: brand.mode,
   }
 }
 

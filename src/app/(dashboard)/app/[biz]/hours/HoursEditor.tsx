@@ -125,7 +125,7 @@ export function HoursEditor({ businessId, initial, timezone }: { businessId: str
             )
           })}
         </ul>
-        <SaveBar pending={pending} disabled={!dirty || issues.size > 0} />
+        <SaveBar pending={pending} disabled={!dirty || issues.size > 0} onDiscard={dirty ? () => setWeek(initial) : undefined} />
       </form>
     </Card>
   )

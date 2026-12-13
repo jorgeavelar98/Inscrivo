@@ -7,6 +7,7 @@ export const en = {
   common: {
     save: 'Save',
     saving: 'Saving…',
+    discardChanges: 'Discard changes',
     saved: 'Saved',
     cancel: 'Cancel',
     close: 'Close',
@@ -291,6 +292,10 @@ export const en = {
     colorMuted: 'Secondary text',
     colorBorder: 'Borders',
     contrastWarning: 'Text may be hard to read on this background.',
+    textOnPrimary: 'Text on main color',
+    textOnPrimaryHint: 'Buttons, page title bands and announcements.',
+    textOnPrimaryOptions: { auto: 'Automatic', white: 'White', black: 'Black' },
+    textOnPrimaryWarning: 'This text may be hard to read on your main color.',
     fonts: 'Fonts',
     fontHeading: 'Headings',
     fontBody: 'Body text',
