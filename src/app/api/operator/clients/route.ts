@@ -1,5 +1,6 @@
 import { type NextRequest } from 'next/server'
 import { createOperatorClient } from '@/lib/supabase-admin'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { readOperatorJson } from '@/lib/operator-api'
 import { isClientLeadStatus, type ClientPatch } from '@/lib/clients'
 
@@ -32,14 +33,19 @@ export async function PATCH(request: NextRequest) {
     return Response.json({ error: 'nothing to update' }, { status: 400 })
   }
 
-  const { data, error } = await createOperatorClient().from('clients').update(update).eq('slug', slug).select('slug')
+  const { data: business, error: lookupError } = await createAdminClient()
+    .from('businesses')
+    .select('id')
+    .eq('slug', slug)
+    .maybeSingle()
+  if (lookupError) return Response.json({ error: lookupError.message }, { status: 500 })
+  if (!business) return Response.json({ error: 'client not found' }, { status: 404 })
 
-  if (error) {
-    return Response.json({ error: error.message }, { status: 500 })
-  }
-  if (!data || data.length === 0) {
-    return Response.json({ error: 'client not found' }, { status: 404 })
-  }
+  // A business without an account row yet gets one on its first edit
+  const { error } = await createOperatorClient()
+    .from('client_accounts')
+    .upsert({ business_id: business.id, ...update }, { onConflict: 'business_id' })
+  if (error) return Response.json({ error: error.message }, { status: 500 })
 
   return Response.json({ ok: true })
 }

@@ -2,6 +2,8 @@ export const dynamic = 'force-dynamic'
 
 import { redirect } from 'next/navigation'
 import { checkOperatorCookie } from '@/lib/operator-auth'
+import { getClients } from '@/lib/clients-server'
+import ClientsClient from './ClientsClient'
 import Unauthorized from './_components/Unauthorized'
 
 export default async function OperatorPage({
@@ -20,7 +22,5 @@ export default async function OperatorPage({
   const isAuthed = await checkOperatorCookie()
   if (!isAuthed) return <Unauthorized />
 
-  // The clients overview read the legacy clients tables, which moved to legacy_inscrivo.
-  // It comes back, reading public.businesses, when the operator pages are ported (PLAN.md).
-  redirect('/ops/leads')
+  return <ClientsClient clients={await getClients()} />
 }

@@ -5,7 +5,27 @@ export type Database = {
   
   "inscrivo": {
           Tables: {
-            "leads": {
+            "client_accounts": {
+                  Row: {
+                    "business_id": string,"created_at": string,"lead_status": string,"monthly_price_cents": number | null,"notes": string | null,"owner_emails": (string)[],"owner_name": string | null,"owner_phone": string | null,"stripe_setup_fee_paid": boolean,"subscription_status": string | null,"subscription_tier": string | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "business_id": string,"created_at"?: string,"lead_status"?: string,"monthly_price_cents"?: number | null,"notes"?: string | null,"owner_emails"?: (string)[],"owner_name"?: string | null,"owner_phone"?: string | null,"stripe_setup_fee_paid"?: boolean,"subscription_status"?: string | null,"subscription_tier"?: string | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "business_id"?: string,"created_at"?: string,"lead_status"?: string,"monthly_price_cents"?: number | null,"notes"?: string | null,"owner_emails"?: (string)[],"owner_name"?: string | null,"owner_phone"?: string | null,"stripe_setup_fee_paid"?: boolean,"subscription_status"?: string | null,"subscription_tier"?: string | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "client_accounts_business_id_fkey"
+      columns: ["business_id"]
+isOneToOne: true
+      referencedRelation: "client_overview"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"leads": {
                   Row: {
                     "address": string,"assigned_to": string | null,"business_id": string | null,"category": string,"city": string,"client_id": string | null,"first_seen_at": string,"last_seen_at": string,"name": string,"next_follow_up": string | null,"notes": string | null,"phone": string | null,"place_id": string,"rating": number | null,"review_count": number | null,"search_query": string,"state": string,"status": string,"updated_at": string,"website_type": string,"website_uri": string | null
                   }
@@ -17,7 +37,13 @@ export type Database = {
                     "address"?: string,"assigned_to"?: string | null,"business_id"?: string | null,"category"?: string,"city"?: string,"client_id"?: string | null,"first_seen_at"?: string,"last_seen_at"?: string,"name"?: string,"next_follow_up"?: string | null,"notes"?: string | null,"phone"?: string | null,"place_id"?: string,"rating"?: number | null,"review_count"?: number | null,"search_query"?: string,"state"?: string,"status"?: string,"updated_at"?: string,"website_type"?: string,"website_uri"?: string | null
                   }
                   Relationships: [
-                    
+                    {
+      foreignKeyName: "leads_business_id_fkey"
+      columns: ["business_id"]
+isOneToOne: false
+      referencedRelation: "client_overview"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"stripe_events": {
                   Row: {
@@ -31,12 +57,26 @@ export type Database = {
                     "business_id"?: string | null,"client_id"?: string | null,"id"?: string,"processed_at"?: string | null,"received_at"?: string,"type"?: string
                   }
                   Relationships: [
-                    
+                    {
+      foreignKeyName: "stripe_events_business_id_fkey"
+      columns: ["business_id"]
+isOneToOne: false
+      referencedRelation: "client_overview"
+      referencedColumns: ["id"]
+    }
                   ]
                 }
           }
           Views: {
-            [_ in never]: never
+            "client_overview": {
+                  Row: {
+                    "created_at": string,"custom_domain": string | null,"id": string,"lead_status": string | null,"monthly_price_cents": number | null,"name": string,"notes": string | null,"owner_emails": (string)[] | null,"owner_name": string | null,"owner_phone": string | null,"slug": string,"stripe_setup_fee_paid": boolean | null,"subscription_status": string | null,"subscription_tier": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    
+                  ]
+                }
           }
           Functions: {
             "lead_facets":
