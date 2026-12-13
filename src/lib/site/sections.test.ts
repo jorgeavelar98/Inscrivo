@@ -76,6 +76,12 @@ describe('siteSectionsSchema', () => {
     expect(siteSectionsSchema.parse({ reviews: [{ author: 'A', rating: 5, text: '' }] }).reviews?.[0]).toMatchObject({ source: 'Google', url: null })
   })
 
+  it('allows one rating per platform', () => {
+    const rating = (platform: string) => ({ platform, rating: 4.8, reviewCount: 10, url: null })
+    expect(siteSectionsSchema.safeParse({ ratings: [rating('google'), rating('yelp')] }).success).toBe(true)
+    expect(siteSectionsSchema.safeParse({ ratings: [rating('google'), rating('google')] }).success).toBe(false)
+  })
+
   it('validates ratings and review stars', () => {
     expect(siteSectionsSchema.safeParse({ reviews: [{ author: 'A', rating: 6, text: '' }] }).success).toBe(false)
     expect(siteSectionsSchema.safeParse({ ratings: [{ platform: 'google', rating: 4.8, reviewCount: 120 }] }).success).toBe(true)

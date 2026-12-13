@@ -6,6 +6,7 @@ import { fmt } from '@/lib/i18n/locale'
 import { moveItem } from '@/lib/arrays'
 import { Button } from '@/components/ui/Button'
 import { Icon } from '@/components/ui/Icon'
+import { IconButton } from '@/components/ui/IconButton'
 import { MoveButtons } from '@/components/ui/MoveButtons'
 import { cx } from '@/components/ui/cx'
 
@@ -99,14 +100,7 @@ export function ListEditor<T>({
                     upLabel={fmt(t.moveUp, { item: label })}
                     downLabel={fmt(t.moveDown, { item: label })}
                   />
-                  <button
-                    type="button"
-                    onClick={() => remove(index)}
-                    aria-label={fmt(t.remove, { item: label })}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted transition-colors hover:bg-danger-soft hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:h-10 pointer-coarse:w-10"
-                  >
-                    <Icon name="trash" className="h-4 w-4" />
-                  </button>
+                  <IconButton icon="trash" tone="danger" label={fmt(t.remove, { item: label })} onClick={() => remove(index)} />
                 </div>
                 {renderItem(item, (patch) => onChange((list) => list.map((it, i) => (i === index ? { ...it, ...patch } : it))), index)}
               </li>

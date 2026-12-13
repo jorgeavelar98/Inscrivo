@@ -10,6 +10,14 @@ const optionalText = (max: number) => z.string().max(max).nullable().default(nul
 export const SOCIAL_PLATFORMS = ['instagram', 'facebook', 'tiktok', 'yelp', 'google', 'whatsapp', 'website'] as const
 export type SocialPlatform = (typeof SOCIAL_PLATFORMS)[number]
 
+/** How many entries each list section holds; the editors cap their Add buttons with the same numbers. */
+export const SITE_LIMITS = { highlights: 12, credentials: 20, gallery: 60, beforeAfter: 20, reviews: 30, ratings: 3, serviceArea: 50 } as const
+
+/** Review sites an overall rating can come from, with their display names (brand names, not translated) */
+export const RATING_PLATFORMS = ['google', 'yelp', 'tripadvisor'] as const
+export type RatingPlatform = (typeof RATING_PLATFORMS)[number]
+export const RATING_PLATFORM_LABELS: Record<RatingPlatform, string> = { google: 'Google', yelp: 'Yelp', tripadvisor: 'TripAdvisor' }
+
 export const highlightSchema = z.object({ title: z.string().min(1).max(80), text: z.string().max(400) })
 export const credentialSchema = z.object({
   type: z.enum(['license', 'certification', 'membership', 'award', 'other']),
@@ -28,7 +36,7 @@ export const reviewSchema = z.object({
 export const galleryPhotoSchema = z.object({ path: z.string().min(1).max(500), caption: z.string().max(200).nullable().default(null) })
 export const beforeAfterSchema = z.object({ before: z.string().max(500), after: z.string().max(500), caption: z.string().max(200).nullable().default(null) })
 export const ratingSchema = z.object({
-  platform: z.enum(['google', 'yelp', 'tripadvisor']),
+  platform: z.enum(RATING_PLATFORMS),
   rating: z.number().min(0).max(5),
   reviewCount: z.number().int().min(0),
   url: url.nullable().default(null),
@@ -40,15 +48,15 @@ export const siteSchema = z.object({
   story: optionalText(5000),
   foundedYear: z.number().int().min(1800).max(2100).nullable().default(null),
   priceRange: z.enum(['$', '$$', '$$$', '$$$$']).nullable().default(null),
-  highlights: z.array(highlightSchema).max(12).default([]),
-  credentials: z.array(credentialSchema).max(20).default([]),
-  gallery: z.array(galleryPhotoSchema).max(60).default([]),
+  highlights: z.array(highlightSchema).max(SITE_LIMITS.highlights).default([]),
+  credentials: z.array(credentialSchema).max(SITE_LIMITS.credentials).default([]),
+  gallery: z.array(galleryPhotoSchema).max(SITE_LIMITS.gallery).default([]),
   /** Also show catalog photos in the gallery */
   galleryShowsCatalogPhotos: z.boolean().default(true),
-  beforeAfter: z.array(beforeAfterSchema).max(20).default([]),
-  reviews: z.array(reviewSchema).max(30).default([]),
-  ratings: z.array(ratingSchema).max(3).default([]),
-  serviceArea: z.array(z.string().min(1).max(80)).max(50).default([]),
+  beforeAfter: z.array(beforeAfterSchema).max(SITE_LIMITS.beforeAfter).default([]),
+  reviews: z.array(reviewSchema).max(SITE_LIMITS.reviews).default([]),
+  ratings: z.array(ratingSchema).max(SITE_LIMITS.ratings).default([]),
+  serviceArea: z.array(z.string().min(1).max(80)).max(SITE_LIMITS.serviceArea).default([]),
   social: z.partialRecord(z.enum(SOCIAL_PLATFORMS), url).default({}),
   announcement: z
     .object({ text: z.string().min(1).max(200), tone: z.enum(['info', 'warning', 'promo']).default('info') })

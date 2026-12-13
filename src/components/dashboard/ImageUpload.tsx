@@ -110,7 +110,7 @@ export function ImageUpload({
           e.target.value = ''
         }}
       />
-      <div className="mt-2 flex gap-2">
+      <div className="mt-2 flex flex-wrap gap-2">
         {url && (
           <>
             <Button size="xs" variant="secondary" onClick={() => input.current?.click()} disabled={busy}>{m.common.change}</Button>

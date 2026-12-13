@@ -12,6 +12,7 @@ import { Card } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Field'
 import { FormField, FormSection } from '@/components/ui/Form'
 import { Icon } from '@/components/ui/Icon'
+import { IconButton } from '@/components/ui/IconButton'
 
 /** Upcoming whole-business closures: a list with remove, and a form to add one. */
 export function ClosuresEditor({ businessId, closures, today }: { businessId: string; closures: Closure[]; today: string }) {
@@ -51,15 +52,13 @@ export function ClosuresEditor({ businessId, closures, today }: { businessId: st
                     <p className="font-medium text-foreground">{dates}</p>
                     {c.reason && <p className="truncate text-sm text-muted">{c.reason}</p>}
                   </div>
-                  <button
-                    type="button"
-                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-danger-soft hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40 pointer-coarse:h-10 pointer-coarse:w-10"
+                  <IconButton
+                    icon="trash"
+                    tone="danger"
                     disabled={pending}
-                    aria-label={fmt(m.hours.removeClosure, { dates })}
+                    label={fmt(m.hours.removeClosure, { dates })}
                     onClick={() => run(() => removeClosure({ businessId, id: c.id }), { success: m.hours.closureRemoved })}
-                  >
-                    <Icon name="trash" className="h-4 w-4" />
-                  </button>
+                  />
                 </li>
               )
             })}

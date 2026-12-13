@@ -1,7 +1,8 @@
 'use client'
 
 import { useRef } from 'react'
-import type { SiteContent } from '@/lib/site/schema'
+import { SITE_LIMITS, type SiteContent } from '@/lib/site/schema'
+import { orNull } from '@/lib/strings'
 import { mediaUrl } from '@/lib/media'
 import { useMessages } from '@/lib/i18n/provider'
 import { fmt } from '@/lib/i18n/locale'
@@ -17,9 +18,8 @@ type Photo = SiteContent['gallery'][number]
 type Pair = SiteContent['beforeAfter'][number]
 type Values = Pick<SiteContent, 'gallery' | 'galleryShowsCatalogPhotos' | 'beforeAfter'>
 
-const MAX_PHOTOS = 60
-const MAX_PAIRS = 20
-const orNull = (v: string) => (v.trim() === '' ? null : v)
+const MAX_PHOTOS = SITE_LIMITS.gallery
+const MAX_PAIRS = SITE_LIMITS.beforeAfter
 
 /** Website → Gallery: the site's own photos (several uploads at once), and before/after pairs. */
 export function GalleryEditor({ businessId, initial }: { businessId: string; initial: Values }) {

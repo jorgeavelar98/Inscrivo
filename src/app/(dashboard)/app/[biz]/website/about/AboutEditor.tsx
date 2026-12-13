@@ -1,6 +1,7 @@
 'use client'
 
-import type { SiteContent } from '@/lib/site/schema'
+import { SITE_LIMITS, type SiteContent } from '@/lib/site/schema'
+import { orNull } from '@/lib/strings'
 import { useMessages } from '@/lib/i18n/provider'
 import { fmt } from '@/lib/i18n/locale'
 import { Input } from '@/components/ui/Field'
@@ -15,7 +16,6 @@ type Credential = SiteContent['credentials'][number]
 type Values = Pick<SiteContent, 'highlights' | 'credentials'>
 
 const CREDENTIAL_TYPES = ['license', 'certification', 'membership', 'award', 'other'] as const
-const orNull = (v: string) => (v.trim() === '' ? null : v)
 
 /** Website → About: "Why choose us" highlights and licenses/credentials (the story is on Content). */
 export function AboutEditor({ businessId, initial }: { businessId: string; initial: Values }) {
@@ -33,7 +33,7 @@ export function AboutEditor({ businessId, initial }: { businessId: string; initi
               itemLabel={(h, i) => h.title.trim() || fmt(w.highlightN, { n: i + 1 })}
               newItem={() => ({ title: '', text: '' })}
               addLabel={w.addHighlight}
-              max={12}
+              max={SITE_LIMITS.highlights}
               empty={w.noHighlights}
               renderItem={(h, update, i) => (
                 <div className="flex flex-col gap-4">
@@ -55,7 +55,7 @@ export function AboutEditor({ businessId, initial }: { businessId: string; initi
               itemLabel={(c, i) => c.label.trim() || fmt(w.credentialN, { n: i + 1 })}
               newItem={() => ({ type: 'license', label: '', detail: null, image: null })}
               addLabel={w.addCredential}
-              max={20}
+              max={SITE_LIMITS.credentials}
               empty={w.noCredentials}
               renderItem={(c, update, i) => (
                 <div className="grid gap-4 sm:grid-cols-[1fr_9rem]">

@@ -7,9 +7,9 @@ import type { Business } from '@/lib/businesses/model'
 import type { Messages } from '@/lib/i18n/messages'
 import type { SiteAction } from '@/lib/site/nav'
 import type { WeeklyHoursRow } from '@/lib/availability/appointments'
-import type { Closure } from '@/lib/hours/model'
+import { WEEK_ORDER, type Closure } from '@/lib/hours/model'
 import { formatDayRange } from '@/lib/time'
-import { formatAddress, isGoogleMapsEmbed } from '@/lib/site/schema'
+import { RATING_PLATFORM_LABELS, formatAddress, isGoogleMapsEmbed } from '@/lib/site/schema'
 import { completePairs } from '@/lib/site/sections'
 import { mediaUrl } from '@/lib/media'
 import { fmt } from '@/lib/i18n/locale'
@@ -109,8 +109,6 @@ export function Credentials({ business, m }: { business: Business; m: Messages }
   )
 }
 
-const RATING_PLATFORMS = { google: 'Google', yelp: 'Yelp', tripadvisor: 'TripAdvisor' } as const
-
 function Stars({ rating, className = 'h-4 w-4', label }: { rating: number; className?: string; label?: string }) {
   return (
     <span className="flex gap-0.5 text-amber-400" {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}>
@@ -128,7 +126,7 @@ function RatingBadges({ business, m }: { business: Business; m: Messages }) {
   return (
     <ul className="mb-10 flex flex-wrap justify-center gap-3">
       {ratings.map((r) => {
-        const platform = RATING_PLATFORMS[r.platform]
+        const platform = RATING_PLATFORM_LABELS[r.platform]
         const label = fmt(m.site.ratingSummary, { rating: r.rating.toFixed(1), count: r.reviewCount, platform })
         const body = (
           <>
@@ -227,8 +225,6 @@ function formatWallTime(time: string, locale: string): string {
 
 export function HoursSection({ hours, closures = [], m, locale }: { hours: WeeklyHoursRow[]; closures?: Closure[]; m: Messages; locale: string }) {
   if (!hours.length && !closures.length) return null
-  // Monday first
-  const order = [1, 2, 3, 4, 5, 6, 0]
   return (
     <Section>
       <SectionHeading>{m.site.hours}</SectionHeading>
@@ -248,7 +244,7 @@ export function HoursSection({ hours, closures = [], m, locale }: { hours: Weekl
         )}
         {hours.length > 0 && (
           <dl className="divide-y divide-site-border rounded-2xl bg-site-bg px-6 ring-1 ring-site-border">
-            {order.map((d) => {
+            {WEEK_ORDER.map((d) => {
               const rows = hours.filter((h) => h.weekday === d)
               return (
                 <div key={d} className="flex justify-between gap-4 py-3">

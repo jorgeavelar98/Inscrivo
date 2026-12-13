@@ -3,9 +3,9 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { saveSiteContent } from '@/lib/site/actions'
+import { orNull } from '@/lib/strings'
 import { SOCIAL_PLATFORMS, type Address, type Contact, type SiteContent, type SocialPlatform } from '@/lib/site/schema'
 import { useMessages } from '@/lib/i18n/provider'
-import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Field'
 import { FormField, FormSection, Textarea } from '@/components/ui/Form'
@@ -13,6 +13,7 @@ import { Alert } from '@/components/ui/Alert'
 import { useToast } from '@/components/ui/Toast'
 import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { ImageUpload } from '@/components/dashboard/ImageUpload'
+import { SaveBar } from '@/components/dashboard/SaveBar'
 
 type SiteFields = Pick<SiteContent, 'tagline' | 'description' | 'story' | 'foundedYear' | 'priceRange' | 'social' | 'announcement' | 'seo' | 'mapEmbedUrl'>
 interface Values {
@@ -28,7 +29,6 @@ const SOCIAL_LABELS: Record<SocialPlatform, string> = {
 }
 
 /** Empty inputs are stored as null so optional sections disappear from the site. */
-const orNull = (v: string) => (v.trim() === '' ? null : v)
 
 const PRICE_RANGES = ['$', '$$', '$$$', '$$$$'] as const
 const ANNOUNCEMENT_TONES = ['info', 'warning', 'promo'] as const
@@ -172,9 +172,7 @@ export function ContentForm({ businessId, initial }: { businessId: string; initi
           </div>
         </FormSection>
 
-        <div className="sticky bottom-4 flex justify-end">
-          <Button type="submit" variant="dark" size="lg" disabled={pending} className="shadow-xl">{pending ? m.common.saving : m.common.save}</Button>
-        </div>
+        <SaveBar pending={pending} />
       </form>
     </Card>
   )

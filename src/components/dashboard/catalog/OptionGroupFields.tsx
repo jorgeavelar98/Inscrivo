@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Field'
 import { FormField, Switch } from '@/components/ui/Form'
 import { Icon } from '@/components/ui/Icon'
+import { IconButton } from '@/components/ui/IconButton'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import { MoveButtons } from '@/components/ui/MoveButtons'
 import { SegmentedControl } from '@/components/ui/SegmentedControl'
@@ -160,15 +161,13 @@ export function OptionGroupFields({
                     downLabel={c.moveDown}
                     className="max-sm:hidden"
                   />
-                  <button
-                    type="button"
-                    aria-label={`${c.removeChoice} ${option.label || index + 1}`}
+                  <IconButton
+                    icon="x"
+                    tone="danger"
+                    label={`${c.removeChoice} ${option.label || index + 1}`}
                     disabled={group.options.length <= 1}
                     onClick={() => set({ options: group.options.filter((o) => o.id !== option.id) })}
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-danger-soft hover:text-danger disabled:opacity-25 pointer-coarse:h-11 pointer-coarse:w-11"
-                  >
-                    <Icon name="x" className="h-4 w-4" />
-                  </button>
+                  />
                 </div>
               </div>
             </li>

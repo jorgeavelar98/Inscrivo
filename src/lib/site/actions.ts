@@ -70,7 +70,11 @@ export async function saveBrand(input: unknown) {
     }
     await updateBusiness(ctx, { brand })
     const old = ctx.business.brand
-    await removeOrphanedMedia(ctx, [old.logo, old.heroImage], ctx.business.site, brand)
+    // A replaced logo is kept: emails already sent link to it in their header
+    await removeOrphanedMedia(ctx, [old.heroImage], ctx.business.site, brand)
+    await recordActivity(businessId, actorOf(ctx), 'website.brand', {
+      fields: (Object.keys(brand) as (keyof Brand)[]).filter((k) => JSON.stringify(brand[k]) !== JSON.stringify(old[k])),
+    })
     return null
   })
 }
@@ -103,6 +107,7 @@ export async function saveSiteContent(input: unknown) {
     const site = { ...stored, ...data.site }
     await updateBusiness(ctx, { name: data.name, industry: data.industry, contact: data.contact, address: data.address, site })
     await removeOrphanedMedia(ctx, [stored.seo.ogImage], site, ctx.business.brand)
+    await recordActivity(data.businessId, actorOf(ctx), 'website.content', {})
     return null
   })
 }

@@ -20,7 +20,11 @@ const { shape } = siteSchema
 export const siteSectionsSchema = z
   .object({
     reviews: shape.reviews.unwrap().optional(),
-    ratings: shape.ratings.unwrap().optional(),
+    // One rating per platform: the site shows a badge per platform
+    ratings: shape.ratings
+      .unwrap()
+      .refine((ratings) => new Set(ratings.map((r) => r.platform)).size === ratings.length, { message: 'duplicate' })
+      .optional(),
     gallery: shape.gallery.unwrap().optional(),
     galleryShowsCatalogPhotos: shape.galleryShowsCatalogPhotos.unwrap().optional(),
     beforeAfter: shape.beforeAfter.unwrap().optional(),

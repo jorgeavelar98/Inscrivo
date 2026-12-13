@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { saveBusinessHours } from '@/lib/hours/actions'
-import { DEFAULT_RANGE, MAX_RANGES_PER_DAY, WEEK_ORDER, copyToWeekdays, hoursIssues, type DayHours, type WeekHours } from '@/lib/hours/model'
+import { DEFAULT_RANGE, MAX_RANGES_PER_DAY, WEEK_ORDER, copyToWeekdays, hoursIssues, normalizeWeek, type DayHours, type WeekHours } from '@/lib/hours/model'
 import { fmt } from '@/lib/i18n/locale'
 import { useMessages } from '@/lib/i18n/provider'
 import { Button } from '@/components/ui/Button'
@@ -11,7 +11,9 @@ import { Card } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Field'
 import { Switch } from '@/components/ui/Form'
 import { Icon } from '@/components/ui/Icon'
+import { IconButton } from '@/components/ui/IconButton'
 import { useToast } from '@/components/ui/Toast'
+import { SaveBar } from '@/components/dashboard/SaveBar'
 
 /** The weekly opening hours: each day open or closed, with up to 4 ranges (gaps are breaks). */
 export function HoursEditor({ businessId, initial, timezone }: { businessId: string; initial: WeekHours; timezone: string }) {
@@ -21,14 +23,15 @@ export function HoursEditor({ businessId, initial, timezone }: { businessId: str
   const [week, setWeek] = useState(initial)
   const [pending, start] = useTransition()
   const issues = hoursIssues(week)
-  const dirty = JSON.stringify(week) !== JSON.stringify(initial)
+  // Compared as saved: range order and a closed day's hidden ranges don't count as changes
+  const dirty = JSON.stringify(normalizeWeek(week)) !== JSON.stringify(normalizeWeek(initial))
 
   const setDay = (weekday: number, update: (day: DayHours) => DayHours) => setWeek((w) => w.map((d, i) => (i === weekday ? update(d) : d)))
 
   function save(e: React.FormEvent) {
     e.preventDefault()
     start(async () => {
-      const result = await saveBusinessHours({ businessId, week })
+      const result = await saveBusinessHours({ businessId, week: normalizeWeek(week) })
       if (result.ok) {
         toast(m.common.saved)
         router.refresh()
@@ -74,7 +77,7 @@ export function HoursEditor({ businessId, initial, timezone }: { businessId: str
                               value={range.start}
                               invalid={Boolean(issue)}
                               onChange={(e) => setDay(weekday, (d) => ({ ...d, ranges: d.ranges.map((r, i) => (i === index ? { ...r, start: e.target.value } : r)) }))}
-                              className="w-32"
+                              className="min-w-0 flex-1 sm:w-32 sm:flex-none"
                             />
                             <span aria-hidden="true" className="text-muted">–</span>
                             <Input
@@ -83,16 +86,14 @@ export function HoursEditor({ businessId, initial, timezone }: { businessId: str
                               value={range.end}
                               invalid={Boolean(issue)}
                               onChange={(e) => setDay(weekday, (d) => ({ ...d, ranges: d.ranges.map((r, i) => (i === index ? { ...r, end: e.target.value } : r)) }))}
-                              className="w-32"
+                              className="min-w-0 flex-1 sm:w-32 sm:flex-none"
                             />
-                            <button
-                              type="button"
-                              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-danger-soft hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40 pointer-coarse:h-10 pointer-coarse:w-10"
-                              aria-label={fmt(m.hours.removeRange, { day: dayName, n: index + 1 })}
+                            <IconButton
+                              icon="trash"
+                              tone="danger"
+                              label={fmt(m.hours.removeRange, { day: dayName, n: index + 1 })}
                               onClick={() => setDay(weekday, (d) => ({ open: d.ranges.length > 1, ranges: d.ranges.filter((_, i) => i !== index) }))}
-                            >
-                              <Icon name="trash" className="h-4 w-4" />
-                            </button>
+                            />
                           </div>
                           {issue && <p className="mt-1 text-xs font-medium text-danger">{m.hours.issues[issue]}</p>}
                         </div>
@@ -124,11 +125,7 @@ export function HoursEditor({ businessId, initial, timezone }: { businessId: str
             )
           })}
         </ul>
-        <div className="sticky bottom-4 mt-6 flex justify-end">
-          <Button type="submit" variant="dark" size="lg" disabled={pending || !dirty || issues.size > 0} className="shadow-xl">
-            {pending ? m.common.saving : m.common.save}
-          </Button>
-        </div>
+        <SaveBar pending={pending} disabled={!dirty || issues.size > 0} />
       </form>
     </Card>
   )

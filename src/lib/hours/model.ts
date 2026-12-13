@@ -35,6 +35,8 @@ export type WeekHours = DayHours[]
 /** Monday first, the order owners read a week in */
 export const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0] as const
 export const WEEKDAYS = [1, 2, 3, 4, 5] as const
+/** Sorts weekdays (0 = Sunday) into WEEK_ORDER */
+export const byWeekOrder = (a: number, b: number) => ((a + 6) % 7) - ((b + 6) % 7)
 
 export const DEFAULT_RANGE: TimeRange = { start: '09:00', end: '17:00' }
 
@@ -64,6 +66,14 @@ export function weekFromRows(rows: WeeklyHoursRow[]): WeekHours {
     day.ranges.push({ start: row.start.slice(0, 5), end: end === '24:00' ? '00:00' : end })
   }
   return week
+}
+
+/**
+ * The week as it is saved and compared: closed days lose their ranges (the editor keeps them while
+ * a day is off, so switching it back on restores them) and open days list theirs by start time.
+ */
+export function normalizeWeek(week: WeekHours): WeekHours {
+  return week.map((day) => (day.open ? { open: true, ranges: [...day.ranges].sort((a, b) => a.start.localeCompare(b.start)) } : { open: false, ranges: [] }))
 }
 
 /** The editor's week to rows: open days only, ranges sorted, ends normalized. */

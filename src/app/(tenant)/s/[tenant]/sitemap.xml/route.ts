@@ -7,7 +7,8 @@ import { FILE_CACHE_CONTROL, tenantForFile } from '@/lib/tenant/files'
 
 /**
  * <tenant>/sitemap.xml (the proxy rewrites it here): the pages the site's nav shows plus every
- * publicly listed catalog item, from the same cached reads the pages use.
+ * item the services/menu page lists (so items in a hidden category stay out), from the same
+ * cached reads the pages use.
  */
 export async function GET(_request: NextRequest, ctx: RouteContext<'/s/[tenant]/sitemap.xml'>) {
   const tenant = await tenantForFile((await ctx.params).tenant, 'sitemap.xml')
@@ -17,6 +18,6 @@ export async function GET(_request: NextRequest, ctx: RouteContext<'/s/[tenant]/
   const nav = catalogNavOptions(view)
   // Only the hrefs are used; any locale's labels will do
   const pages = getSiteNav(business, messages.en, nav).map((link) => link.href)
-  const xml = sitemapXml(sitemapEntries({ origin, pages, catalog: nav.catalog, items: view.items }))
+  const xml = sitemapXml(sitemapEntries({ origin, pages, catalog: nav.catalog, items: view.sections.flatMap((s) => s.items) }))
   return new Response(xml, { headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': FILE_CACHE_CONTROL } })
 }

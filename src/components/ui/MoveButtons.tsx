@@ -1,10 +1,7 @@
 'use client'
 
 import { cx } from './cx'
-import { Icon } from './Icon'
-
-const buttonClasses =
-  'inline-flex h-8 w-8 items-center justify-center rounded-full text-muted transition-colors hover:bg-neutral-soft hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:pointer-events-none disabled:opacity-25 pointer-coarse:h-10 pointer-coarse:w-10'
+import { IconButton } from './IconButton'
 
 /**
  * Up/down buttons for reordering a list. Used instead of drag and drop: they work the same with
@@ -29,12 +26,8 @@ export function MoveButtons({
 }) {
   return (
     <span className={cx('inline-flex shrink-0', className)}>
-      <button type="button" className={buttonClasses} aria-label={upLabel} disabled={disabled || !canUp} onClick={() => onMove(-1)}>
-        <Icon name="arrowUp" className="h-4 w-4" />
-      </button>
-      <button type="button" className={buttonClasses} aria-label={downLabel} disabled={disabled || !canDown} onClick={() => onMove(1)}>
-        <Icon name="arrowDown" className="h-4 w-4" />
-      </button>
+      <IconButton icon="arrowUp" label={upLabel} disabled={disabled || !canUp} onClick={() => onMove(-1)} />
+      <IconButton icon="arrowDown" label={downLabel} disabled={disabled || !canDown} onClick={() => onMove(1)} />
     </span>
   )
 }

@@ -1,6 +1,7 @@
 'use client'
 
-import type { SiteContent } from '@/lib/site/schema'
+import { RATING_PLATFORMS, RATING_PLATFORM_LABELS, SITE_LIMITS, type SiteContent } from '@/lib/site/schema'
+import { orNull } from '@/lib/strings'
 import { useMessages } from '@/lib/i18n/provider'
 import { fmt } from '@/lib/i18n/locale'
 import { Input } from '@/components/ui/Field'
@@ -14,10 +15,6 @@ type Rating = SiteContent['ratings'][number]
 type Values = Pick<SiteContent, 'reviews' | 'ratings'>
 
 const SOURCES = ['Google', 'Yelp', 'TripAdvisor', 'Other'] as const
-const PLATFORMS = ['google', 'yelp', 'tripadvisor'] as const
-const PLATFORM_LABELS: Record<Rating['platform'], string> = { google: 'Google', yelp: 'Yelp', tripadvisor: 'TripAdvisor' }
-
-const orNull = (v: string) => (v.trim() === '' ? null : v.trim())
 /** A number input's value, or null while it's empty or not a number. */
 const numberOrNull = (v: string) => (v.trim() === '' || Number.isNaN(Number(v)) ? null : Number(v))
 
@@ -39,7 +36,7 @@ export function ReviewsEditor({ businessId, initial }: { businessId: string; ini
               itemLabel={(r, i) => r.author.trim() || fmt(w.reviewN, { n: i + 1 })}
               newItem={() => ({ author: '', rating: 5, text: '', source: 'Google', date: '', url: null })}
               addLabel={w.addReview}
-              max={30}
+              max={SITE_LIMITS.reviews}
               empty={w.noReviews}
               renderItem={(r, update, i) => (
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -59,7 +56,7 @@ export function ReviewsEditor({ businessId, initial }: { businessId: string; ini
                     {(p) => <Input {...p} maxLength={40} value={r.date} onChange={(e) => update({ date: e.target.value })} />}
                   </FormField>
                   <FormField label={w.reviewUrl} error={err(`reviews.${i}.url`)} className="sm:col-span-2">
-                    {(p) => <Input {...p} type="url" placeholder="https://" value={r.url ?? ''} onChange={(e) => update({ url: orNull(e.target.value) })} />}
+                    {(p) => <Input {...p} type="url" placeholder="https://" value={r.url ?? ''} onChange={(e) => update({ url: orNull(e.target.value.trim()) })} />}
                   </FormField>
                 </div>
               )}
@@ -70,10 +67,10 @@ export function ReviewsEditor({ businessId, initial }: { businessId: string; ini
             <ListEditor<Rating>
               items={values.ratings}
               onChange={listChange('ratings')}
-              itemLabel={(r) => PLATFORM_LABELS[r.platform]}
-              newItem={() => ({ platform: PLATFORMS.find((p) => !values.ratings.some((r) => r.platform === p)) ?? 'google', rating: 5, reviewCount: 0, url: null })}
+              itemLabel={(r) => RATING_PLATFORM_LABELS[r.platform]}
+              newItem={() => ({ platform: RATING_PLATFORMS.find((p) => !values.ratings.some((r) => r.platform === p)) ?? 'google', rating: 5, reviewCount: 0, url: null })}
               addLabel={w.addRating}
-              max={3}
+              max={SITE_LIMITS.ratings}
               empty={w.noRatings}
               renderItem={(r, update, i) => (
                 <div className="grid gap-4 sm:grid-cols-3">
@@ -81,7 +78,8 @@ export function ReviewsEditor({ businessId, initial }: { businessId: string; ini
                     {() => (
                       <Select
                         aria-label={w.ratingPlatform}
-                        options={PLATFORMS.map((p) => ({ value: p, label: PLATFORM_LABELS[p] }))}
+                        // Platforms another row already uses are left out: one rating per platform
+                        options={RATING_PLATFORMS.filter((p) => p === r.platform || !values.ratings.some((o) => o.platform === p)).map((p) => ({ value: p, label: RATING_PLATFORM_LABELS[p] }))}
                         value={r.platform}
                         onChange={(platform) => update({ platform })}
                       />
@@ -100,7 +98,7 @@ export function ReviewsEditor({ businessId, initial }: { businessId: string; ini
                     )}
                   </FormField>
                   <FormField label={w.ratingUrl} error={err(`ratings.${i}.url`)} className="sm:col-span-3">
-                    {(p) => <Input {...p} type="url" placeholder="https://" value={r.url ?? ''} onChange={(e) => update({ url: orNull(e.target.value) })} />}
+                    {(p) => <Input {...p} type="url" placeholder="https://" value={r.url ?? ''} onChange={(e) => update({ url: orNull(e.target.value.trim()) })} />}
                   </FormField>
                 </div>
               )}

@@ -21,6 +21,7 @@ import { useToast } from '@/components/ui/Toast'
 import { OptionGroupsEditor } from '@/components/dashboard/catalog/OptionGroupsEditor'
 import { CustomFieldsEditor } from '@/components/dashboard/catalog/CustomFieldsEditor'
 import { PhotosEditor } from '@/components/dashboard/catalog/PhotosEditor'
+import { SaveBar } from '@/components/dashboard/SaveBar'
 import type { FieldErrors } from '@/components/dashboard/catalog/OptionGroupFields'
 
 const MAX_PHOTOS = 6
@@ -59,7 +60,8 @@ export function ItemEditor({
   const back = `/${slug}/catalog`
 
   const set = (patch: Partial<ItemInput>) => setV((x) => ({ ...x, ...patch }))
-  const err = (key: string) => errors[key]
+  // An entry's error (details.included.3) shows on its list's field when that field has none of its own
+  const err = (key: string) => errors[key] ?? Object.entries(errors).find(([k]) => k.startsWith(`${key}.`))?.[1]
   const isAppointment = v.bookingMode === 'appointment'
   const isPreorder = v.bookingMode === 'preorder'
   const takesOrders = v.bookingMode !== 'display_only'
@@ -261,10 +263,9 @@ export function ItemEditor({
         </FormSection>
       </Card>
 
-      <div className="sticky bottom-4 z-10 mt-6 flex justify-end gap-2">
+      <SaveBar pending={pending}>
         <Link href={back} className={buttonClasses({ variant: 'secondary', size: 'lg' }) + ' shadow-xl'}>{m.common.cancel}</Link>
-        <Button type="submit" variant="dark" size="lg" disabled={pending} className="shadow-xl">{pending ? m.common.saving : m.common.save}</Button>
-      </div>
+      </SaveBar>
     </form>
   )
 }

@@ -6,6 +6,7 @@ import {
   copyToWeekdays,
   emptyWeek,
   hoursIssues,
+  normalizeWeek,
   rowsFromWeek,
   upcomingClosures,
   weekFromRows,
@@ -89,6 +90,23 @@ describe('weekHoursSchema', () => {
   it('needs exactly 7 days', () => {
     expect(weekHoursSchema.safeParse(emptyWeek().slice(1)).success).toBe(false)
     expect(weekHoursSchema.safeParse(emptyWeek()).success).toBe(true)
+  })
+})
+
+describe('normalizeWeek', () => {
+  it('drops a closed day\'s ranges, so a blank one left there still saves', () => {
+    const w = week({ 1: [['09:00', '17:00'], ['', '']] })
+    w[1] = { ...w[1], open: false }
+    const normalized = normalizeWeek(w)
+    expect(normalized[1]).toEqual({ open: false, ranges: [] })
+    expect(weekHoursSchema.safeParse(normalized).success).toBe(true)
+    expect(weekHoursSchema.safeParse(w).success).toBe(false)
+  })
+
+  it('sorts open days by start, so it matches the week read back after a save', () => {
+    const entered = week({ 2: [['13:00', '17:00'], ['09:00', '12:00']] })
+    const stored = weekFromRows(rowsFromWeek(entered).map((r) => ({ ...r, start: `${r.start}:00`, end: `${r.end}:00` })))
+    expect(normalizeWeek(entered)).toEqual(normalizeWeek(stored))
   })
 })
 

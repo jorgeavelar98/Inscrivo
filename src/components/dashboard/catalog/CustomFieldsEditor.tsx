@@ -7,11 +7,12 @@ import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Field'
 import { FormField, Switch } from '@/components/ui/Form'
 import { Icon } from '@/components/ui/Icon'
+import { IconButton } from '@/components/ui/IconButton'
 import { MoveButtons } from '@/components/ui/MoveButtons'
 import { Select } from '@/components/ui/Select'
 import type { FieldErrors } from './OptionGroupFields'
+import { orNull } from '@/lib/strings'
 
-const orNull = (v: string) => (v.trim() === '' ? null : v)
 
 /** Questions customers answer when booking an item (intake): text, long text, file, code. */
 export function CustomFieldsEditor({ fields, onChange, errors }: { fields: CustomField[]; onChange: (fields: CustomField[]) => void; errors: FieldErrors }) {
@@ -40,14 +41,7 @@ export function CustomFieldsEditor({ fields, onChange, errors }: { fields: Custo
                 upLabel={c.moveUp}
                 downLabel={c.moveDown}
               />
-              <button
-                type="button"
-                aria-label={`${c.removeQuestion}: ${field.label || index + 1}`}
-                onClick={() => onChange(fields.filter((f) => f.id !== field.id))}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-danger-soft hover:text-danger pointer-coarse:h-10 pointer-coarse:w-10"
-              >
-                <Icon name="trash" className="h-4 w-4" />
-              </button>
+              <IconButton icon="trash" tone="danger" label={`${c.removeQuestion}: ${field.label || index + 1}`} onClick={() => onChange(fields.filter((f) => f.id !== field.id))} />
             </div>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">

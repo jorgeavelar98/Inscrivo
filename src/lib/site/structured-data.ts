@@ -5,6 +5,7 @@
  */
 import type { WeeklyHoursRow } from '@/lib/availability/appointments'
 import type { Business } from '@/lib/businesses/model'
+import { byWeekOrder } from '@/lib/hours/model'
 
 /** First match wins; checked against the lowercased industry. */
 const INDUSTRY_TYPES: [RegExp, string][] = [
@@ -49,7 +50,7 @@ export function openingHoursSpecification(hours: WeeklyHoursRow[]) {
     const [opens, closes] = key.split('-')
     return {
       '@type': 'OpeningHoursSpecification',
-      dayOfWeek: [...new Set(days)].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((d) => DAY_NAMES[d]),
+      dayOfWeek: [...new Set(days)].sort(byWeekOrder).map((d) => DAY_NAMES[d]),
       opens,
       closes: closes === '24:00' ? '23:59' : closes,
     }

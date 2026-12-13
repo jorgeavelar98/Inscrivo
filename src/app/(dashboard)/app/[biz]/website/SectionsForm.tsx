@@ -7,9 +7,9 @@ import { saveSiteSections } from '@/lib/site/actions'
 import type { SiteSections } from '@/lib/site/sections'
 import { useMessages } from '@/lib/i18n/provider'
 import { Alert } from '@/components/ui/Alert'
-import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { useToast } from '@/components/ui/Toast'
+import { SaveBar } from '@/components/dashboard/SaveBar'
 
 export interface SectionsFormApi<T extends SiteSections> {
   values: T
@@ -59,11 +59,7 @@ export function SectionsForm<T extends SiteSections>({ businessId, initial, chil
       <form onSubmit={save} noValidate>
         {Object.keys(errors).length > 0 && <Alert tone="danger" className="mb-6">{m.errors.invalid}</Alert>}
         {children({ values, set: (patch) => setValues((v) => ({ ...v, ...patch })), setWith: (fn) => setValues((v) => ({ ...v, ...fn(v) })), listChange: (key) => (update) => setValues((v) => ({ ...v, [key]: update(v[key]) })), err: (path) => fieldMessage(errors[path]?.[0]), pending })}
-        <div className="sticky bottom-4 mt-6 flex justify-end">
-          <Button type="submit" variant="dark" size="lg" disabled={pending || !dirty} className="shadow-xl">
-            {pending ? m.common.saving : m.common.save}
-          </Button>
-        </div>
+        <SaveBar pending={pending} disabled={!dirty} />
       </form>
     </Card>
   )

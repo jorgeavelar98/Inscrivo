@@ -8,7 +8,7 @@ import { brandCssVars, contrastRatio, googleFontsUrl } from '@/lib/branding/css'
 import { mediaUrl } from '@/lib/media'
 import type { PreviewSample } from '@/lib/catalog/present'
 import { useMessages } from '@/lib/i18n/provider'
-import { Button } from '@/components/ui/Button'
+import { SaveBar } from '@/components/dashboard/SaveBar'
 import { Card } from '@/components/ui/Card'
 import { FormField, FormSection, Switch } from '@/components/ui/Form'
 import { Select } from '@/components/ui/Select'
@@ -134,11 +134,7 @@ export function BrandEditor({ businessId, businessName, tagline, initial, sample
           </div>
         </FormSection>
 
-        <div className="sticky bottom-4 mt-4 flex justify-end">
-          <Button variant="dark" size="lg" onClick={save} disabled={!dirty || pending} className="shadow-xl">
-            {pending ? m.common.saving : m.common.save}
-          </Button>
-        </div>
+        <SaveBar pending={pending} disabled={!dirty} onSave={save} />
       </Card>
 
       <div className="xl:sticky xl:top-10 xl:self-start">
