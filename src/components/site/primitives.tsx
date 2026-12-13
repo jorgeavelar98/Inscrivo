@@ -1,6 +1,6 @@
-import Link from 'next/link'
 import type { ComponentProps, ReactNode } from 'react'
 import { cx } from '@/components/ui/cx'
+import { SiteLink } from './SiteLink'
 
 /** Tenant-site building blocks, all styled from the business's brand tokens (bg-brand, text-site-*). */
 
@@ -14,8 +14,8 @@ export function siteButtonClasses(variant: 'solid' | 'outline' | 'light' = 'soli
   )
 }
 
-export function SiteButtonLink({ variant, size, className, ...props }: ComponentProps<typeof Link> & { variant?: 'solid' | 'outline' | 'light'; size?: 'md' | 'lg' }) {
-  return <Link className={cx(siteButtonClasses(variant, size), className)} {...props} />
+export function SiteButtonLink({ variant, size, className, ...props }: ComponentProps<typeof SiteLink> & { variant?: 'solid' | 'outline' | 'light'; size?: 'md' | 'lg' }) {
+  return <SiteLink className={cx(siteButtonClasses(variant, size), className)} {...props} />
 }
 
 export function Container({ className, children }: { className?: string; children: ReactNode }) {

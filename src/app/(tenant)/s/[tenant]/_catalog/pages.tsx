@@ -4,8 +4,8 @@ import { getTenantPage } from '@/lib/tenant/page'
 import { getCatalogView } from '@/lib/catalog/data'
 import { catalogPath, priceLabel, type CatalogPageKind } from '@/lib/catalog/present'
 import { mediaUrl } from '@/lib/media'
-import { PageHero } from '@/components/site/primitives'
-import { CatalogSections, ItemDetail } from '@/components/site/catalog'
+import { ItemDetail } from '@/components/site/catalog'
+import { CatalogListView } from '@/components/site/pages'
 
 /**
  * /services and /menu are the same page under two names; which one a business uses follows its
@@ -25,12 +25,7 @@ export async function CatalogListPage({ tenantKey, kind }: { tenantKey: string; 
   const view = await getCatalogView(business)
   if (!view.sections.length) notFound()
   if (view.kind !== kind) redirect(catalogPath(view.kind))
-  return (
-    <>
-      <PageHero title={view.kind === 'menu' ? m.site.ourMenu : m.site.ourServices} subtitle={business.site.tagline} />
-      <CatalogSections view={view} m={m} locale={locale} />
-    </>
-  )
+  return <CatalogListView business={business} catalog={view} m={m} locale={locale} />
 }
 
 async function findItem(key: string, slug: string) {

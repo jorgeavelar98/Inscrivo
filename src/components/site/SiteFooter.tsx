@@ -1,4 +1,3 @@
-import Link from 'next/link'
 import type { Business } from '@/lib/businesses/model'
 import type { Messages } from '@/lib/i18n/messages'
 import type { SiteNavLink } from '@/lib/site/nav'
@@ -6,6 +5,7 @@ import { formatAddress } from '@/lib/site/schema'
 import { PLATFORM, marketingUrl } from '@/lib/brand'
 import { Container } from './primitives'
 import { SocialIcons } from './SocialLinks'
+import { SiteLink } from './SiteLink'
 
 export function SiteFooter({ business, links, m }: { business: Business; links: SiteNavLink[]; m: Messages }) {
   const address = formatAddress(business.address)
@@ -20,7 +20,7 @@ export function SiteFooter({ business, links, m }: { business: Business; links: 
         <nav aria-label={m.site.menu}>
           <ul className="space-y-2">
             {links.map((l) => (
-              <li key={l.href}><Link href={l.href} className="hover:text-brand">{l.label}</Link></li>
+              <li key={l.href}><SiteLink href={l.href} className="hover:text-brand">{l.label}</SiteLink></li>
             ))}
           </ul>
         </nav>

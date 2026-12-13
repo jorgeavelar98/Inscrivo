@@ -299,13 +299,6 @@ export const en = {
     buttonRounded: 'Pill',
     buttonSoft: 'Soft',
     buttonSquare: 'Square',
-    /** Shown in the live preview until the catalog has an item */
-    sampleItem: {
-      food: { name: 'Chocolate cake', meta: '$45' },
-      beauty: { name: 'Gel manicure', meta: '60 min · $45' },
-      services: { name: 'Consultation', meta: '1 h · from $90' },
-      other: { name: 'Consultation', meta: '1 h · $60' },
-    },
     tabReviews: 'Reviews',
     tabGallery: 'Gallery',
     tabAbout: 'About',

@@ -1,0 +1,81 @@
+'use client'
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { brandCssVars } from '@/lib/branding/css'
+import { applySiteDraft, type PreviewMessage, type SiteDraft } from '@/lib/site/preview'
+import { useMessages } from '@/lib/i18n/provider'
+import type { SiteData } from '@/components/site/pages'
+
+type Message = PreviewMessage<SiteData>
+
+const PreviewContext = createContext<{ setDraft: (draft: SiteDraft | null) => void; setPage: (path: string) => void } | null>(null)
+
+/**
+ * For a Website tab's editor: show its unsaved `draft` in the phone preview, and open `page` (the
+ * site page it edits most) when the tab opens. The draft is dropped when the tab closes.
+ */
+export function usePreviewDraft(draft: SiteDraft, page: string) {
+  const preview = useContext(PreviewContext)
+  const json = JSON.stringify(draft)
+  useEffect(() => preview?.setDraft(JSON.parse(json) as SiteDraft), [preview, json])
+  useEffect(() => () => preview?.setDraft(null), [preview])
+  useEffect(() => preview?.setPage(page), [preview, page])
+}
+
+/** The Website tabs' frame: the open tab beside a phone showing the site with its unsaved edits. */
+export function WebsitePreview({ site, children }: { site: SiteData; children: ReactNode }) {
+  const m = useMessages()
+  const [draft, setDraft] = useState<SiteDraft | null>(null)
+  const [page, setPage] = useState('/')
+  const api = useMemo(() => ({ setDraft, setPage }), [])
+  const data = useMemo(() => ({ ...site, business: applySiteDraft(site.business, draft) }), [site, draft])
+
+  return (
+    <PreviewContext.Provider value={api}>
+      <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="min-w-0">{children}</div>
+        <div className="xl:sticky xl:top-10 xl:self-start">
+          <p className="mb-2 text-center text-xs font-semibold uppercase tracking-wider text-muted xl:text-left">{m.website.livePreview}</p>
+          <Phone data={data} page={page} title={m.website.livePreview} />
+        </div>
+      </div>
+    </PreviewContext.Provider>
+  )
+}
+
+function Phone({ data, page, title }: { data: SiteData; page: string; title: string }) {
+  const frame = useRef<HTMLIFrameElement>(null)
+  const latest = useRef({ data, page })
+  useEffect(() => {
+    latest.current = { data, page }
+  })
+  const post = useCallback((message: Message) => frame.current?.contentWindow?.postMessage(message, window.location.origin), [])
+
+  useEffect(() => post({ type: 'site-preview:data', data }), [post, data])
+  useEffect(() => post({ type: 'site-preview:open', path: page }), [post, page])
+  // The frame says when it's ready (first load, or reloaded): send it everything
+  useEffect(() => {
+    function onMessage(e: MessageEvent<Message>) {
+      if (e.origin !== window.location.origin || e.source !== frame.current?.contentWindow || e.data?.type !== 'site-preview:ready') return
+      post({ type: 'site-preview:data', data: latest.current.data })
+      post({ type: 'site-preview:open', path: latest.current.page })
+    }
+    window.addEventListener('message', onMessage)
+    return () => window.removeEventListener('message', onMessage)
+  }, [post])
+
+  return (
+    // Phone proportions (9:19.5) at the column's width, shrunk to fit the window when it is shorter
+    <div className="mx-auto aspect-[9/19.5] w-[min(100%,22.5rem,calc((100dvh_-_6rem)*9/19.5))] rounded-[2.75rem] bg-primary p-2.5 shadow-2xl ring-1 ring-primary-light xl:w-[min(100%,calc((100dvh_-_6rem)*9/19.5))]">
+      <div style={brandCssVars(data.business.brand) as CSSProperties} className="flex h-full flex-col overflow-hidden rounded-[2.25rem] bg-site-bg text-site-text">
+        {/* Status bar and camera */}
+        <div aria-hidden="true" className="relative flex h-9 shrink-0 items-center justify-between px-7 text-xs font-semibold">
+          <span>9:41</span>
+          <span className="absolute left-1/2 top-2 h-5 w-20 -translate-x-1/2 rounded-full bg-primary" />
+          <span className="h-2.5 w-4 rounded-[3px] border border-current p-px"><span className="block h-full w-2/3 rounded-[1px] bg-current" /></span>
+        </div>
+        <iframe ref={frame} src="/_preview" title={title} className="min-h-0 w-full flex-1 border-0" />
+      </div>
+    </div>
+  )
+}

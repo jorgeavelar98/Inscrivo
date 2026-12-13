@@ -3,7 +3,6 @@
  * own page. Styled only with the business's brand tokens. Services read as cards with photos;
  * menus read as compact rows (name … price) the way printed menus do.
  */
-import Link from 'next/link'
 import type { Messages } from '@/lib/i18n/messages'
 import type { CatalogItem } from '@/lib/catalog/schema'
 import type { PublicCatalogView } from '@/lib/catalog/data'
@@ -22,6 +21,7 @@ import { mediaUrl } from '@/lib/media'
 import { cx } from '@/components/ui/cx'
 import { Icon } from '@/components/ui/Icon'
 import { Container, Section, SectionHeading, siteButtonClasses } from './primitives'
+import { SiteLink } from './SiteLink'
 
 /** Phase 3 builds /book; until then it explains how to book and keeps the chosen item. */
 export function bookHref(item: Pick<CatalogItem, 'slug'>): string {
@@ -51,21 +51,21 @@ function ItemCard({ item, kind, m, locale }: { item: CatalogItem; kind: CatalogP
   return (
     <article className="flex flex-col overflow-hidden rounded-2xl bg-site-bg ring-1 ring-site-border transition hover:shadow-lg">
       {photo && (
-        <Link href={href} tabIndex={-1} aria-hidden="true" className="block aspect-[4/3] overflow-hidden bg-site-surface">
+        <SiteLink href={href} tabIndex={-1} aria-hidden="true" className="block aspect-[4/3] overflow-hidden bg-site-surface">
           {/* eslint-disable-next-line @next/next/no-img-element -- owner uploads; dimensions unknown */}
           <img src={photo} alt="" loading="lazy" className="h-full w-full object-cover transition duration-300 hover:scale-105" />
-        </Link>
+        </SiteLink>
       )}
       <div className="flex flex-1 flex-col p-5">
         <h3 className="font-heading text-xl font-bold">
-          <Link href={href} className="hover:text-brand">{item.name}</Link>
+          <SiteLink href={href} className="hover:text-brand">{item.name}</SiteLink>
         </h3>
         <div className="mt-1.5"><Meta item={item} m={m} locale={locale} /></div>
         {item.description && <p className="mt-3 line-clamp-3 text-site-muted">{item.description}</p>}
         {summary && <p className="mt-2 text-sm text-site-muted">{summary}</p>}
         {action && (
           <div className="mt-auto pt-5">
-            <Link href={bookHref(item)} className={cx(siteButtonClasses('solid'), 'w-full')}>{action}</Link>
+            <SiteLink href={bookHref(item)} className={cx(siteButtonClasses('solid'), 'w-full')}>{action}</SiteLink>
           </div>
         )}
       </div>
@@ -82,7 +82,7 @@ function MenuRow({ item, kind, m, locale }: { item: CatalogItem; kind: CatalogPa
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-3">
           <h3 className="font-heading text-lg font-bold">
-            <Link href={catalogPath(kind, item.slug)} className="hover:text-brand">{item.name}</Link>
+            <SiteLink href={catalogPath(kind, item.slug)} className="hover:text-brand">{item.name}</SiteLink>
           </h3>
           <span aria-hidden="true" className="min-w-4 flex-1 border-b border-dotted border-site-border" />
           <span className="shrink-0 font-semibold text-brand">{priceLabel(item, m, locale)}</span>
@@ -90,17 +90,17 @@ function MenuRow({ item, kind, m, locale }: { item: CatalogItem; kind: CatalogPa
         {item.description && <p className="mt-1 line-clamp-3 text-site-muted">{item.description}</p>}
         {summary && <p className="mt-1 text-sm text-site-muted">{summary}</p>}
         {action && (
-          <Link href={bookHref(item)} className="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-brand underline-offset-4 hover:underline">
+          <SiteLink href={bookHref(item)} className="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-brand underline-offset-4 hover:underline">
             {action}
             <Icon name="arrowRight" className="h-3.5 w-3.5" />
-          </Link>
+          </SiteLink>
         )}
       </div>
       {photo && (
-        <Link href={catalogPath(kind, item.slug)} tabIndex={-1} aria-hidden="true" className="h-24 w-24 shrink-0 overflow-hidden rounded-xl bg-site-surface sm:h-28 sm:w-28">
+        <SiteLink href={catalogPath(kind, item.slug)} tabIndex={-1} aria-hidden="true" className="h-24 w-24 shrink-0 overflow-hidden rounded-xl bg-site-surface sm:h-28 sm:w-28">
           {/* eslint-disable-next-line @next/next/no-img-element -- owner uploads */}
           <img src={photo} alt="" loading="lazy" className="h-full w-full object-cover" />
-        </Link>
+        </SiteLink>
       )}
     </li>
   )
@@ -159,10 +159,10 @@ export function CatalogPreview({ view, m, locale }: { view: PublicCatalogView; m
       <SectionHeading>{isMenu ? m.site.ourMenu : m.site.ourServices}</SectionHeading>
       <ItemGrid items={items} kind={view.kind} m={m} locale={locale} />
       <p className="mt-10 text-center">
-        <Link href={catalogPath(view.kind)} className={siteButtonClasses('solid')}>
+        <SiteLink href={catalogPath(view.kind)} className={siteButtonClasses('solid')}>
           {isMenu ? m.site.viewFullMenu : m.site.viewAllServices}
           <Icon name="arrowRight" className="h-4 w-4" />
-        </Link>
+        </SiteLink>
       </p>
     </Section>
   )
@@ -193,10 +193,10 @@ export function ItemDetail({ item, kind, m, locale }: { item: CatalogItem; kind:
   const d = item.details
   return (
     <Section>
-      <Link href={catalogPath(kind)} className="mb-8 inline-flex items-center gap-1.5 text-sm font-semibold text-site-muted hover:text-brand">
+      <SiteLink href={catalogPath(kind)} className="mb-8 inline-flex items-center gap-1.5 text-sm font-semibold text-site-muted hover:text-brand">
         <Icon name="arrowLeft" className="h-4 w-4" />
         {kind === 'menu' ? m.site.backToMenu : m.site.backToServices}
-      </Link>
+      </SiteLink>
       <div className={cx('grid gap-10', photos.length > 0 && 'lg:grid-cols-2')}>
         {photos.length > 0 && (
           <div className="grid gap-3">
@@ -217,7 +217,7 @@ export function ItemDetail({ item, kind, m, locale }: { item: CatalogItem; kind:
             <h1 className="font-heading text-4xl font-bold md:text-5xl">{item.name}</h1>
             <div className="mt-3 text-lg"><Meta item={item} m={m} locale={locale} /></div>
             {item.description && <p className="mt-4 whitespace-pre-line text-lg leading-relaxed text-site-muted">{item.description}</p>}
-            {action && <Link href={bookHref(item)} className={cx(siteButtonClasses('solid', 'lg'), 'mt-6')}>{action}</Link>}
+            {action && <SiteLink href={bookHref(item)} className={cx(siteButtonClasses('solid', 'lg'), 'mt-6')}>{action}</SiteLink>}
           </header>
 
           {item.optionGroups.length > 0 && (

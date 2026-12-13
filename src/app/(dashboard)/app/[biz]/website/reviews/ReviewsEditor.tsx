@@ -26,7 +26,7 @@ export function ReviewsEditor({ businessId, initial }: { businessId: string; ini
   const starOptions = ['5', '4', '3', '2', '1'].map((n) => ({ value: n, label: fmt(w.starsN, { n }) }))
 
   return (
-    <SectionsForm businessId={businessId} initial={initial}>
+    <SectionsForm businessId={businessId} initial={initial} previewPage="/">
       {({ values, listChange, err }) => (
         <>
           <FormSection title={w.reviewsTitle} description={w.reviewsHint}>

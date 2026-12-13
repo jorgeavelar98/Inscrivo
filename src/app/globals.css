@@ -161,12 +161,16 @@ body {
   background-color: var(--color-background);
 }
 
-/* Tenant sections alternate site background and surface, decided by position (SectionStack). */
+/*
+ * Tenant sections alternate site background and surface, decided by position (SectionStack).
+ * Use the utilities, not var(--color-site-*): those are resolved on :root, before a business's
+ * --site-* variables exist, so they always hold the defaults.
+ */
 .site-stack > section:nth-of-type(odd) {
-  background-color: var(--color-site-bg);
+  @apply bg-site-bg;
 }
 .site-stack > section:nth-of-type(even) {
-  background-color: var(--color-site-surface);
+  @apply bg-site-surface;
 }
 
 .scrollbar-hide {

@@ -23,7 +23,7 @@ export function AboutEditor({ businessId, initial }: { businessId: string; initi
   const w = m.website
 
   return (
-    <SectionsForm businessId={businessId} initial={initial}>
+    <SectionsForm businessId={businessId} initial={initial} previewPage="/about">
       {({ values, listChange, err }) => (
         <>
           <FormSection title={w.highlightsTitle} description={w.highlightsHint}>

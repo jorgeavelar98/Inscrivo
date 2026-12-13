@@ -6,7 +6,7 @@ import type { Db } from '@/lib/supabase/types'
 import { tags } from '@/lib/cache'
 import type { Business } from '@/lib/businesses/model'
 import { CATEGORY_COLUMNS, ITEM_COLUMNS, TEMPLATE_COLUMNS, toCatalogItem, toCategory, toTemplate } from './model'
-import { catalogPageKind, catalogPhotos, groupCatalog, isPubliclyListed, type CatalogPageKind, type CatalogSection } from './present'
+import { catalogPageKind, groupCatalog, isPubliclyListed, type CatalogPageKind, type CatalogSection } from './present'
 import type { CatalogCategory, CatalogItem, OptionGroupTemplate } from './schema'
 
 export interface CatalogData {
@@ -91,9 +91,4 @@ export async function getEditorCatalog(supabase: Db, businessId: string): Promis
     staff: (staff.data ?? []).map((s) => ({ id: s.id, name: s.name, isActive: s.is_active })),
     staffByItem,
   }
-}
-
-/** What the site nav needs to know about the catalog. */
-export function catalogNavOptions(view: PublicCatalogView): { catalog: CatalogPageKind | null; catalogPhotos: number } {
-  return { catalog: view.sections.length ? view.kind : null, catalogPhotos: catalogPhotos(view.sections).length }
 }

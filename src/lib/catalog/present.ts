@@ -150,29 +150,12 @@ export function moveId(ids: string[], id: string, direction: -1 | 1): string[] {
   return next
 }
 
+/** What the site nav needs to know about the catalog. */
+export function catalogNavOptions(view: { kind: CatalogPageKind; sections: CatalogSection[] }): { catalog: CatalogPageKind | null; catalogPhotos: number } {
+  return { catalog: view.sections.length ? view.kind : null, catalogPhotos: catalogPhotos(view.sections).length }
+}
+
 /** Photos of listed items, for the gallery (each captioned with its item's name). */
 export function catalogPhotos(sections: CatalogSection[]): { path: string; caption: string }[] {
   return sections.flatMap((s) => s.items.flatMap((i) => i.photos.map((p) => ({ path: p.path, caption: i.name }))))
-}
-
-export interface PreviewSample {
-  name: string
-  /** "60 min · $45" */
-  meta: string
-  /** Button label, or null for display-only items */
-  action: string | null
-}
-
-/**
- * The item card in the branding editor's live preview: the business's first featured (else
- * first listed) item, or a sample that fits its vertical while the catalog is empty.
- */
-export function previewSample(sections: CatalogSection[], vertical: Vertical, m: Messages, locale: string): PreviewSample {
-  const [first] = previewItems(sections, 1)
-  if (!first) {
-    const sample = m.website.sampleItem[vertical]
-    return { name: sample.name, meta: sample.meta, action: vertical === 'food' ? m.site.order : m.site.book }
-  }
-  const meta = [durationLabel(first.durationMin, m), priceLabel(first, m, locale)].filter(Boolean).join(' · ')
-  return { name: first.name, meta, action: itemActionLabel(first, m) }
 }

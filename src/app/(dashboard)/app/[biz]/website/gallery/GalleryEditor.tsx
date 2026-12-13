@@ -29,7 +29,7 @@ export function GalleryEditor({ businessId, initial }: { businessId: string; ini
   const { upload, busy, error } = useMediaUpload(businessId, 'gallery')
 
   return (
-    <SectionsForm businessId={businessId} initial={initial}>
+    <SectionsForm businessId={businessId} initial={initial} previewPage="/gallery">
       {({ values, set, setWith, listChange, err }) => {
         async function addPhotos(files: File[]) {
           const room = MAX_PHOTOS - values.gallery.length

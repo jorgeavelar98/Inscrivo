@@ -1,6 +1,5 @@
 'use client'
 
-import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useState } from 'react'
 import { visiblePath } from '@/lib/routing'
@@ -9,30 +8,32 @@ import { useMessages } from '@/lib/i18n/provider'
 import { Icon } from '@/components/ui/Icon'
 import { cx } from '@/components/ui/cx'
 import { siteButtonClasses } from './primitives'
+import { SiteLink, useSitePreview } from './SiteLink'
 
 export function SiteHeader({ name, logoUrl, links, action }: { name: string; logoUrl: string | null; links: SiteNavLink[]; action: SiteAction }) {
   const m = useMessages()
-  const path = visiblePath(usePathname())
+  const pathname = usePathname()
+  const path = useSitePreview()?.path ?? visiblePath(pathname)
   const [open, setOpen] = useState(false)
   const isActive = (href: string) => (href === '/' ? path === '/' : path.startsWith(href))
 
   return (
     <header className="sticky top-0 z-40 border-b border-site-border bg-site-bg/95 backdrop-blur">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-        <Link href="/" className="flex min-w-0 items-center gap-2">
+        <SiteLink href="/" className="flex min-w-0 items-center gap-2">
           {logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element -- uploaded logos have unknown dimensions
             <img src={logoUrl} alt={name} className="h-10 w-auto max-w-[10rem] object-contain" />
           ) : (
             <span className="truncate font-brand text-xl font-bold text-brand">{name}</span>
           )}
-        </Link>
+        </SiteLink>
         <nav aria-label={m.site.menu} className="hidden items-center gap-6 md:flex">
           {links.map((l) => (
-            <Link key={l.href} href={l.href} aria-current={isActive(l.href) ? 'page' : undefined}
+            <SiteLink key={l.href} href={l.href} aria-current={isActive(l.href) ? 'page' : undefined}
               className={cx('text-sm font-medium transition-colors hover:text-brand', isActive(l.href) ? 'text-brand' : 'text-site-text')}>
               {l.label}
-            </Link>
+            </SiteLink>
           ))}
           <a href={action.href} className={siteButtonClasses('solid')}>{action.label}</a>
         </nav>
@@ -43,9 +44,9 @@ export function SiteHeader({ name, logoUrl, links, action }: { name: string; log
       {open && (
         <nav aria-label={m.site.menu} className="border-t border-site-border px-4 pb-4 md:hidden">
           {links.map((l) => (
-            <Link key={l.href} href={l.href} onClick={() => setOpen(false)} className={cx('block py-3 font-medium', isActive(l.href) && 'text-brand')}>
+            <SiteLink key={l.href} href={l.href} onClick={() => setOpen(false)} className={cx('block py-3 font-medium', isActive(l.href) && 'text-brand')}>
               {l.label}
-            </Link>
+            </SiteLink>
           ))}
           <a href={action.href} className={cx(siteButtonClasses('solid'), 'mt-2 w-full')}>{action.label}</a>
         </nav>

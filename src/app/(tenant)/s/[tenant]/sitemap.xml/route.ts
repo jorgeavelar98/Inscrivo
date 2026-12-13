@@ -1,5 +1,6 @@
 import type { NextRequest } from 'next/server'
-import { catalogNavOptions, getCatalogView } from '@/lib/catalog/data'
+import { getCatalogView } from '@/lib/catalog/data'
+import { catalogNavOptions } from '@/lib/catalog/present'
 import { messages } from '@/lib/i18n/messages'
 import { getSiteNav } from '@/lib/site/nav'
 import { sitemapEntries, sitemapXml } from '@/lib/site/sitemap'

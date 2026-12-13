@@ -14,6 +14,7 @@ import { useToast } from '@/components/ui/Toast'
 import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { ImageUpload } from '@/components/dashboard/ImageUpload'
 import { SaveBar } from '@/components/dashboard/SaveBar'
+import { usePreviewDraft } from '../WebsitePreview'
 
 type SiteFields = Pick<SiteContent, 'tagline' | 'description' | 'story' | 'foundedYear' | 'priceRange' | 'social' | 'announcement' | 'seo' | 'mapEmbedUrl'>
 interface Values {
@@ -41,6 +42,7 @@ export function ContentForm({ businessId, initial }: { businessId: string; initi
   const [v, setV] = useState<Values>(initial)
   const [errors, setErrors] = useState<Record<string, string[]>>({})
   const [pending, start] = useTransition()
+  usePreviewDraft(v, '/')
 
   const site = (patch: Partial<SiteFields>) => setV((x) => ({ ...x, site: { ...x.site, ...patch } }))
   const contact = (patch: Partial<Contact>) => setV((x) => ({ ...x, contact: { ...x.contact, ...patch } }))

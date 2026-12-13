@@ -297,12 +297,6 @@ export const es: Messages = {
     buttonRounded: 'Píldora',
     buttonSoft: 'Suave',
     buttonSquare: 'Cuadrado',
-    sampleItem: {
-      food: { name: 'Pastel de chocolate', meta: '$45' },
-      beauty: { name: 'Manicure de gel', meta: '60 min · $45' },
-      services: { name: 'Consulta', meta: '1 h · desde $90' },
-      other: { name: 'Consulta', meta: '1 h · $60' },
-    },
     tabReviews: 'Reseñas',
     tabGallery: 'Galería',
     tabAbout: 'Nosotros',

@@ -10,6 +10,7 @@ import { Alert } from '@/components/ui/Alert'
 import { Card } from '@/components/ui/Card'
 import { useToast } from '@/components/ui/Toast'
 import { SaveBar } from '@/components/dashboard/SaveBar'
+import { usePreviewDraft } from './WebsitePreview'
 
 export interface SectionsFormApi<T extends SiteSections> {
   values: T
@@ -27,8 +28,9 @@ export interface SectionsFormApi<T extends SiteSections> {
 /**
  * The frame of the Reviews, Gallery and About tabs: holds the sections being edited, saves them
  * with saveSiteSections (only these keys; the rest of the site is kept) and shows field errors.
+ * `previewPage`: the site page the phone preview opens for this tab.
  */
-export function SectionsForm<T extends SiteSections>({ businessId, initial, children }: { businessId: string; initial: T; children: (api: SectionsFormApi<T>) => ReactNode }) {
+export function SectionsForm<T extends SiteSections>({ businessId, initial, previewPage, children }: { businessId: string; initial: T; previewPage: string; children: (api: SectionsFormApi<T>) => ReactNode }) {
   const m = useMessages()
   const toast = useToast()
   const router = useRouter()
@@ -36,6 +38,7 @@ export function SectionsForm<T extends SiteSections>({ businessId, initial, chil
   const [errors, setErrors] = useState<Record<string, string[]>>({})
   const [pending, start] = useTransition()
   const dirty = JSON.stringify(values) !== JSON.stringify(initial)
+  usePreviewDraft({ site: values }, previewPage)
   // The server's messages are zod's English; show a short translated one instead
   const fieldMessage = (raw: string | undefined) => (raw === undefined ? undefined : /expected string to have >=1 characters/.test(raw) ? m.common.required : m.common.checkField)
 
