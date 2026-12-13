@@ -229,6 +229,16 @@ Work happens in this repo (`/Users/jorge/Documents/Repos/Inscrivo`), which becom
   - `/auth/callback` sends a failed `/ops` link back to `/ops/login`. `signOut()` takes an optional destination.
   - Verified locally against the Supabase stack: signed out → 307 with `next` kept, other user → 403 on pages and API, allow-listed owner → 200 with the shell, signed-out API → 401.
 - [ ] Redirect preordy.com, and point the 3 existing client domains at the platform project.
+- [x] Team management and operator support access (done early, 2026-12-12; `WEBSITE-MANAGEMENT-AUDIT.md` phase W1). Migration `20261212001000_team_access.sql`:
+  - Invites may grant `owner`; one live invite per person (`member_invites_one_live`).
+  - `public.business_team()` lists members with emails; `public.accept_member_invite()` (service role only) turns an invite into a membership in one locked step, for the invited email only, never lowering an existing role.
+  - `public.business_activity` logs team changes and every operator action; owners and admins can read it.
+  - Dashboard: Settings → Team (`team:manage`) with invite, new link, revoke, role change and removal. Invite page at `app.<root>/invite/<token>`, branded with the business. Emails go through the new `src/lib/email/` layout; without `RESEND_API_KEY` the link is shown to copy instead.
+  - Role changes and removals go through `public.update_team_member()` (migration `20261212001100_team_member_guard.sql`), which locks the business and re-checks the last owner.
+  - Operators get support access to every business (`requireBusinessAccess` returns `ctx.db`); `/ops` Clients rows link to each dashboard.
+  - Image uploads now use server-signed URLs (`createMediaUpload`), so they work in support mode too.
+  - Verified locally (isolated dev server on the local stack): invite → wrong-account guard → sign in → accept → member listed; operator opens a business it doesn't belong to, edits content, and the activity log records it. 7 DB tests for the team SQL, 2 for signed uploads.
+  - Hosted (2026-12-12): migration applied and recorded as `20261212001000`. Vercel has `OPERATOR_EMAILS` (production, and preview for `platform-redesign`) and `RESEND_API_KEY` (send-only; `bookings@inscrivo.com` verified). Still to do: invite the migrated owner of Arsenal Roofing; Simply Cheesekake's owner is already a member; Feeling Coffee has no owner email on file.
 
 **Operator tasks (not code):**
 - [ ] Move `inscrivo.com` DNS to Vercel nameservers for the wildcard.

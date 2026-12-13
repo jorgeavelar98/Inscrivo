@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useState, useTransition } from 'react'
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useTranslation } from '@/lib/i18n/provider'
 import { fmt } from '@/lib/i18n/locale'
@@ -25,7 +25,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { Icon } from '@/components/ui/Icon'
 import { ActionMenu } from '@/components/ui/ActionMenu'
 import { MoveButtons } from '@/components/ui/MoveButtons'
-import { useToast } from '@/components/ui/Toast'
+import { useActionRunner } from '@/components/dashboard/useActionRunner'
 import { CategoryDialog } from './CategoryDialog'
 
 /**
@@ -45,9 +45,9 @@ export function CatalogBoard({
 }) {
   const { m, locale } = useTranslation()
   const c = m.catalog
-  const toast = useToast()
   const router = useRouter()
-  const [pending, start] = useTransition()
+  const runner = useActionRunner()
+  const pending = runner.pending
 
   // Local copies for optimistic reordering, re-synced whenever the server sends new data
   const [source, setSource] = useState({ initialCategories, initialItems })
@@ -65,15 +65,7 @@ export function CatalogBoard({
   const base = `/${slug}/catalog`
 
   function run(action: () => Promise<ActionResult<unknown>>, success?: string) {
-    start(async () => {
-      const result = await action()
-      if (result.ok) {
-        if (success) toast(success)
-      } else {
-        toast(m.errors[result.error], 'danger')
-      }
-      router.refresh()
-    })
+    runner.run(action, { success })
   }
 
   function moveCategory(id: string, direction: -1 | 1) {
@@ -203,12 +195,7 @@ export function CatalogBoard({
         onConfirm={() => {
           const target = deleting
           if (!target) return
-          start(async () => {
-            const result = await deleteCategory({ businessId, categoryId: target.id })
-            setDeleting(null)
-            toast(result.ok ? m.catalog.deleted : m.errors[result.error], result.ok ? 'success' : 'danger')
-            router.refresh()
-          })
+          runner.run(() => deleteCategory({ businessId, categoryId: target.id }), { success: m.catalog.deleted, onDone: () => setDeleting(null) })
         }}
       />
     </>

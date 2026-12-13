@@ -20,6 +20,7 @@ One Next.js app serves the marketing site, the owner dashboard, the operator con
 - The tenant key is a slug, or a hostname when it contains a dot. Use `getTenantPage(key)` from `src/lib/tenant/page.ts` in tenant pages. It handles 404s and slug-history redirects.
 - In development, use `test-nails.localhost:3000` and `app.localhost:3000`.
 - `/ops` (the operator console) needs a Supabase session on the marketing host whose confirmed email is in `OPERATOR_EMAILS`. Operators sign in at `/ops/login`. Pages under `src/app/(ops)/ops/(console)` call `requireOperator(path)`, and operator API routes call `operatorApiError()` (through `readOperatorJson`), both from `src/lib/operator-auth.ts`.
+- **Support mode:** an operator signed in on the app host can open any business's dashboard (Clients → "Open dashboard"). `getBusinessContext` / `requireBusinessAccess` give them `OPERATOR_ROLE` (`admin`) with `via: 'operator'`; the shell shows a banner, and every operator action is written to `public.business_activity`.
 
 ## Conventions
 
@@ -30,16 +31,22 @@ One Next.js app serves the marketing site, the owner dashboard, the operator con
   - Dashboard pieces are in `src/components/dashboard/`.
   - Tenant site sections are in `src/components/site/`.
   - Marketing-only components are in `src/components/marketing/`.
+  - Reusable dashboard building blocks: `SectionTabs` (sub-page tabs), `useActionRunner` (run an action, toast, refresh), `BusinessMark` (logo or monogram), `RolePicker`, `ImageUpload`.
+- **Uploads:** `ImageUpload` asks `createMediaUpload` (`src/lib/media/actions.ts`) for a signed URL, then uploads from the browser. Allowed folders and their permissions are `MEDIA_FOLDERS` in `src/lib/media/paths.ts`.
+- **Email:** build with `renderEmail()` (`src/lib/email/render.ts`, business-branded layout) and send with `sendEmail()` (`src/lib/email/send.ts`, best effort, logs instead of sending without `RESEND_API_KEY`).
+- **Secret links:** `generateToken()` / `hashToken()` from `src/lib/tokens.ts`; store only the hash.
+- **Team:** invites, roles and removal live in `src/lib/team/` (rules in `rules.ts`, tested). Settings → Team is at `/[biz]/settings/team`; invite links open `app.<root>/invite/<token>`.
 - **Dashboard nav:** add entries to `DASHBOARD_NAV` in `src/components/dashboard/nav.ts`, with a permission from `src/lib/rbac.ts` and an optional entitlement from `src/lib/entitlements.ts`.
 - **Server actions:**
   - Put them in `src/lib/<domain>/actions.ts` with `'use server'`.
   - Wrap them in `runAction` and validate with zod through `parseInput`.
   - Throw `ActionError(code)` for failures.
-  - Check access with `requireBusinessAccess(businessId, permission)`.
+  - Check access with `requireBusinessAccess(businessId, permission)`, and read and write through the `ctx.db` it returns (never create your own client in business code).
+  - Log notable changes with `recordActivity()` from `src/lib/activity.ts`.
   - Clients translate error codes through `m.errors[code]`.
   - After a write, call `expireBusiness()` from `src/lib/cache.ts`.
 - **Data access:**
-  - Use the user's session client (`src/lib/supabase/server.ts`) so RLS applies.
+  - Use `ctx.db` from `getBusinessContext` / `requireBusinessAccess`: the member's session client (`src/lib/supabase/server.ts`), so RLS applies, or the service role for an operator in support mode. Data helpers take a `Db` (`src/lib/supabase/types.ts`) argument.
   - Use the admin client (`src/lib/supabase/admin.ts`) only for trusted server flows such as onboarding, public booking and webhooks.
   - Public tenant reads are cached with `unstable_cache` and tagged per business.
 - **Pure logic first:**

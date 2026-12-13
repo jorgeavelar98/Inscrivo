@@ -3,6 +3,7 @@
 import { Badge } from '@/components/ui/Badge'
 import { Icon } from '@/components/ui/Icon'
 import { formatCurrency, formatDate, toExternalUrl } from '@/lib/format'
+import { appUrl } from '@/lib/brand'
 import {
   CLIENT_LEAD_STATUSES,
   CLIENT_LEAD_STATUS_LABELS,
@@ -49,6 +50,15 @@ export const CLIENT_COLUMNS: Column<Client, ClientState>[] = [
             </a>
           )}
           <div className="mt-0.5 font-mono text-xs text-muted/70">{client.slug}</div>
+          <a
+            href={appUrl(`/${client.slug}`)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-accent-dark transition-colors hover:text-primary"
+          >
+            Open dashboard
+            <Icon name="arrowRight" className="h-3 w-3" />
+          </a>
           {saveFailed && <div className="mt-1 text-xs font-medium text-danger">Couldn&apos;t save — try again</div>}
         </>
       )

@@ -7,9 +7,9 @@ import { CatalogBoard } from './CatalogBoard'
 
 export default async function CatalogPage({ params }: PageProps<'/app/[biz]/catalog'>) {
   const { biz } = await params
-  const { business, can } = await getBusinessContext(biz, '/catalog')
+  const { business, can, db } = await getBusinessContext(biz, '/catalog')
   if (!can('catalog:write')) notFound()
-  const [m, catalog] = await Promise.all([getMessages(), getEditorCatalog(business.id)])
+  const [m, catalog] = await Promise.all([getMessages(), getEditorCatalog(db, business.id)])
   return (
     <>
       <CatalogHeader m={m} vertical={business.vertical} slug={business.slug} />

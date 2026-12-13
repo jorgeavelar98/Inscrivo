@@ -1,7 +1,7 @@
 'use server'
 
 import { z } from 'zod'
-import { createClient } from '@/lib/supabase/server'
+import type { Db } from '@/lib/supabase/types'
 import { requireBusinessAccess } from '@/lib/auth/access'
 import { ActionError, check, parseInput, runAction } from '@/lib/actions'
 import { expireBusiness } from '@/lib/cache'
@@ -10,8 +10,9 @@ import { uniqueSlug } from './present'
 import { categoryInputSchema, itemInputSchema, newId, optionGroupSchema, type OptionGroup } from './schema'
 
 /**
- * Catalog editor actions. Each checks `catalog:write`, writes through the member's session (so RLS
- * enforces is_business_editor as well) and expires the business's cached public catalog.
+ * Catalog editor actions. Each checks `catalog:write`, writes through `ctx.db` (the member's
+ * session, so RLS enforces is_business_editor as well; the service role for an operator) and
+ * expires the business's cached public catalog.
  */
 
 const businessId = z.string().uuid()
@@ -19,7 +20,7 @@ const rowId = z.string().uuid()
 
 async function access(id: string) {
   const ctx = await requireBusinessAccess(id, 'catalog:write')
-  return { ...ctx, supabase: await createClient() }
+  return { ...ctx, supabase: ctx.db }
 }
 
 /** Throws not_found when an update or delete touched no row (wrong business, or RLS said no). */
@@ -27,8 +28,6 @@ function touched(result: { error: { message: string } | null; count: number | nu
   if (result.error) throw new Error(`${what}: ${result.error.message}`)
   if (!result.count) throw new ActionError('not_found')
 }
-
-type Db = Awaited<ReturnType<typeof createClient>>
 
 /** The sort value that puts a new row last: among categories, or among one category's items. */
 async function nextSort(supabase: Db, table: 'catalog_categories' | 'catalog_items', bizId: string, categoryId?: string | null): Promise<number> {

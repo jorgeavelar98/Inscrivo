@@ -6,9 +6,9 @@ import { ItemEditor } from '../../ItemEditor'
 
 export default async function EditItemPage({ params }: PageProps<'/app/[biz]/catalog/items/[id]'>) {
   const { biz, id } = await params
-  const { business, can } = await getBusinessContext(biz, `/catalog/items/${id}`)
+  const { business, can, db } = await getBusinessContext(biz, `/catalog/items/${id}`)
   if (!can('catalog:write')) notFound()
-  const catalog = await getEditorCatalog(business.id)
+  const catalog = await getEditorCatalog(db, business.id)
   const item = catalog.items.find((i) => i.id === id)
   if (!item) notFound()
 

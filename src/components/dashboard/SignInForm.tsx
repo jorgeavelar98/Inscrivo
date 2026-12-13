@@ -15,10 +15,16 @@ import { GoogleIcon } from '@/components/ui/GoogleIcon'
  * Email-code sign-in (plus Google when enabled), used by the dashboard login and the operator
  * login at /ops/login. Needs an I18nProvider above it. After verifying, it goes to `next`.
  */
-export function SignInForm({ next, googleEnabled, className = 'mt-6' }: { next: string; googleEnabled: boolean; className?: string }) {
+export function SignInForm({ next, googleEnabled, initialEmail = '', className = 'mt-6' }: {
+  next: string
+  googleEnabled: boolean
+  /** Prefills the email, e.g. the invited address on an invite link */
+  initialEmail?: string
+  className?: string
+}) {
   const m = useMessages()
   const router = useRouter()
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(initialEmail)
   const [code, setCode] = useState('')
   const [sent, setSent] = useState(false)
   const [error, setError] = useState<string | null>(null)

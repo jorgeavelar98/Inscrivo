@@ -3,10 +3,17 @@ import { cache } from 'react'
 import { notFound, redirect } from 'next/navigation'
 import type { User } from '@supabase/supabase-js'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { createClient } from '@/lib/supabase/server'
+import type { Db } from '@/lib/supabase/types'
 import { BUSINESS_COLUMNS, toBusiness, type Business } from '@/lib/businesses/model'
 import { hasPermission, isRole, type Permission, type Role } from '@/lib/rbac'
 import { ActionError } from '@/lib/actions'
+import { isOperator } from '@/lib/operator-auth'
+import { actorOf, recordActivity } from '@/lib/activity'
+import type { AccessVia } from '@/lib/team/rules'
 import { getUser, requireUser } from './session'
+
+export type { AccessVia } from '@/lib/team/rules'
 
 export interface Membership {
   businessId: string
@@ -33,16 +40,41 @@ export const getMemberships = cache(async (userId: string): Promise<Membership[]
     .map((x) => x.m)
 })
 
+/**
+ * Platform operators (OPERATOR_EMAILS) can open any business's dashboard to help its owner. They
+ * act as an admin: everything except deleting the business. Members always use their own role.
+ */
+export const OPERATOR_ROLE: Role = 'admin'
+
 export interface BusinessContext {
   user: User
   business: Business
   role: Role
+  /** 'operator' when a platform operator is working in someone else's business (support mode) */
+  via: AccessVia
+  /**
+   * The client to read and write this business's data with. Members get their session client, so
+   * RLS applies on top of the permission checks; operators get the service-role client, because
+   * RLS only knows members. Use this instead of creating a client.
+   */
+  db: Db
   can: (permission: Permission) => boolean
 }
 
+async function resolveAccess(userId: string, businessId: string): Promise<{ role: Role; via: AccessVia } | null> {
+  const membership = (await getMemberships(userId)).find((m) => m.businessId === businessId)
+  if (membership) return { role: membership.role, via: 'member' }
+  if (await isOperator()) return { role: OPERATOR_ROLE, via: 'operator' }
+  return null
+}
+
+async function clientFor(via: AccessVia): Promise<Db> {
+  return via === 'operator' ? createAdminClient() : await createClient()
+}
+
 /**
- * For dashboard pages under /[biz]: the signed-in member's view of that business. Redirects to
- * sign-in, follows renamed slugs, and 404s for non-members.
+ * For dashboard pages under /[biz]: the signed-in member's (or operator's) view of that business.
+ * Redirects to sign-in, follows renamed slugs, and 404s for everyone else.
  */
 export const getBusinessContext = cache(async (slug: string, path = ''): Promise<BusinessContext> => {
   const user = await requireUser(`/${slug}${path}`)
@@ -54,23 +86,27 @@ export const getBusinessContext = cache(async (slug: string, path = ''): Promise
     if (current) redirect(`/${current}${path}`)
     notFound()
   }
-  const membership = (await getMemberships(user.id)).find((m) => m.businessId === row.id)
-  if (!membership) notFound()
-  const role = membership.role
-  return { user, business: toBusiness(row), role, can: (p) => hasPermission(role, p) }
+  const access = await resolveAccess(user.id, row.id)
+  if (!access) notFound()
+  const { role, via } = access
+  return { user, business: toBusiness(row), role, via, db: await clientFor(via), can: (p) => hasPermission(role, p) }
 })
 
 /**
- * For server actions: the caller must be an active member of `businessId` with `permission`.
- * Throws ActionError so runAction() turns it into a result.
+ * For server actions: the caller must be an active member of `businessId` with `permission`, or a
+ * platform operator. Operator actions are written to the business's activity log. Throws
+ * ActionError so runAction() turns it into a result.
  */
 export async function requireBusinessAccess(businessId: string, permission?: Permission): Promise<BusinessContext> {
   const user = await getUser()
   if (!user) throw new ActionError('unauthenticated')
-  const membership = (await getMemberships(user.id)).find((m) => m.businessId === businessId)
-  if (!membership) throw new ActionError('forbidden')
-  if (permission && !hasPermission(membership.role, permission)) throw new ActionError('forbidden')
-  const { data: row } = await createAdminClient().from('businesses').select(BUSINESS_COLUMNS).eq('id', businessId).single()
+  const access = await resolveAccess(user.id, businessId)
+  if (!access) throw new ActionError('forbidden')
+  const { role, via } = access
+  if (permission && !hasPermission(role, permission)) throw new ActionError('forbidden')
+  const { data: row } = await createAdminClient().from('businesses').select(BUSINESS_COLUMNS).eq('id', businessId).maybeSingle()
   if (!row) throw new ActionError('not_found')
-  return { user, business: toBusiness(row), role: membership.role, can: (p) => hasPermission(membership.role, p) }
+  const ctx: BusinessContext = { user, business: toBusiness(row), role, via, db: await clientFor(via), can: (p) => hasPermission(role, p) }
+  if (via === 'operator' && permission) await recordActivity(businessId, actorOf(ctx), 'operator.access', { permission })
+  return ctx
 }

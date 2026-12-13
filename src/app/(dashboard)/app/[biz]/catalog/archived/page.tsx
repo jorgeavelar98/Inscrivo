@@ -7,9 +7,9 @@ import { ArchivedList } from './ArchivedList'
 
 export default async function ArchivedPage({ params }: PageProps<'/app/[biz]/catalog/archived'>) {
   const { biz } = await params
-  const { business, can } = await getBusinessContext(biz, '/catalog/archived')
+  const { business, can, db } = await getBusinessContext(biz, '/catalog/archived')
   if (!can('catalog:write')) notFound()
-  const [m, catalog] = await Promise.all([getMessages(), getEditorCatalog(business.id)])
+  const [m, catalog] = await Promise.all([getMessages(), getEditorCatalog(db, business.id)])
   const archived = catalog.items
     .filter((i) => i.archivedAt)
     .sort((a, b) => (b.archivedAt ?? '').localeCompare(a.archivedAt ?? ''))

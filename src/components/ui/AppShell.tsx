@@ -33,6 +33,7 @@ export function AppShell({
   navLabel,
   top,
   footer,
+  banner,
   children,
 }: {
   homeHref: string
@@ -43,6 +44,8 @@ export function AppShell({
   top?: ReactNode
   /** Bottom of the sidebar / right of the mobile bar */
   footer?: ReactNode
+  /** A strip above the page content, e.g. a support-mode or billing notice */
+  banner?: ReactNode
   children: ReactNode
 }) {
   const pathname = usePathname()
@@ -119,6 +122,7 @@ export function AppShell({
       </header>
 
       <div className="lg:pl-64">
+        {banner}
         <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">{children}</main>
       </div>
     </div>

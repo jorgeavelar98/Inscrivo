@@ -1,8 +1,7 @@
 'use server'
 
 import { z } from 'zod'
-import { createClient } from '@/lib/supabase/server'
-import { requireBusinessAccess } from '@/lib/auth/access'
+import { requireBusinessAccess, type BusinessContext } from '@/lib/auth/access'
 import { ActionError, parseInput, runAction } from '@/lib/actions'
 import { expireBusiness } from '@/lib/cache'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -17,15 +16,15 @@ async function businessAddresses(businessId: string, slug: string): Promise<stri
 }
 
 /**
- * Writes through the member's own session, so RLS (is_business_editor) is enforced on top of the
- * permission check, then expires the tenant site's cached data.
+ * Writes through `ctx.db` (the member's own session, so RLS's is_business_editor applies on top of
+ * the permission check; the service role for an operator), then expires the tenant site's cache.
  */
-async function updateBusiness(businessId: string, slug: string, values: TablesUpdate<'businesses'>) {
-  const supabase = await createClient()
-  const { error, count } = await supabase.from('businesses').update(values, { count: 'exact' }).eq('id', businessId)
+async function updateBusiness(ctx: BusinessContext, values: TablesUpdate<'businesses'>) {
+  const { id, slug } = ctx.business
+  const { error, count } = await ctx.db.from('businesses').update(values, { count: 'exact' }).eq('id', id)
   if (error) throw new Error(`update business: ${error.message}`)
   if (!count) throw new ActionError('forbidden')
-  expireBusiness(businessId, await businessAddresses(businessId, slug))
+  expireBusiness(id, await businessAddresses(id, slug))
 }
 
 const saveBrandSchema = z.object({ businessId: z.string().uuid(), brand: brandSchema })
@@ -33,12 +32,12 @@ const saveBrandSchema = z.object({ businessId: z.string().uuid(), brand: brandSc
 export async function saveBrand(input: unknown) {
   return runAction(async () => {
     const { businessId, brand } = parseInput(saveBrandSchema, input)
-    const { business } = await requireBusinessAccess(businessId, 'website:write')
+    const ctx = await requireBusinessAccess(businessId, 'website:write')
     // Images must live under this business's folder
     for (const path of [brand.logo, brand.heroImage]) {
       if (path && !path.startsWith(`${businessId}/`)) throw new ActionError('invalid')
     }
-    await updateBusiness(businessId, business.slug, { brand })
+    await updateBusiness(ctx, { brand })
     return null
   })
 }
@@ -54,10 +53,10 @@ const saveContentSchema = z.object({
 export async function saveSiteContent(input: unknown) {
   return runAction(async () => {
     const data = parseInput(saveContentSchema, input)
-    const { business } = await requireBusinessAccess(data.businessId, 'website:write')
+    const ctx = await requireBusinessAccess(data.businessId, 'website:write')
     // Merge into the stored site JSON so sections edited elsewhere are kept
-    const site = { ...business.site, ...data.site }
-    await updateBusiness(data.businessId, business.slug, { name: data.name, contact: data.contact, address: data.address, site })
+    const site = { ...ctx.business.site, ...data.site }
+    await updateBusiness(ctx, { name: data.name, contact: data.contact, address: data.address, site })
     return null
   })
 }

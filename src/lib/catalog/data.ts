@@ -2,7 +2,7 @@ import 'server-only'
 import { cache } from 'react'
 import { unstable_cache } from 'next/cache'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { createClient } from '@/lib/supabase/server'
+import type { Db } from '@/lib/supabase/types'
 import { tags } from '@/lib/cache'
 import type { Business } from '@/lib/businesses/model'
 import { CATEGORY_COLUMNS, ITEM_COLUMNS, TEMPLATE_COLUMNS, toCatalogItem, toCategory, toTemplate } from './model'
@@ -69,11 +69,10 @@ export interface EditorCatalog extends CatalogData {
 }
 
 /**
- * Everything the dashboard editor shows, read with the member's own session so RLS applies
- * (members also see inactive and archived rows).
+ * Everything the dashboard editor shows (including inactive and archived rows), read with the
+ * caller's `ctx.db`: the member's session, so RLS applies, or the service role for an operator.
  */
-export async function getEditorCatalog(businessId: string): Promise<EditorCatalog> {
-  const supabase = await createClient()
+export async function getEditorCatalog(supabase: Db, businessId: string): Promise<EditorCatalog> {
   const [categories, items, templates, staff, staffServices] = await Promise.all([
     supabase.from('catalog_categories').select(CATEGORY_COLUMNS).eq('business_id', businessId),
     supabase.from('catalog_items').select(ITEM_COLUMNS).eq('business_id', businessId),

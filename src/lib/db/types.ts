@@ -138,6 +138,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"business_activity": {
+                  Row: {
+                    "action": string,"actor_email": string | null,"actor_id": string | null,"business_id": string,"created_at": string,"details": NonNullable<Json>,"id": string,"via": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "action": string,"actor_email"?: string | null,"actor_id"?: string | null,"business_id": string,"created_at"?: string,"details"?: NonNullable<Json>,"id"?: string,"via"?: string
+                  }
+                  Update: {
+                    "action"?: string,"actor_email"?: string | null,"actor_id"?: string | null,"business_id"?: string,"created_at"?: string,"details"?: NonNullable<Json>,"id"?: string,"via"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "business_activity_business_id_fkey"
+      columns: ["business_id"]
+isOneToOne: false
+      referencedRelation: "businesses"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"business_members": {
                   Row: {
                     "business_id": string,"created_at": string,"id": string,"role": string,"status": string,"updated_at": string,"user_id": string
@@ -558,7 +578,17 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "create_booking":
+            "accept_member_invite":
+{ Args: { "p_token_hash": string,"p_user_id": string }; Returns: {
+              "business_id": string,"outcome": string,"role": string
+            }[]
+                           },
+"business_team":
+{ Args: { "p_business_id": string }; Returns: {
+              "email": string,"joined_at": string,"name": string,"role": string,"user_id": string
+            }[]
+                           },
+"create_booking":
 { Args: { "p": Json }; Returns: string
                            },
 "expire_stale_holds":
@@ -569,6 +599,9 @@ isOneToOne: false
                            },
 "reorder_catalog_items":
 { Args: { "p_business_id": string,"p_ids": (string)[] }; Returns: number
+                           },
+"update_team_member":
+{ Args: { "p_business_id": string,"p_role": string,"p_user_id": string }; Returns: string
                            }
           }
           Enums: {

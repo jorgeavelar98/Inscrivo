@@ -3,17 +3,18 @@
 import { useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase/browser'
 import { MEDIA_BUCKET, mediaUrl } from '@/lib/media'
+import { createMediaUpload } from '@/lib/media/actions'
+import { MEDIA_MAX_BYTES, isMediaType, type MediaFolder } from '@/lib/media/paths'
 import { useMessages } from '@/lib/i18n/provider'
 import { Button } from '@/components/ui/Button'
 import { Icon } from '@/components/ui/Icon'
 import { cx } from '@/components/ui/cx'
 
-const MAX_BYTES = 10 * 1024 * 1024
-
 /**
- * Uploads one image straight to Storage under business-media/<businessId>/<folder>/, where RLS
- * lets business editors write, and reports the stored path. Reused for logos, banners, gallery
- * and catalog photos.
+ * Uploads one image to Storage under business-media/<businessId>/<folder>/ and reports the stored
+ * path. The server issues a signed upload URL after checking the folder's permission
+ * (createMediaUpload), then the browser sends the file straight to Storage. Reused for logos,
+ * banners, gallery and catalog photos.
  */
 export function ImageUpload({
   businessId,
@@ -25,7 +26,7 @@ export function ImageUpload({
   label,
 }: {
   businessId: string
-  folder: string
+  folder: MediaFolder
   value: string | null
   onChange: (path: string | null) => void
   aspect?: string
@@ -40,17 +41,27 @@ export function ImageUpload({
 
   async function upload(file: File) {
     setError(null)
-    if (!file.type.startsWith('image/') || file.size > MAX_BYTES) {
+    if (!isMediaType(file.type) || file.size > MEDIA_MAX_BYTES) {
       setError(m.errors.invalid)
       return
     }
     setBusy(true)
-    const ext = (file.name.split('.').pop() ?? 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '')
-    const path = `${businessId}/${folder}/${crypto.randomUUID()}.${ext}`
-    const { error: uploadError } = await createClient().storage.from(MEDIA_BUCKET).upload(path, file, { contentType: file.type, cacheControl: '31536000' })
-    setBusy(false)
-    if (uploadError) setError(m.errors.unknown)
-    else onChange(path)
+    try {
+      const signed = await createMediaUpload({ businessId, folder, contentType: file.type, size: file.size })
+      if (!signed.ok) {
+        setError(m.errors[signed.error])
+        return
+      }
+      const { error: uploadError } = await createClient()
+        .storage.from(MEDIA_BUCKET)
+        .uploadToSignedUrl(signed.data.path, signed.data.token, file, { contentType: file.type, cacheControl: '31536000' })
+      if (uploadError) setError(m.errors.unknown)
+      else onChange(signed.data.path)
+    } catch {
+      setError(m.errors.unknown)
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (

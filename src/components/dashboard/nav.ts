@@ -22,4 +22,5 @@ export const DASHBOARD_NAV: NavEntry[] = [
   { path: '', icon: 'home', label: (m) => m.nav.overview },
   { path: '/catalog', icon: 'list', label: (m, vertical) => (vertical === 'food' ? m.nav.menu : m.nav.catalog), permission: 'catalog:write' },
   { path: '/website', icon: 'palette', label: (m) => m.nav.website, permission: 'website:write' },
+  { path: '/settings', icon: 'settings', label: (m) => m.nav.settings, permission: 'team:manage' },
 ]
