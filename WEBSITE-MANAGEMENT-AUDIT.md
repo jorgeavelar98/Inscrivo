@@ -169,7 +169,9 @@ As built: `/[biz]/hours` (nav entry gated by `hours:write`) has a weekly editor 
 - **i18n:** `hours.*` (~20 keys).
 - **Tests:** pure `src/lib/hours/model.ts`: overlap and ordering validation, midnight edge, normalization to `WeeklyHoursRow`. This feeds the availability engine, so it must land before booking.
 
-### W5. Service details in the item editor (Blocker for AR) — before Phase 3 — S
+### W5. Service details in the item editor (Blocker for AR) — before Phase 3 — S — ✅ built 2026-12-13
+
+As built: `ItemEditor` has a Details section (overview, what's included, not included, how it works, options, who it's for, timeframe). Lists are one entry per line. It starts open for services and appointment items, and behind an "Add details" button otherwise. `normalizeDetails` (`src/lib/catalog/model.ts`, tested) trims text, drops blank lines and stores `null` when nothing is left. No new data or actions: `saveItem` already carried `details`.
 - **Data:** none (`catalog_items.details`, `serviceDetailsSchema`).
 - **UI:** a "Details" step in `ItemEditor`: overview, options, included, not included, process steps, audience and timeframe. Shown for `kind = service`, and collapsed for food.
 - **Actions:** extend the existing catalog item save. It already validates `details`.

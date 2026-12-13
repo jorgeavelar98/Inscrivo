@@ -76,6 +76,16 @@ describe('itemInputToRow', () => {
     expect(shown.quantity_constraints).toEqual({ increment: 1, min: 1, max: null })
   })
 
+  it('stores trimmed details, and none when everything is blank', () => {
+    const blank = { overview: '  ', options: ['', ' '], included: [], notIncluded: [''], audience: null, timeframe: '', process: [] }
+    expect(itemInputToRow(itemInputSchema.parse({ ...base, details: blank }), 'services').details).toBeNull()
+    const filled = itemInputToRow(
+      itemInputSchema.parse({ ...base, details: { ...blank, overview: ' Full tear-off. ', included: ['Permit', '', '  Cleanup '], timeframe: '2 days' } }),
+      'services',
+    )
+    expect(filled.details).toEqual({ overview: 'Full tear-off.', options: [], included: ['Permit', 'Cleanup'], notIncluded: [], audience: null, timeframe: '2 days', process: [] })
+  })
+
   it('stores the price only for priced types', () => {
     expect(itemInputToRow(itemInputSchema.parse({ ...base, priceType: 'quote' }), 'beauty').price_cents).toBeNull()
     expect(itemInputToRow(itemInputSchema.parse({ ...base, priceType: 'free', priceCents: 900 }), 'beauty').price_cents).toBe(0)

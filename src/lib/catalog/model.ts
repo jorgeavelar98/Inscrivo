@@ -20,6 +20,7 @@ import {
   type ItemInput,
   type OptionGroupTemplate,
   type PriceType,
+  type ServiceDetails,
 } from './schema'
 
 export const CATEGORY_COLUMNS = 'id, name, description, sort, is_active'
@@ -91,6 +92,23 @@ export function kindForMode(mode: BookingMode, vertical: Vertical): 'service' | 
   return 'service'
 }
 
+const DETAIL_LISTS = ['options', 'included', 'notIncluded', 'process'] as const
+const DETAIL_TEXTS = ['overview', 'audience', 'timeframe'] as const
+
+/**
+ * Service details as stored: text trimmed (blank becomes null), list entries trimmed with blanks
+ * dropped (the editor keeps one entry per line, empty lines included), and no details at all
+ * when nothing is left, so the item page shows nothing rather than empty headings.
+ */
+export function normalizeDetails(details: ServiceDetails | null): ServiceDetails | null {
+  if (!details) return null
+  const out = { ...details }
+  for (const key of DETAIL_TEXTS) out[key] = details[key]?.trim() || null
+  for (const key of DETAIL_LISTS) out[key] = details[key].map((entry) => entry.trim()).filter(Boolean)
+  const empty = DETAIL_TEXTS.every((key) => out[key] === null) && DETAIL_LISTS.every((key) => out[key].length === 0)
+  return empty ? null : out
+}
+
 /**
  * The editor's input as catalog_items columns. Fields that only make sense for one booking mode
  * are cleared for the others, so switching modes never leaves stale rules behind.
@@ -125,7 +143,7 @@ export function itemInputToRow(
     custom_fields: input.bookingMode === 'display_only' ? [] : input.customFields,
     quantity_constraints: ordersQuantity ? input.quantityConstraints : { increment: 1, min: 1, max: null },
     tags: input.tags,
-    details: input.details,
+    details: normalizeDetails(input.details),
     featured: input.featured,
     is_active: input.isActive,
     is_visible: input.isVisible,

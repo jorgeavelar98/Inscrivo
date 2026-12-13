@@ -7,7 +7,7 @@ import { useMessages } from '@/lib/i18n/provider'
 import { fmt } from '@/lib/i18n/locale'
 import { saveItem, saveTemplate } from '@/lib/catalog/actions'
 import { fieldErrorsUnder } from '@/lib/actions'
-import { BOOKING_MODES, PRICE_TYPES, type BookingMode, type CatalogCategory, type ItemInput, type OptionGroup, type OptionGroupTemplate, type PriceType } from '@/lib/catalog/schema'
+import { BOOKING_MODES, PRICE_TYPES, type BookingMode, type CatalogCategory, type ItemInput, type OptionGroup, type OptionGroupTemplate, type PriceType, type ServiceDetails } from '@/lib/catalog/schema'
 import type { StaffOption } from '@/lib/catalog/data'
 import { Alert } from '@/components/ui/Alert'
 import { Button, buttonClasses } from '@/components/ui/Button'
@@ -65,6 +65,9 @@ export function ItemEditor({
   const takesOrders = v.bookingMode !== 'display_only'
   const priced = v.priceType === 'fixed' || v.priceType === 'starting_at'
   const activeStaff = staff.filter((s) => s.isActive || v.staffIds.includes(s.id))
+  // Services get the details step open; for menu items it waits behind a button
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const showDetails = detailsOpen || v.details !== null || v.kind === 'service' || isAppointment
 
   function save(e: React.FormEvent) {
     e.preventDefault()
@@ -238,6 +241,19 @@ export function ItemEditor({
           </FormSection>
         )}
 
+        <FormSection title={c.sectionDetails} description={c.sectionDetailsHint}>
+          {showDetails ? (
+            <DetailsFields details={v.details ?? EMPTY_DETAILS} onChange={(patch) => setV((x) => ({ ...x, details: { ...(x.details ?? EMPTY_DETAILS), ...patch } }))} err={err} />
+          ) : (
+            <div>
+              <Button variant="secondary" size="sm" onClick={() => setDetailsOpen(true)}>
+                <Icon name="plus" className="h-4 w-4" />
+                {c.showDetails}
+              </Button>
+            </div>
+          )}
+        </FormSection>
+
         <FormSection title={c.sectionVisibility}>
           <Switch checked={v.isActive} onCheckedChange={(isActive) => set({ isActive })} label={c.active} description={c.activeHint} />
           <Switch checked={v.isVisible} onCheckedChange={(isVisible) => set({ isVisible })} label={c.visible} description={c.visibleHint} disabled={!v.isActive} />
@@ -250,5 +266,44 @@ export function ItemEditor({
         <Button type="submit" variant="dark" size="lg" disabled={pending} className="shadow-xl">{pending ? m.common.saving : m.common.save}</Button>
       </div>
     </form>
+  )
+}
+
+const EMPTY_DETAILS: ServiceDetails = { overview: null, options: [], included: [], notIncluded: [], audience: null, timeframe: null, process: [] }
+const MAX_DETAIL_LINES = 30
+
+/** Long-form details. Lists are edited one entry per line; blank lines are dropped on save. */
+function DetailsFields({ details, onChange, err }: { details: ServiceDetails; onChange: (patch: Partial<ServiceDetails>) => void; err: (key: string) => string[] | undefined }) {
+  const c = useMessages().catalog
+  const list = (key: 'options' | 'included' | 'notIncluded' | 'process', label: string, hint: string) => (
+    <FormField label={label} hint={hint} error={err(`details.${key}`)}>
+      {(p) => (
+        <Textarea
+          {...p}
+          rows={4}
+          value={details[key].join('\n')}
+          onChange={(e) => onChange({ [key]: e.target.value.split('\n').slice(0, key === 'process' ? 20 : MAX_DETAIL_LINES) })}
+        />
+      )}
+    </FormField>
+  )
+  return (
+    <>
+      <FormField label={c.detailsOverview} hint={c.detailsOverviewHint} error={err('details.overview')}>
+        {(p) => <Textarea {...p} rows={5} maxLength={5000} value={details.overview ?? ''} onChange={(e) => onChange({ overview: e.target.value || null })} />}
+      </FormField>
+      {list('included', c.detailsIncluded, c.onePerLine)}
+      {list('notIncluded', c.detailsNotIncluded, c.onePerLine)}
+      {list('process', c.detailsProcess, c.detailsProcessHint)}
+      {list('options', c.detailsOptions, c.detailsOptionsHint)}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FormField label={c.detailsAudience} error={err('details.audience')}>
+          {(p) => <Input {...p} maxLength={500} value={details.audience ?? ''} onChange={(e) => onChange({ audience: e.target.value || null })} />}
+        </FormField>
+        <FormField label={c.detailsTimeframe} error={err('details.timeframe')}>
+          {(p) => <Input {...p} maxLength={200} placeholder={c.detailsTimeframePlaceholder} value={details.timeframe ?? ''} onChange={(e) => onChange({ timeframe: e.target.value || null })} />}
+        </FormField>
+      </div>
+    </>
   )
 }
