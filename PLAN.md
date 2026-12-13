@@ -222,6 +222,12 @@ Work happens in this repo (`/Users/jorge/Documents/Repos/Inscrivo`), which becom
 - [ ] Custom domains through the Vercel domains API, with verification status shown in the dashboard.
 - [ ] Entitlement gating hooks, all still unlocked.
 - [ ] Port the onboarding script (Google Places → business plus catalog rows) and the operator pages (leads, businesses overview) to `/ops`.
+- [x] Operator console sign-in (done early, 2026-12-12). The shared-secret link (`/api/operator/auth?token=<OPERATOR_MASTER_TOKEN>` and the `operator_auth` cookie) is gone. Operators sign in at `/ops/login` on the marketing host with the dashboard's Supabase email code (`SignInForm`, now in `src/components/dashboard/`), because sessions are cookies per host.
+  - Access needs a verified session (`getUser()`) whose confirmed email is in `OPERATOR_EMAILS`. The list is comma-separated and case-insensitive, and an empty list lets nobody in. The pure logic is in `src/lib/operator-access.ts`, with tests; the server gate is `requireOperator()` / `operatorApiError()` in `src/lib/operator-auth.ts`.
+  - The console pages moved into the `src/app/(ops)/ops/(console)/` route group. Its layout gates above `loading.tsx`, so a full page load gets a real 307 to `/ops/login?next=<path>` or a 403. The proxy passes the path in the `x-request-path` header (`REQUEST_PATH_HEADER`). Each page and API route still checks for itself, because layouts don't re-run on client navigation.
+  - Signed-out API calls get 401. A signed-in user who isn't on the list gets the 403 page (`forbidden.tsx`, with `experimental.authInterrupts` on) and a sign-out button, not the form.
+  - `/auth/callback` sends a failed `/ops` link back to `/ops/login`. `signOut()` takes an optional destination.
+  - Verified locally against the Supabase stack: signed out → 307 with `next` kept, other user → 403 on pages and API, allow-listed owner → 200 with the shell, signed-out API → 401.
 - [ ] Redirect preordy.com, and point the 3 existing client domains at the platform project.
 
 **Operator tasks (not code):**
@@ -237,6 +243,10 @@ Work happens in this repo (`/Users/jorge/Documents/Repos/Inscrivo`), which becom
     - Remove the Preordy callback URLs after cutover.
   - Don't run `supabase config push` with the repo's `config.jsonc`: it declares local values (`site_url` localhost, `otp_length`, `enable_signup` and more) that would overwrite hosted. Push from a config that declares only the settings being changed, and run `supabase config diff` first.
 - [ ] Set up Stripe Connect on the platform account.
+- [ ] Operator sign-in (code is done; see Phase 7):
+  - Add `https://www.inscrivo.com/**` to Supabase Dashboard > Authentication > URL Configuration > Redirect URLs, so the emailed link works on the marketing host. Locally, `http://localhost:3000/**` is already allowed through `supabase/config.jsonc`.
+  - Set `OPERATOR_EMAILS` in the Vercel project's Production environment (and Preview if wanted). Until then nobody can open `/ops`.
+  - Rotate or delete `OPERATOR_MASTER_TOKEN` in Vercel, since it was exposed in URLs. The code no longer reads it. `OPERATOR_TOKEN` and `DASHBOARD_PASSWORD` in `.env.local` aren't read either.
 - [ ] Delete the per-client Vercel projects and the old Preordy Edge Functions after cutover.
 - [ ] Archive the Preordy and InscrivoSites repos.
 

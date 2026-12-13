@@ -19,6 +19,7 @@ One Next.js app serves the marketing site, the owner dashboard, the operator con
 - The prefixes live in `src/lib/routing.ts` (`APP_PREFIX`, `TENANT_PREFIX`). Links inside a host use visible paths (`/website`, not `/app/...`).
 - The tenant key is a slug, or a hostname when it contains a dot. Use `getTenantPage(key)` from `src/lib/tenant/page.ts` in tenant pages. It handles 404s and slug-history redirects.
 - In development, use `test-nails.localhost:3000` and `app.localhost:3000`.
+- `/ops` (the operator console) needs a Supabase session on the marketing host whose confirmed email is in `OPERATOR_EMAILS`. Operators sign in at `/ops/login`. Pages under `src/app/(ops)/ops/(console)` call `requireOperator(path)`, and operator API routes call `operatorApiError()` (through `readOperatorJson`), both from `src/lib/operator-auth.ts`.
 
 ## Conventions
 

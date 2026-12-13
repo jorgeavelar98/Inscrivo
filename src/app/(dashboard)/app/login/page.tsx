@@ -8,7 +8,7 @@ import { safeNextPath } from '@/lib/routing'
 import { Wordmark } from '@/components/ui/Wordmark'
 import { Alert } from '@/components/ui/Alert'
 import { LanguageSwitch } from '@/components/dashboard/LanguageSwitch'
-import { SignInForm } from './SignInForm'
+import { SignInForm } from '@/components/dashboard/SignInForm'
 
 export const metadata = { title: 'Sign in' }
 

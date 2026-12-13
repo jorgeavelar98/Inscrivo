@@ -11,7 +11,11 @@ import { FormField } from '@/components/ui/Form'
 import { Alert } from '@/components/ui/Alert'
 import { GoogleIcon } from '@/components/ui/GoogleIcon'
 
-export function SignInForm({ next, googleEnabled }: { next: string; googleEnabled: boolean }) {
+/**
+ * Email-code sign-in (plus Google when enabled), used by the dashboard login and the operator
+ * login at /ops/login. Needs an I18nProvider above it. After verifying, it goes to `next`.
+ */
+export function SignInForm({ next, googleEnabled, className = 'mt-6' }: { next: string; googleEnabled: boolean; className?: string }) {
   const m = useMessages()
   const router = useRouter()
   const [email, setEmail] = useState('')
@@ -21,7 +25,7 @@ export function SignInForm({ next, googleEnabled }: { next: string; googleEnable
   const [pending, start] = useTransition()
 
   return (
-    <div className="mt-6 flex flex-col gap-4">
+    <div className={`flex flex-col gap-4 ${className}`}>
       {googleEnabled && !sent && (
         <>
           <form action={signInWithGoogle.bind(null, next)}>

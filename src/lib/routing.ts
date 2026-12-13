@@ -9,6 +9,13 @@ export const APP_PREFIX = '/app'
 export const TENANT_PREFIX = '/s'
 
 /**
+ * Request header the proxy sets on marketing-host requests to the visible path plus query, so a
+ * layout (which can't read the URL) can send a visitor to sign-in and back. The proxy always
+ * overwrites it, so a client can't supply its own.
+ */
+export const REQUEST_PATH_HEADER = 'x-request-path'
+
+/**
  * The [tenant] route segment: a slug for subdomains, the hostname for custom domains. Slugs never
  * contain dots and hostnames always do, so the key alone says which lookup to run.
  */

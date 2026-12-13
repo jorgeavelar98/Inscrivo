@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { PLATFORM, appUrl, marketingUrl, tenantUrl } from '@/lib/brand'
 import { classifyHost } from '@/lib/hosts'
 import { refreshSession } from '@/lib/supabase/proxy'
-import { APP_PREFIX, TENANT_PREFIX, tenantKeyForHost } from '@/lib/routing'
+import { APP_PREFIX, REQUEST_PATH_HEADER, TENANT_PREFIX, tenantKeyForHost } from '@/lib/routing'
 
 /**
  * Host routing. One deployment serves every host:
@@ -38,7 +38,12 @@ export async function proxy(request: NextRequest) {
     if (pathname === '/operator' || pathname.startsWith('/operator/')) {
       return NextResponse.redirect(new URL(pathname.replace(/^\/operator/, '/ops') + search, request.url), 308)
     }
-    return refreshSession(request, () => NextResponse.next({ request }))
+    // Built inside the callback so a refreshed session cookie is in the copied headers
+    return refreshSession(request, () => {
+      const headers = new Headers(request.headers)
+      headers.set(REQUEST_PATH_HEADER, pathname + search)
+      return NextResponse.next({ request: { headers } })
+    })
   }
 
   if (passThrough) return refreshSession(request, () => NextResponse.next({ request }))

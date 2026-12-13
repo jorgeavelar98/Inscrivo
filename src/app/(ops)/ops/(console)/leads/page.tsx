@@ -1,11 +1,10 @@
 export const dynamic = 'force-dynamic'
 
 import { redirect } from 'next/navigation'
-import { checkOperatorCookie } from '@/lib/operator-auth'
+import { requireOperator } from '@/lib/operator-auth'
 import { todayForOperators } from '@/lib/format'
 import { parseLeadFilters, toLeadsQueryString } from '@/lib/leads'
 import { getAssignees, getFollowUpsDueCount, getLeadFacets, getLeadsPage, getStatusCounts } from '@/lib/leads-server'
-import Unauthorized from '../_components/Unauthorized'
 import LeadsClient from './LeadsClient'
 
 export default async function LeadsPage({
@@ -13,12 +12,11 @@ export default async function LeadsPage({
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>
 }) {
-  const isAuthed = await checkOperatorCookie()
-  if (!isAuthed) return <Unauthorized />
-
   // Every filter lives in the URL, so the server does the filtering and paging and a filtered view
-  // can be bookmarked or shared
+  // can be bookmarked or shared (and survives a trip through sign-in)
   const filters = parseLeadFilters(await searchParams)
+  await requireOperator(`/ops/leads${toLeadsQueryString(filters)}`)
+
   const [page, counts, dueCount, facets] = await Promise.all([
     getLeadsPage(filters),
     getStatusCounts(filters),

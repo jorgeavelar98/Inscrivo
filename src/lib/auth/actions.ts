@@ -57,8 +57,12 @@ export async function signInWithGoogle(next = '/') {
   redirect(data.url)
 }
 
-export async function signOut() {
+/**
+ * Signs out, then goes to `to`: a same-site path, or the dashboard's /login. Used directly as a
+ * form action (the FormData argument is ignored) or bound, e.g. `signOut.bind(null, '/ops/login')`.
+ */
+export async function signOut(to?: unknown) {
   const supabase = await createClient()
   await supabase.auth.signOut()
-  redirect('/login')
+  redirect(typeof to === 'string' ? safeNextPath(to) : '/login')
 }
