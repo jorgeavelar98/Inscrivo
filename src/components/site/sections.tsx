@@ -9,7 +9,7 @@ import type { SiteAction } from '@/lib/site/nav'
 import type { WeeklyHoursRow } from '@/lib/availability/appointments'
 import type { Closure } from '@/lib/hours/model'
 import { formatDayRange } from '@/lib/time'
-import { formatAddress } from '@/lib/site/schema'
+import { formatAddress, isGoogleMapsEmbed } from '@/lib/site/schema'
 import { completePairs } from '@/lib/site/sections'
 import { mediaUrl } from '@/lib/media'
 import { fmt } from '@/lib/i18n/locale'
@@ -294,7 +294,7 @@ export function ContactSection({ business, m }: { business: Business; m: Message
             className="min-h-72 w-full rounded-2xl ring-1 ring-site-border"
             loading="lazy"
             referrerPolicy="no-referrer-when-downgrade"
-            src={business.site.mapEmbedUrl ?? `https://maps.google.com/maps?q=${encodeURIComponent(address)}&output=embed`}
+            src={business.site.mapEmbedUrl && isGoogleMapsEmbed(business.site.mapEmbedUrl) ? business.site.mapEmbedUrl : `https://maps.google.com/maps?q=${encodeURIComponent(address)}&output=embed`}
           />
         )}
       </div>

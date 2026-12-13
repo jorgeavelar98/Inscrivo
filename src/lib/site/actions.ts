@@ -9,7 +9,7 @@ import type { TablesUpdate } from '@/lib/db/types'
 import { brandSchema, type Brand } from '@/lib/branding/schema'
 import { MEDIA_BUCKET } from '@/lib/media'
 import { actorOf, recordActivity } from '@/lib/activity'
-import { addressSchema, contactSchema, siteSchema, type SiteContent } from './schema'
+import { addressSchema, contactSchema, isGoogleMapsEmbed, siteSchema, type SiteContent } from './schema'
 import { foreignImages, mergeSections, orphanedImages, sectionImagePaths, siteImagePaths, siteSectionsSchema } from './sections'
 
 /** Every address a business answers on, for cache expiry. */
@@ -80,16 +80,29 @@ const saveContentSchema = z.object({
   name: z.string().trim().min(1).max(120),
   contact: contactSchema,
   address: addressSchema,
-  site: siteSchema.pick({ tagline: true, description: true, story: true, foundedYear: true, social: true, announcement: true, seo: true }),
+  industry: z
+    .string()
+    .trim()
+    .max(80)
+    .nullish()
+    .transform((v) => v || null),
+  site: siteSchema
+    .pick({ tagline: true, description: true, story: true, foundedYear: true, priceRange: true, social: true, announcement: true, seo: true, mapEmbedUrl: true })
+    .refine((site) => site.mapEmbedUrl === null || isGoogleMapsEmbed(site.mapEmbedUrl), { message: 'mapEmbed', path: ['mapEmbedUrl'] }),
 })
 
 export async function saveSiteContent(input: unknown) {
   return runAction(async () => {
     const data = parseInput(saveContentSchema, input)
     const ctx = await requireBusinessAccess(data.businessId, 'website:write')
+    const stored = ctx.business.site
+    // The share image must be this business's own upload (or the one already saved)
+    const ogImage = data.site.seo.ogImage
+    if (ogImage && ogImage !== stored.seo.ogImage && !ogImage.startsWith(`${data.businessId}/`)) throw new ActionError('invalid', 'Images must be uploaded to this business')
     // Merge into the stored site JSON so sections edited elsewhere are kept
-    const site = { ...ctx.business.site, ...data.site }
-    await updateBusiness(ctx, { name: data.name, contact: data.contact, address: data.address, site })
+    const site = { ...stored, ...data.site }
+    await updateBusiness(ctx, { name: data.name, industry: data.industry, contact: data.contact, address: data.address, site })
+    await removeOrphanedMedia(ctx, [stored.seo.ogImage], site, ctx.business.brand)
     return null
   })
 }

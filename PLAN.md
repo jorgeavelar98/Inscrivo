@@ -244,6 +244,7 @@ Work happens in this repo (`/Users/jorge/Documents/Repos/Inscrivo`), which becom
 - [x] Trust content editors (2026-12-12; audit W3). Website → Reviews (reviews plus overall ratings), Gallery (multi-upload, captions, reorder, before/after pairs, catalog-photos toggle) and About (highlights, credentials with badge). One `saveSiteSections` action validates image ownership and deletes Storage files nothing uses any more. Needs migration `20261212001200_media_select.sql` on hosted, or deletes do nothing there.
 - [x] Business hours and closures (2026-12-13; audit W4). `/[biz]/hours` edits the weekly opening hours (breaks, until-midnight, copy to weekdays) and whole-day closures; the public home and contact pages list upcoming closures. Pure rules in `src/lib/hours/model.ts` feed the availability engine. Needs migration `20261212001300_business_hours.sql` on hosted before the page can save there.
 - [x] Service details in the item editor (2026-12-13; audit W5). Overview, included / not included, process steps, options, audience and timeframe, shown on the item's public page; empty details are stored as null.
+- [x] SEO foundations (2026-12-13; audit W6). Per-tenant robots.txt and sitemap.xml, LocalBusiness JSON-LD on every tenant page, and Content tab fields for industry, price range, map link, announcement style and share image.
 
 **Operator tasks (not code):**
 - [ ] Move `inscrivo.com` DNS to Vercel nameservers for the wildcard.

@@ -11,10 +11,13 @@ import { Input } from '@/components/ui/Field'
 import { FormField, FormSection, Textarea } from '@/components/ui/Form'
 import { Alert } from '@/components/ui/Alert'
 import { useToast } from '@/components/ui/Toast'
+import { SegmentedControl } from '@/components/ui/SegmentedControl'
+import { ImageUpload } from '@/components/dashboard/ImageUpload'
 
-type SiteFields = Pick<SiteContent, 'tagline' | 'description' | 'story' | 'foundedYear' | 'social' | 'announcement' | 'seo'>
+type SiteFields = Pick<SiteContent, 'tagline' | 'description' | 'story' | 'foundedYear' | 'priceRange' | 'social' | 'announcement' | 'seo' | 'mapEmbedUrl'>
 interface Values {
   name: string
+  industry: string | null
   contact: Contact
   address: Address
   site: SiteFields
@@ -26,6 +29,9 @@ const SOCIAL_LABELS: Record<SocialPlatform, string> = {
 
 /** Empty inputs are stored as null so optional sections disappear from the site. */
 const orNull = (v: string) => (v.trim() === '' ? null : v)
+
+const PRICE_RANGES = ['$', '$$', '$$$', '$$$$'] as const
+const ANNOUNCEMENT_TONES = ['info', 'warning', 'promo'] as const
 
 export function ContentForm({ businessId, initial }: { businessId: string; initial: Values }) {
   const m = useMessages()
@@ -78,6 +84,19 @@ export function ContentForm({ businessId, initial }: { businessId: string; initi
                 onChange={(e) => site({ foundedYear: e.target.value ? Number(e.target.value) : null })} />
             )}
           </FormField>
+          <FormField label={w.industry} hint={w.industryHint} error={err('industry')}>
+            {(p) => <Input {...p} maxLength={80} value={v.industry ?? ''} onChange={(e) => setV((x) => ({ ...x, industry: orNull(e.target.value) }))} />}
+          </FormField>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-sm font-semibold text-foreground">{w.priceRange}</span>
+            <SegmentedControl
+              label={w.priceRange}
+              value={v.site.priceRange ?? 'none'}
+              onChange={(value) => site({ priceRange: value === 'none' ? null : value })}
+              options={[{ value: 'none', label: w.priceRangeNone }, ...PRICE_RANGES.map((r) => ({ value: r, label: r }))]}
+              className="self-start"
+            />
+          </div>
         </FormSection>
 
         <FormSection title={w.sectionContact}>
@@ -92,6 +111,9 @@ export function ContentForm({ businessId, initial }: { businessId: string; initi
             <FormField label={w.state}>{(p) => <Input {...p} value={v.address.state ?? ''} onChange={(e) => address({ state: orNull(e.target.value) })} />}</FormField>
             <FormField label={w.postalCode}>{(p) => <Input {...p} value={v.address.postalCode ?? ''} onChange={(e) => address({ postalCode: orNull(e.target.value) })} />}</FormField>
           </div>
+          <FormField label={w.mapEmbedUrl} hint={w.mapEmbedHint} error={err('site.mapEmbedUrl') && w.mapEmbedInvalid}>
+            {(p) => <Input {...p} type="url" placeholder="https://www.google.com/maps/embed?pb=…" value={v.site.mapEmbedUrl ?? ''} onChange={(e) => site({ mapEmbedUrl: orNull(e.target.value.trim()) })} />}
+          </FormField>
         </FormSection>
 
         <FormSection title={w.sectionSocial} description={w.sectionSocialHint}>
@@ -119,6 +141,18 @@ export function ContentForm({ businessId, initial }: { businessId: string; initi
                 onChange={(e) => site({ announcement: e.target.value.trim() ? { text: e.target.value, tone: v.site.announcement?.tone ?? 'info' } : null })} />
             )}
           </FormField>
+          {v.site.announcement && (
+            <div className="flex flex-col gap-1.5">
+              <span className="text-sm font-semibold text-foreground">{w.announcementTone}</span>
+              <SegmentedControl
+                label={w.announcementTone}
+                value={v.site.announcement.tone}
+                onChange={(tone) => site({ announcement: v.site.announcement && { ...v.site.announcement, tone } })}
+                options={ANNOUNCEMENT_TONES.map((tone) => ({ value: tone, label: w.announcementTones[tone] }))}
+                className="self-start"
+              />
+            </div>
+          )}
         </FormSection>
 
         <FormSection title={w.sectionSeo}>
@@ -128,6 +162,14 @@ export function ContentForm({ businessId, initial }: { businessId: string; initi
           <FormField label={w.seoDescription} error={err('site.seo.description')}>
             {(p) => <Textarea {...p} maxLength={160} rows={2} value={v.site.seo.description ?? ''} onChange={(e) => site({ seo: { ...v.site.seo, description: orNull(e.target.value) } })} />}
           </FormField>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-sm font-semibold text-foreground">{w.shareImage}</span>
+            <p className="-mt-1 text-xs text-muted">{w.shareImageHint}</p>
+            <div className="max-w-sm">
+              <ImageUpload businessId={businessId} folder="site" aspect="aspect-[1200/630]" label={w.shareImage}
+                value={v.site.seo.ogImage} onChange={(ogImage) => setV((x) => ({ ...x, site: { ...x.site, seo: { ...x.site.seo, ogImage } } }))} />
+            </div>
+          </div>
         </FormSection>
 
         <div className="sticky bottom-4 flex justify-end">

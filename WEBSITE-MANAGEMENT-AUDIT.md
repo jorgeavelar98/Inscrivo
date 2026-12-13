@@ -178,7 +178,9 @@ As built: `ItemEditor` has a Details section (overview, what's included, not inc
 - **i18n:** `catalog.details*` (~12 keys).
 - **Tests:** extend `catalog/model.test.ts` so empty lists turn into null details.
 
-### W6. SEO foundations — before Phase 3 (SC is live on its own domain) — S/M
+### W6. SEO foundations — before Phase 3 (SC is live on its own domain) — S/M — ✅ built 2026-12-13
+
+As built: tenant `/robots.txt` and `/sitemap.xml` are route handlers in `(tenant)/s/[tenant]/` (a `robots.ts` metadata file only works at the app root; the proxy already rewrote both paths). They use the canonical origin (verified custom domain first), 301 renamed slugs and 404 unknown hosts. Drafts and suspended sites get `Disallow: /`. The sitemap lists the nav's pages plus publicly listed items (hidden, inactive and archived stay out), from the cached catalog. The tenant layout renders LocalBusiness JSON-LD, with the subtype picked from the free-text industry (RoofingContractor, Bakery, NailSalon, …) or else the vertical, plus address, phone, hours, price range, the rating with the most reviews and `sameAs`. It is escaped per the Next JSON-LD guide. Builders are pure and tested (`src/lib/site/structured-data.ts`, `sitemap.ts`). Content tab additions: industry, price range, map link (Google Maps embeds only, also checked at render), announcement style, and a share image (own-folder check; the replaced one is deleted).
 - **Data:** none.
 - **Tenant:** `robots.ts` and `sitemap.ts` under `(tenant)/s/[tenant]` (read the Next 16 metadata-files docs first), listing home, catalog, items, about, gallery and contact. Hidden items stay out of the sitemap. Also LocalBusiness or Bakery/RoofingContractor JSON-LD in the layout: name, address, phone, hours, priceRange, aggregate rating and `sameAs` social links.
 - **UI:** SEO tab additions: share image picker (`seo.ogImage`), price range, industry, map embed URL, announcement tone.

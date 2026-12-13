@@ -61,6 +61,19 @@ export const siteSchema = z.object({
 })
 export type SiteContent = z.infer<typeof siteSchema>
 
+/**
+ * The map on the contact page is an iframe, so only Google Maps embed URLs are allowed in it (an
+ * owner can't frame another site there). Used when saving and again when rendering legacy values.
+ */
+export function isGoogleMapsEmbed(value: string): boolean {
+  try {
+    const u = new URL(value)
+    return u.protocol === 'https:' && ((u.hostname === 'www.google.com' && u.pathname.startsWith('/maps/embed')) || (u.hostname === 'maps.google.com' && u.searchParams.get('output') === 'embed'))
+  } catch {
+    return false
+  }
+}
+
 export function parseSite(value: unknown): SiteContent {
   const parsed = siteSchema.safeParse(value ?? {})
   if (parsed.success) return parsed.data
