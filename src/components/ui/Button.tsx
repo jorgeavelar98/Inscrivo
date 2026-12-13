@@ -2,7 +2,7 @@ import Link from 'next/link'
 import type { ComponentProps } from 'react'
 import { cx } from './cx'
 
-export type ButtonVariant = 'primary' | 'secondary' | 'subtle' | 'ghost'
+export type ButtonVariant = 'primary' | 'secondary' | 'subtle' | 'ghost' | 'dark' | 'danger'
 export type ButtonSize = 'xs' | 'sm' | 'md' | 'lg'
 
 const base =
@@ -17,6 +17,10 @@ const variants: Record<ButtonVariant, string> = {
   subtle: 'text-muted hover:bg-neutral-soft hover:text-primary',
   /** Text link look, for the dark primary background */
   ghost: 'text-white/90 hover:text-white underline-offset-4 hover:underline',
+  /** Forest green, for the main action inside the dashboard */
+  dark: 'bg-primary text-white shadow-sm shadow-primary/20 hover:bg-primary-light',
+  /** Destructive confirmations */
+  danger: 'bg-danger text-white shadow-sm shadow-danger/20 hover:bg-danger/90',
 }
 
 const sizes: Record<ButtonSize, string> = {

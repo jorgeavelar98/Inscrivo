@@ -1,5 +1,5 @@
 /**
- * Client types, vocabulary and summary stats for the operator Clients page (/operator). Safe to
+ * Client types, vocabulary and summary stats for the operator Clients page (/ops). Safe to
  * import from client and server code; the database queries live in clients-server.ts.
  *
  * inscrivo.clients and the client_overview view are defined in the InscrivoSites repo. Keep

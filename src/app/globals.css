@@ -75,6 +75,24 @@
   --color-neutral-soft: var(--color-neutral-soft);
 
   --font-sans: var(--font-inter), system-ui, sans-serif;
+
+  /*
+   * Tenant tokens. A business's brand (src/lib/branding/css.ts) sets the --brand / --site-*
+   * variables on the tenant layout; these names keep them apart from the platform palette above,
+   * so `bg-brand` on a tenant page and `bg-primary` in the dashboard never collide.
+   */
+  --color-brand: var(--brand, #14241c);
+  --color-brand-contrast: var(--brand-contrast, #ffffff);
+  --color-brand-secondary: var(--brand-secondary, #d4a23c);
+  --color-site-bg: var(--site-bg, #ffffff);
+  --color-site-surface: var(--site-surface, #f7f6f1);
+  --color-site-text: var(--site-text, #14241c);
+  --color-site-muted: var(--site-muted, #586660);
+  --color-site-border: var(--site-border, #e4e2da);
+  --font-heading: var(--site-font-heading, var(--font-inter)), ui-serif, serif;
+  --font-body: var(--site-font-body, var(--font-inter)), system-ui, sans-serif;
+  --font-brand: var(--site-font-brand, var(--font-inter)), ui-serif, serif;
+  --radius-site: var(--site-radius, 9999px);
 }
 
 html {
@@ -131,6 +149,22 @@ body {
 }
 .sections-surface-first > section:nth-child(even) {
   background-color: var(--color-background);
+}
+
+/* Tenant sections alternate site background and surface, decided by position (SectionStack). */
+.site-stack > section:nth-of-type(odd) {
+  background-color: var(--color-site-bg);
+}
+.site-stack > section:nth-of-type(even) {
+  background-color: var(--color-site-surface);
+}
+
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

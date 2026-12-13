@@ -21,5 +21,5 @@ export async function GET(request: NextRequest) {
     path: '/',
   })
 
-  redirect('/operator')
+  redirect('/ops')
 }

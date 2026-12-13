@@ -1,5 +1,5 @@
 /**
- * Lead types, vocabulary and URL filters for the operator Leads page (/operator/leads). Safe to
+ * Lead types, vocabulary and URL filters for the operator Leads page (/ops/leads). Safe to
  * import from client and server code; the database queries live in leads-server.ts.
  *
  * inscrivo.leads is defined and filled by the InscrivoSites repo (supabase/migrations/015_leads.sql,

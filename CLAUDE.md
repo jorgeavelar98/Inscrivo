@@ -1,1 +1,76 @@
 @AGENTS.md
+
+# Inscrivo platform
+
+One Next.js app serves the marketing site, the owner dashboard, the operator console and every tenant website. `PLAN.md` holds the roadmap and phase checklist.
+
+## Hosts and routes
+
+`src/proxy.ts` classifies the host (`src/lib/hosts.ts`) and rewrites the request:
+
+| Host | Rewritten to | Route group |
+| --- | --- | --- |
+| `inscrivo.com` / `localhost:3000` | unchanged | `src/app/(marketing)`, `src/app/(ops)/ops` |
+| `app.<root>` | `/app/*` | `src/app/(dashboard)/app` |
+| `<slug>.<root>` or a verified custom domain | `/s/<key>/*` | `src/app/(tenant)/s/[tenant]` |
+| `preordy.com` | 301 to the tenant site | n/a |
+
+- `/api/*` and `/auth/*` are never rewritten.
+- The prefixes live in `src/lib/routing.ts` (`APP_PREFIX`, `TENANT_PREFIX`). Links inside a host use visible paths (`/website`, not `/app/...`).
+- The tenant key is a slug, or a hostname when it contains a dot. Use `getTenantPage(key)` from `src/lib/tenant/page.ts` in tenant pages. It handles 404s and slug-history redirects.
+- In development, use `test-nails.localhost:3000` and `app.localhost:3000`.
+
+## Conventions
+
+- **Brand and URLs:** never hard-code "Inscrivo", domains or emails. Use `PLATFORM` and `marketingUrl`/`appUrl`/`tenantUrl` from `src/lib/brand.ts`.
+- **Styling:** platform UI uses the platform palette (`primary`, `accent`, …). Tenant sites use only tenant tokens (`bg-brand`, `text-site-text`, `bg-site-surface`, `font-heading`, `rounded-site`, …). `brandCssVars()` in `src/lib/branding/css.ts` sets those tokens per business.
+- **UI kit:**
+  - Shared primitives are in `src/components/ui/`.
+  - Dashboard pieces are in `src/components/dashboard/`.
+  - Tenant site sections are in `src/components/site/`.
+  - Marketing-only components are in `src/components/marketing/`.
+- **Dashboard nav:** add entries to `DASHBOARD_NAV` in `src/components/dashboard/nav.ts`, with a permission from `src/lib/rbac.ts` and an optional entitlement from `src/lib/entitlements.ts`.
+- **Server actions:**
+  - Put them in `src/lib/<domain>/actions.ts` with `'use server'`.
+  - Wrap them in `runAction` and validate with zod through `parseInput`.
+  - Throw `ActionError(code)` for failures.
+  - Check access with `requireBusinessAccess(businessId, permission)`.
+  - Clients translate error codes through `m.errors[code]`.
+  - After a write, call `expireBusiness()` from `src/lib/cache.ts`.
+- **Data access:**
+  - Use the user's session client (`src/lib/supabase/server.ts`) so RLS applies.
+  - Use the admin client (`src/lib/supabase/admin.ts`) only for trusted server flows such as onboarding, public booking and webhooks.
+  - Public tenant reads are cached with `unstable_cache` and tagged per business.
+- **Pure logic first:**
+  - Availability: `src/lib/availability/`.
+  - Pricing and status: `src/lib/booking/`.
+  - Time: `src/lib/time.ts` (DST-safe, uses `@date-fns/tz`).
+  - Each has Vitest tests next to it, and each needs tests before UI is built on it.
+- **Money** is stored in integer cents. Format with `src/lib/money.ts`.
+- **i18n:**
+  - Platform copy is in `src/lib/i18n/messages/{en,es}.ts`, which must keep the same keys. Access it with `m` from `useTranslation()`, or `getMessages()` on the server.
+  - Marketing copy stays in `src/lib/translations.ts` (`t`).
+  - The locale lives in the `inscrivo-locale` cookie.
+
+## Database
+
+Migrations are in `supabase/migrations/`. The local stack runs in Docker through the `supabase` dev dependency.
+
+- Tenant tables have a `business_id` column. Add RLS with `call private.apply_tenant_policies('<table>', '<read_mode>', <editor_writes>)`. The role helpers live in the `private` schema.
+- Double booking is prevented by the `bookings_no_overlap` exclusion constraint and by `public.create_booking(jsonb)`, which only `service_role` can execute.
+- Legacy Preordy and Inscrivo tables move to the `legacy_preordy` and `legacy_inscrivo` schemas (migration `20261212000001`). The operator tables (`inscrivo.leads`, `inscrivo.stripe_events`) stay in `inscrivo`.
+- After a schema change, run `npm run db:types` to regenerate `src/lib/db/types.ts`.
+- **Never** apply migrations or run writes against the hosted project without the user's approval.
+
+## Scripts
+
+- `npm run dev`
+- `npm run lint`
+- `npm run typecheck`: `next typegen` plus `tsc`.
+- `npm test`: Vitest unit tests.
+- `npm run test:db`
+- `npm run db:start`
+- `npm run db:reset`: runs the migrations and `supabase/seed.sql`, which creates `owner@example.com` and the `test-nails` business. Sign-in codes show up in Mailpit at http://127.0.0.1:54324.
+- `npm run db:types`
+
+Run lint, typecheck and tests after every change.

@@ -1,0 +1,59 @@
+import { NextResponse, type NextRequest } from 'next/server'
+import { PLATFORM, appUrl, marketingUrl, tenantUrl } from '@/lib/brand'
+import { classifyHost } from '@/lib/hosts'
+import { refreshSession } from '@/lib/supabase/proxy'
+import { APP_PREFIX, TENANT_PREFIX, tenantKeyForHost } from '@/lib/routing'
+
+/**
+ * Host routing. One deployment serves every host:
+ *
+ *   inscrivo.com, www            -> marketing pages and /ops (as written)
+ *   app.inscrivo.com/<path>      -> /app/<path>            (owner dashboard)
+ *   <slug>.inscrivo.com/<path>   -> /s/<slug>/<path>       (tenant site + booking)
+ *   custom.domain/<path>         -> /s/<custom.domain>/<path>
+ *   preordy.com/*                -> 301 to inscrivo.com (and /b/<slug> to the tenant site)
+ *
+ * /api and /auth are never rewritten: route handlers read the Host header themselves.
+ * Unknown tenants and old slugs are handled in the tenant layout, which can reach the database.
+ */
+export async function proxy(request: NextRequest) {
+  const host = request.headers.get('host') ?? ''
+  const { pathname, search } = request.nextUrl
+  const target = classifyHost(host, PLATFORM.rootDomain, PLATFORM.legacyHosts)
+
+  if (target.kind === 'legacy') {
+    const preordyStorefront = pathname.match(/^\/b\/([a-z0-9-]+)/)
+    const to = preordyStorefront ? tenantUrl(preordyStorefront[1]) : marketingUrl(pathname + search)
+    return NextResponse.redirect(to, 301)
+  }
+
+  const passThrough = pathname.startsWith('/api/') || pathname.startsWith('/auth/')
+
+  if (target.kind === 'marketing') {
+    // The internal prefixes are only reachable through a rewrite
+    if (pathname === APP_PREFIX || pathname.startsWith(`${APP_PREFIX}/`)) {
+      return NextResponse.redirect(appUrl(pathname.slice(APP_PREFIX.length) || '/'))
+    }
+    if (pathname.startsWith(`${TENANT_PREFIX}/`)) return NextResponse.redirect(marketingUrl('/'))
+    if (pathname === '/operator' || pathname.startsWith('/operator/')) {
+      return NextResponse.redirect(new URL(pathname.replace(/^\/operator/, '/ops') + search, request.url), 308)
+    }
+    return refreshSession(request, () => NextResponse.next({ request }))
+  }
+
+  if (passThrough) return refreshSession(request, () => NextResponse.next({ request }))
+
+  const prefix = target.kind === 'app' ? APP_PREFIX : `${TENANT_PREFIX}/${tenantKeyForHost(target)}`
+  const rewritten = new URL(`${prefix}${pathname === '/' ? '' : pathname}${search}`, request.url)
+  return refreshSession(request, () => NextResponse.rewrite(rewritten, { request }))
+}
+
+export const config = {
+  matcher: [
+    // Everything except Next internals and files with an extension (images, fonts, robots.txt)
+    '/((?!_next/static|_next/image|favicon.ico|.*\\.[a-zA-Z0-9]{2,5}$).*)',
+    // ...but tenants have their own robots and sitemap
+    '/robots.txt',
+    '/sitemap.xml',
+  ],
+}

@@ -1,0 +1,91 @@
+/**
+ * Mini-site content (businesses.site), ported from InscrivoSites' ClientConfig. Every section is
+ * optional and renders only when it has content. Images are paths in the business-media bucket.
+ */
+import { z } from 'zod'
+
+const url = z.string().url().max(500)
+const optionalText = (max: number) => z.string().max(max).nullable().default(null)
+
+export const SOCIAL_PLATFORMS = ['instagram', 'facebook', 'tiktok', 'yelp', 'google', 'whatsapp', 'website'] as const
+export type SocialPlatform = (typeof SOCIAL_PLATFORMS)[number]
+
+export const highlightSchema = z.object({ title: z.string().min(1).max(80), text: z.string().max(400) })
+export const credentialSchema = z.object({
+  type: z.enum(['license', 'certification', 'membership', 'award', 'other']),
+  label: z.string().min(1).max(120),
+  detail: z.string().max(200).nullable().default(null),
+  image: z.string().max(500).nullable().default(null),
+})
+export const reviewSchema = z.object({
+  author: z.string().min(1).max(80),
+  rating: z.number().min(1).max(5),
+  text: z.string().max(2000),
+  source: z.enum(['Google', 'Yelp', 'TripAdvisor', 'Other']).default('Google'),
+  date: z.string().max(40).default(''),
+  url: url.nullable().default(null),
+})
+export const galleryPhotoSchema = z.object({ path: z.string().min(1).max(500), caption: z.string().max(200).nullable().default(null) })
+export const beforeAfterSchema = z.object({ before: z.string().max(500), after: z.string().max(500), caption: z.string().max(200).nullable().default(null) })
+export const ratingSchema = z.object({
+  platform: z.enum(['google', 'yelp', 'tripadvisor']),
+  rating: z.number().min(0).max(5),
+  reviewCount: z.number().int().min(0),
+  url: url.nullable().default(null),
+})
+
+export const siteSchema = z.object({
+  tagline: optionalText(160),
+  description: optionalText(600),
+  story: optionalText(5000),
+  foundedYear: z.number().int().min(1800).max(2100).nullable().default(null),
+  priceRange: z.enum(['$', '$$', '$$$', '$$$$']).nullable().default(null),
+  highlights: z.array(highlightSchema).max(12).default([]),
+  credentials: z.array(credentialSchema).max(20).default([]),
+  gallery: z.array(galleryPhotoSchema).max(60).default([]),
+  /** Also show catalog photos in the gallery */
+  galleryShowsCatalogPhotos: z.boolean().default(true),
+  beforeAfter: z.array(beforeAfterSchema).max(20).default([]),
+  reviews: z.array(reviewSchema).max(30).default([]),
+  ratings: z.array(ratingSchema).max(3).default([]),
+  serviceArea: z.array(z.string().min(1).max(80)).max(50).default([]),
+  social: z.partialRecord(z.enum(SOCIAL_PLATFORMS), url).default({}),
+  announcement: z
+    .object({ text: z.string().min(1).max(200), tone: z.enum(['info', 'warning', 'promo']).default('info') })
+    .nullable()
+    .default(null),
+  seo: z
+    .object({ title: optionalText(70), description: optionalText(160), ogImage: z.string().max(500).nullable().default(null) })
+    .default({ title: null, description: null, ogImage: null }),
+  mapEmbedUrl: url.nullable().default(null),
+})
+export type SiteContent = z.infer<typeof siteSchema>
+
+export function parseSite(value: unknown): SiteContent {
+  const parsed = siteSchema.safeParse(value ?? {})
+  if (parsed.success) return parsed.data
+  // Drop only the invalid keys, so one bad field doesn't blank the whole site
+  const cleaned: Record<string, unknown> = { ...(value as object) }
+  for (const issue of parsed.error.issues) delete cleaned[String(issue.path[0])]
+  return siteSchema.parse(cleaned)
+}
+
+export const contactSchema = z.object({
+  email: z.string().email().max(200).nullable().default(null),
+  phone: z.string().max(40).nullable().default(null),
+})
+export type Contact = z.infer<typeof contactSchema>
+
+export const addressSchema = z.object({
+  line1: z.string().max(200).nullable().default(null),
+  line2: z.string().max(200).nullable().default(null),
+  city: z.string().max(100).nullable().default(null),
+  state: z.string().max(100).nullable().default(null),
+  postalCode: z.string().max(20).nullable().default(null),
+  country: z.string().max(2).default('US'),
+})
+export type Address = z.infer<typeof addressSchema>
+
+export function formatAddress(a: Address): string {
+  return [a.line1, a.line2, [a.city, a.state].filter(Boolean).join(', '), a.postalCode].filter(Boolean).join(', ')
+}

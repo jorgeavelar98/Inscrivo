@@ -1,0 +1,26 @@
+/**
+ * Server-side environment access. Throws a clear error naming the variable when one is missing,
+ * instead of failing later inside a client library. Keep the list in sync with .env.example.
+ */
+
+function required(name: string): string {
+  const value = process.env[name]
+  if (!value) throw new Error(`Missing environment variable ${name} (see .env.example)`)
+  return value
+}
+
+export const env = {
+  supabaseUrl: () => required('NEXT_PUBLIC_SUPABASE_URL'),
+  supabasePublishableKey: () => required('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY'),
+  supabaseSecretKey: () => required('NEXT_SUPABASE_SECRET_KEY'),
+  stripeSecretKey: () => process.env.STRIPE_SECRET_KEY ?? null,
+  stripeWebhookSecret: () => process.env.STRIPE_WEBHOOK_SECRET ?? null,
+  resendApiKey: () => process.env.RESEND_API_KEY ?? null,
+  cronSecret: () => process.env.CRON_SECRET ?? null,
+  vercelToken: () => process.env.VERCEL_PERSONAL_ACCESS_TOKEN ?? null,
+  vercelProjectId: () => process.env.VERCEL_PROJECT_ID ?? null,
+  vercelTeamId: () => process.env.VERCEL_TEAM_ID ?? null,
+  /** Phone OTP needs Twilio configured in Supabase Auth; off until then */
+  phoneOtpEnabled: () => process.env.NEXT_PUBLIC_PHONE_OTP_ENABLED === 'true',
+  googleAuthEnabled: () => process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === 'true',
+}
