@@ -1,5 +1,6 @@
 // Server only: uses the service-role Supabase client. Client code imports '@/lib/leads' instead.
 import { createOperatorClient } from '@/lib/supabase-admin'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { todayForOperators } from '@/lib/format'
 import {
   LEAD_STATUSES,
@@ -12,9 +13,9 @@ import {
   type LeadStatus,
 } from '@/lib/leads'
 
-/** The columns the Leads page shows, with the client the lead became embedded via leads.client_id. */
+/** The columns the Leads page shows. business_id is resolved to the business it became in getLeadsPage. */
 const LEAD_COLUMNS =
-  'place_id, category, name, address, city, state, phone, website_uri, website_type, rating, review_count, first_seen_at, status, assigned_to, notes, next_follow_up, client:clients(slug, name)'
+  'place_id, category, name, address, city, state, phone, website_uri, website_type, rating, review_count, first_seen_at, status, assigned_to, notes, next_follow_up, business_id'
 
 type OperatorClient = ReturnType<typeof createOperatorClient>
 
@@ -81,7 +82,19 @@ export async function getLeadsPage(filters: LeadFilters): Promise<LeadsPage> {
   // PGRST103: the page is past the last result (e.g. a bookmarked page 4 after leads were filtered away)
   if (error?.code === 'PGRST103') return { outOfRange: true }
   if (error) throw new Error(`Failed to load leads: ${error.message}`)
-  return { rows: (data ?? []) as unknown as LeadRow[], total: count ?? 0 }
+  const leads = (data ?? []) as unknown as (Omit<LeadRow, 'client'> & { business_id: string | null })[]
+
+  // inscrivo.leads can't embed public.businesses (different schema), so look the businesses up separately
+  const ids = Array.from(new Set(leads.map((l) => l.business_id).filter((id): id is string => !!id)))
+  const names = new Map<string, { slug: string; name: string }>()
+  if (ids.length > 0) {
+    const { data: businesses, error: bizError } = await createAdminClient().from('businesses').select('id, slug, name').in('id', ids)
+    if (bizError) throw new Error(`Failed to load businesses for leads: ${bizError.message}`)
+    for (const b of businesses ?? []) names.set(b.id, { slug: b.slug, name: b.name })
+  }
+
+  const rows = leads.map(({ business_id, ...lead }) => ({ ...lead, client: (business_id && names.get(business_id)) || null }))
+  return { rows, total: count ?? 0 }
 }
 
 /** How many leads have each status, under every filter except the status one. */

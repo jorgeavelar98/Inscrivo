@@ -7,7 +7,6 @@ import { Icon } from '@/components/ui/Icon'
 
 /** Operator sections. Add a page under /ops and an entry here, and it gets a nav link. */
 const OPERATOR_SECTIONS: ShellSection[] = [
-  { href: '/ops', label: 'Clients', icon: 'users', exact: true },
   { href: '/ops/leads', label: 'Leads', icon: 'target' },
 ]
 
