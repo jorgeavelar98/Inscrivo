@@ -159,7 +159,9 @@ As built: Website gets Reviews, Gallery and About tabs, each a `SectionsForm` ov
   - Pure `src/lib/site/sections.ts`: merge, reorder, path ownership and image diff for deletion.
   - Fix `hasGalleryPage` and test it.
 
-### W4. Business hours and closures (Blocker) — first slice of Phase 3 — M
+### W4. Business hours and closures (Blocker) — first slice of Phase 3 — M — ✅ built 2026-12-13
+
+As built: `/[biz]/hours` (nav entry gated by `hours:write`) has a weekly editor (open/closed per day, up to 4 ranges, "Copy to Mon–Fri", live validation that blocks Save) and a closures list (whole days, first and last inclusive, optional note shown publicly). Rules live in `src/lib/hours/model.ts`: ranges in order, no overlaps (touching is fine), closing at 00:00 means midnight and is stored as `24:00`, overnight ranges are refused; closures convert to `time_off` instants in the business timezone and back (DST-safe). `save_business_hours(p_business_id, p_rows)` (migration `20261212001300_business_hours.sql`, security invoker) swaps the business's own rows in one transaction and leaves staff schedules alone. The public Hours section (home and contact) lists the next 3 closures through the cached `getUpcomingClosures`.
 - **Data:** none. `schedules` (where `staff_id` is null) and `time_off` already exist.
 - **UI:** `/[biz]/hours`: per-day open and closed, several ranges per day (breaks), "copy to all weekdays", and holidays and closures. Nav entry with `hours:write`. The contact page and home page show upcoming closures.
 - **Actions:** `src/lib/hours/actions.ts`: `saveBusinessHours` (replaces that business's non-staff rows in one RPC, `security invoker`) and `addClosure` / `removeClosure`.

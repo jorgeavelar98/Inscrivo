@@ -7,6 +7,8 @@ import type { Business } from '@/lib/businesses/model'
 import type { Messages } from '@/lib/i18n/messages'
 import type { SiteAction } from '@/lib/site/nav'
 import type { WeeklyHoursRow } from '@/lib/availability/appointments'
+import type { Closure } from '@/lib/hours/model'
+import { formatDayRange } from '@/lib/time'
 import { formatAddress } from '@/lib/site/schema'
 import { completePairs } from '@/lib/site/sections'
 import { mediaUrl } from '@/lib/media'
@@ -223,26 +225,43 @@ function formatWallTime(time: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }).format(Date.UTC(2000, 0, 1, h % 24, mi))
 }
 
-export function HoursSection({ hours, m, locale }: { hours: WeeklyHoursRow[]; m: Messages; locale: string }) {
-  if (!hours.length) return null
+export function HoursSection({ hours, closures = [], m, locale }: { hours: WeeklyHoursRow[]; closures?: Closure[]; m: Messages; locale: string }) {
+  if (!hours.length && !closures.length) return null
   // Monday first
   const order = [1, 2, 3, 4, 5, 6, 0]
   return (
     <Section>
       <SectionHeading>{m.site.hours}</SectionHeading>
-      <dl className="mx-auto max-w-md divide-y divide-site-border rounded-2xl bg-site-bg px-6 ring-1 ring-site-border">
-        {order.map((d) => {
-          const rows = hours.filter((h) => h.weekday === d)
-          return (
-            <div key={d} className="flex justify-between gap-4 py-3">
-              <dt className="font-medium">{m.common.weekdays[d]}</dt>
-              <dd className="text-right text-site-muted">
-                {rows.length ? rows.map((r) => `${formatWallTime(r.start, locale)} – ${formatWallTime(r.end, locale)}`).join(', ') : m.site.closed}
-              </dd>
-            </div>
-          )
-        })}
-      </dl>
+      <div className="mx-auto max-w-md space-y-4">
+        {closures.length > 0 && (
+          <div role="note" className="rounded-2xl bg-site-surface px-6 py-4 ring-1 ring-site-border">
+            <p className="font-medium">{m.site.upcomingClosures}</p>
+            <ul className="mt-2 space-y-1 text-site-muted">
+              {closures.map((c) => (
+                <li key={c.id}>
+                  <span className="text-site-text">{formatDayRange(c.from, c.to, locale)}</span>
+                  {c.reason && <> · {c.reason}</>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {hours.length > 0 && (
+          <dl className="divide-y divide-site-border rounded-2xl bg-site-bg px-6 ring-1 ring-site-border">
+            {order.map((d) => {
+              const rows = hours.filter((h) => h.weekday === d)
+              return (
+                <div key={d} className="flex justify-between gap-4 py-3">
+                  <dt className="font-medium">{m.common.weekdays[d]}</dt>
+                  <dd className="text-right text-site-muted">
+                    {rows.length ? rows.map((r) => `${formatWallTime(r.start, locale)} – ${formatWallTime(r.end, locale)}`).join(', ') : m.site.closed}
+                  </dd>
+                </div>
+              )
+            })}
+          </dl>
+        )}
+      </div>
     </Section>
   )
 }

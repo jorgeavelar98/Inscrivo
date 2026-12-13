@@ -600,6 +600,9 @@ isOneToOne: false
 "reorder_catalog_items":
 { Args: { "p_business_id": string,"p_ids": (string)[] }; Returns: number
                            },
+"save_business_hours":
+{ Args: { "p_business_id": string,"p_rows": Json }; Returns: number
+                           },
 "update_team_member":
 { Args: { "p_business_id": string,"p_role": string,"p_user_id": string }; Returns: string
                            }

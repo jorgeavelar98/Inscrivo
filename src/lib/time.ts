@@ -79,6 +79,13 @@ export function formatDay(date: LocalDate, locale: string): string {
   )
 }
 
+/** "Tue, Dec 24 – Thu, Dec 26", or one day when `from` and `to` match */
+export function formatDayRange(from: LocalDate, to: LocalDate, locale: string): string {
+  // Not Intl's formatRange: its spacing around the dash differs between ICU versions (server vs
+  // browser), which breaks hydration
+  return from === to ? formatDay(from, locale) : `${formatDay(from, locale)} – ${formatDay(to, locale)}`
+}
+
 export function formatTime(instant: Date | string, tz: string, locale: string): string {
   return formatInZone(instant, tz, locale, { hour: 'numeric', minute: '2-digit' })
 }

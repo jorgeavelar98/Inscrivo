@@ -1,5 +1,5 @@
 import { getTenantPage } from '@/lib/tenant/page'
-import { getBusinessHours } from '@/lib/site/data'
+import { getBusinessHours, getUpcomingClosures } from '@/lib/site/data'
 import { getPrimaryAction } from '@/lib/site/nav'
 import { getCatalogView } from '@/lib/catalog/data'
 import { CatalogPreview } from '@/components/site/catalog'
@@ -8,7 +8,7 @@ import { AboutSection, ContactSection, Credentials, Hero, Highlights, HoursSecti
 
 export default async function TenantHome({ params }: PageProps<'/s/[tenant]'>) {
   const { business, m, locale } = await getTenantPage((await params).tenant)
-  const [hours, catalog] = await Promise.all([getBusinessHours(business.id), getCatalogView(business)])
+  const [hours, closures, catalog] = await Promise.all([getBusinessHours(business.id), getUpcomingClosures(business.id, business.timezone), getCatalogView(business)])
   const action = getPrimaryAction(business, m)
   return (
     <>
@@ -19,7 +19,7 @@ export default async function TenantHome({ params }: PageProps<'/s/[tenant]'>) {
         <Highlights business={business} m={m} />
         <Credentials business={business} m={m} />
         <Reviews business={business} m={m} />
-        <HoursSection hours={hours} m={m} locale={locale} />
+        <HoursSection hours={hours} closures={closures} m={m} locale={locale} />
         <ContactSection business={business} m={m} />
       </SectionStack>
     </>
