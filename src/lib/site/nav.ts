@@ -5,6 +5,7 @@
 import type { Business } from '@/lib/businesses/model'
 import type { Messages } from '@/lib/i18n/messages'
 import type { CatalogPageKind } from '@/lib/catalog/present'
+import { completePairs } from './sections'
 
 export interface SiteNavLink {
   href: string
@@ -15,9 +16,12 @@ export function hasAboutPage(b: Business): boolean {
   return Boolean(b.site.story || b.site.description || b.site.highlights.length || b.site.credentials.length)
 }
 
-/** `catalogPhotos`: how many catalog photos the gallery may borrow (when the owner allows it). */
-export function hasGalleryPage(b: Business, catalogPhotos = 0): boolean {
-  return b.site.gallery.length > 0 || b.site.beforeAfter.length > 0 || (b.site.galleryShowsCatalogPhotos && catalogPhotos > 0)
+/**
+ * `catalogPhotos`: how many catalog photos the gallery may borrow (when the owner allows it).
+ * Before/after pairs count only when complete, because /gallery shows only those.
+ */
+export function hasGalleryPage(b: Pick<Business, 'site'>, catalogPhotos = 0): boolean {
+  return b.site.gallery.length > 0 || completePairs(b.site.beforeAfter).length > 0 || (b.site.galleryShowsCatalogPhotos && catalogPhotos > 0)
 }
 
 export interface SiteNavOptions {

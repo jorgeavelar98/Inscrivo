@@ -25,6 +25,24 @@ describe('signed media uploads', () => {
     expect(listed).toHaveLength(1)
   })
 
+  it('lets an editor remove a file in their business folder, and not someone else’s', async () => {
+    const own = `${SEED.businessId}/gallery/remove-${Date.now()}.png`
+    const otherBusiness = '99999999-9999-4999-8999-999999999999'
+    const foreign = `${otherBusiness}/gallery/keep-${Date.now()}.png`
+    const admin = adminClient()
+    for (const p of [own, foreign]) expect((await admin.storage.from(BUCKET).upload(p, PNG, { contentType: 'image/png' })).error).toBeNull()
+
+    const { client } = await userClient(SEED.ownerEmail)
+    const removed = await client.storage.from(BUCKET).remove([own, foreign])
+    expect(removed.error).toBeNull()
+    expect(removed.data?.map((o) => o.name)).toEqual([own])
+
+    const exists = async (p: string) => ((await admin.storage.from(BUCKET).list(p.split('/').slice(0, 2).join('/'), { search: p.split('/').pop() })).data ?? []).length
+    expect(await exists(own)).toBe(0)
+    expect(await exists(foreign)).toBe(1)
+    await admin.storage.from(BUCKET).remove([foreign])
+  })
+
   it('refuses to sign uploads for someone else’s business', async () => {
     const { client } = await userClient('media-outsider@example.com')
     const { error } = await client.storage.from(BUCKET).createSignedUploadUrl(`${SEED.businessId}/brand/nope-${Date.now()}.png`)

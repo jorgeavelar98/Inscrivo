@@ -5,7 +5,8 @@ import { hasGalleryPage } from '@/lib/site/nav'
 import { mediaUrl } from '@/lib/media'
 import { getCatalogView } from '@/lib/catalog/data'
 import { catalogPhotos } from '@/lib/catalog/present'
-import { PageHero, Section } from '@/components/site/primitives'
+import { PageHero, Section, SectionStack } from '@/components/site/primitives'
+import { BeforeAfter } from '@/components/site/sections'
 import { Gallery } from '@/components/site/Gallery'
 
 export async function generateMetadata({ params }: PageProps<'/s/[tenant]/gallery'>): Promise<Metadata> {
@@ -27,7 +28,10 @@ export default async function GalleryPage({ params }: PageProps<'/s/[tenant]/gal
   return (
     <>
       <PageHero title={m.site.gallery} />
-      <Section><Gallery photos={photos} /></Section>
+      <SectionStack>
+        {photos.length > 0 && <Section><Gallery photos={photos} /></Section>}
+        <BeforeAfter business={business} m={m} />
+      </SectionStack>
     </>
   )
 }

@@ -8,6 +8,7 @@ import type { Messages } from '@/lib/i18n/messages'
 import type { SiteAction } from '@/lib/site/nav'
 import type { WeeklyHoursRow } from '@/lib/availability/appointments'
 import { formatAddress } from '@/lib/site/schema'
+import { completePairs } from '@/lib/site/sections'
 import { mediaUrl } from '@/lib/media'
 import { fmt } from '@/lib/i18n/locale'
 import { Icon } from '@/components/ui/Icon'
@@ -106,24 +107,110 @@ export function Credentials({ business, m }: { business: Business; m: Messages }
   )
 }
 
+const RATING_PLATFORMS = { google: 'Google', yelp: 'Yelp', tripadvisor: 'TripAdvisor' } as const
+
+function Stars({ rating, className = 'h-4 w-4', label }: { rating: number; className?: string; label?: string }) {
+  return (
+    <span className="flex gap-0.5 text-amber-400" {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}>
+      {Array.from({ length: 5 }, (_, n) => (
+        <Icon key={n} name="star" filled={n < Math.round(rating)} className={className} />
+      ))}
+    </span>
+  )
+}
+
+/** Overall ratings (★ 4.9 · 120 reviews · Google), linked to the business's page when given. */
+function RatingBadges({ business, m }: { business: Business; m: Messages }) {
+  const ratings = business.site.ratings.filter((r) => r.reviewCount > 0)
+  if (!ratings.length) return null
+  return (
+    <ul className="mb-10 flex flex-wrap justify-center gap-3">
+      {ratings.map((r) => {
+        const platform = RATING_PLATFORMS[r.platform]
+        const label = fmt(m.site.ratingSummary, { rating: r.rating.toFixed(1), count: r.reviewCount, platform })
+        const body = (
+          <>
+            <span className="text-2xl font-bold">{r.rating.toFixed(1)}</span>
+            <span className="flex flex-col items-start">
+              <Stars rating={r.rating} />
+              <span className="text-xs text-site-muted">{fmt(m.site.reviewCount, { n: r.reviewCount })} · {platform}</span>
+            </span>
+          </>
+        )
+        const classes = 'flex items-center gap-3 rounded-2xl bg-site-bg px-5 py-3 ring-1 ring-site-border'
+        return (
+          <li key={r.platform}>
+            {r.url ? (
+              <a href={r.url} target="_blank" rel="noreferrer" aria-label={label} className={`${classes} transition hover:ring-brand`}>{body}</a>
+            ) : (
+              <div role="img" aria-label={label} className={classes}>{body}</div>
+            )}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 export function Reviews({ business, m }: { business: Business; m: Messages }) {
-  const reviews = business.site.reviews
-  if (!reviews.length) return null
+  const { reviews, ratings } = business.site
+  if (!reviews.length && !ratings.some((r) => r.reviewCount > 0)) return null
   return (
     <Section>
       <SectionHeading>{m.site.reviews}</SectionHeading>
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-        {reviews.slice(0, 6).map((r, i) => (
-          <figure key={i} className="flex flex-col rounded-2xl bg-site-bg p-6 ring-1 ring-site-border">
-            <div className="flex gap-0.5 text-amber-400" aria-label={`${r.rating}/5`}>
-              {Array.from({ length: 5 }, (_, n) => (
-                <Icon key={n} name="star" filled={n < Math.round(r.rating)} className="h-4 w-4" />
-              ))}
+      <RatingBadges business={business} m={m} />
+      {reviews.length > 0 && (
+        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+          {reviews.slice(0, 6).map((r, i) => {
+            const source = r.source === 'Other' ? null : r.source
+            return (
+              <figure key={i} className="flex flex-col rounded-2xl bg-site-bg p-6 ring-1 ring-site-border">
+                <Stars rating={r.rating} label={`${r.rating}/5`} />
+                {r.text && <blockquote className="mt-3 flex-1 text-site-muted">“{r.text}”</blockquote>}
+                <figcaption className="mt-4 text-sm font-semibold">
+                  {r.author}
+                  {(source || r.date) && <span className="font-normal text-site-muted"> · {[source, r.date].filter(Boolean).join(' · ')}</span>}
+                  {r.url && (
+                    <a href={r.url} target="_blank" rel="noreferrer" className="mt-1 block font-normal text-brand underline-offset-4 hover:underline">
+                      {fmt(m.site.readReview, { source: source ?? r.url.replace(/^https?:\/\/(www\.)?/, '').split('/')[0] })}
+                    </a>
+                  )}
+                </figcaption>
+              </figure>
+            )
+          })}
+        </div>
+      )}
+    </Section>
+  )
+}
+
+/** Before/after pairs of a job (ported from InscrivoSites). Only complete pairs show. */
+export function BeforeAfter({ business, m }: { business: Business; m: Messages }) {
+  const pairs = completePairs(business.site.beforeAfter).flatMap((p) => {
+    const before = mediaUrl(p.before)
+    const after = mediaUrl(p.after)
+    return before && after ? [{ ...p, beforeUrl: before, afterUrl: after }] : []
+  })
+  if (!pairs.length) return null
+  const shot = (src: string, label: string) => (
+    <div className="relative aspect-[4/3] overflow-hidden rounded-lg bg-site-surface">
+      {/* eslint-disable-next-line @next/next/no-img-element -- owner uploads */}
+      <img src={src} alt={label} loading="lazy" className="h-full w-full object-cover" />
+      <span className="absolute left-2 top-2 rounded-full bg-black/70 px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-white">{label}</span>
+    </div>
+  )
+  return (
+    <Section>
+      <SectionHeading>{m.site.beforeAfter}</SectionHeading>
+      <div className="grid gap-6 lg:grid-cols-2">
+        {pairs.map((p, i) => (
+          <figure key={`${p.before}-${p.after}-${i}`} className="rounded-2xl bg-site-bg p-3 ring-1 ring-site-border sm:p-4">
+            <div className="grid grid-cols-2 gap-2 sm:gap-3">
+              {shot(p.beforeUrl, m.site.before)}
+              {shot(p.afterUrl, m.site.after)}
             </div>
-            <blockquote className="mt-3 flex-1 text-site-muted">“{r.text}”</blockquote>
-            <figcaption className="mt-4 text-sm font-semibold">
-              {r.author} <span className="font-normal text-site-muted">· {r.source}</span>
-            </figcaption>
+            {p.caption && <figcaption className="mt-3 text-center text-sm text-site-muted">{p.caption}</figcaption>}
           </figure>
         ))}
       </div>

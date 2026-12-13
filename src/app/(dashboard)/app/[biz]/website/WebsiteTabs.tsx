@@ -13,6 +13,9 @@ export function WebsiteTabs({ slug }: { slug: string }) {
       tabs={[
         { path: '', label: m.website.tabBrand },
         { path: '/content', label: m.website.tabContent },
+        { path: '/reviews', label: m.website.tabReviews },
+        { path: '/gallery', label: m.website.tabGallery },
+        { path: '/about', label: m.website.tabAbout },
       ]}
     />
   )

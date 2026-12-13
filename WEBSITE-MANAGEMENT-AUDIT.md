@@ -142,7 +142,9 @@ As built: `src/lib/branding/chrome.ts` (`dashboardChrome`, `dashboardChromeVars`
 - **i18n:** `nav.ownerDashboard` (replaces the subtitle) and `common.poweredBy` (already exists).
 - **Tests:** `chrome.test.ts`: light-yellow and white primaries, dark mode, already-dark primaries, and the accent fallback chain. Check 3 brands in the browser (no logo, very light color, 60-character name).
 
-### W3. Trust content editors: reviews, gallery, highlights, credentials (Blocker) — before Phase 3 — L
+### W3. Trust content editors: reviews, gallery, highlights, credentials (Blocker) — before Phase 3 — L — ✅ built 2026-12-12
+
+As built: Website gets Reviews, Gallery and About tabs, each a `SectionsForm` over one generic `ListEditor` (`src/components/dashboard/ListEditor.tsx`: move buttons, remove, max count, list or grid). `saveSiteSections({ businessId, values })` takes any subset of the section keys (`siteSectionsSchema`, no defaults so unsent keys stay untouched), refuses image paths outside `<businessId>/` unless already stored, and after saving deletes own-folder files nothing references any more (site, brand, catalog, staff), best effort. `saveBrand` cleans up replaced logo and hero the same way. Deleting needed a Storage SELECT policy for editors (migration `20261212001200_media_select.sql`; without it `remove()` silently did nothing). Public site: rating badges above Reviews, review date and "Read on …" link, and a `BeforeAfter` section on `/gallery`; `hasGalleryPage` counts only complete pairs. Gallery uploads go up in parallel (`useMediaUpload`).
 - **Data:** none. The fields already exist in `site` (zod `siteSchema`).
 - **UI:** new Website tabs:
   - **Reviews:** a list editor for author, ★, text, source and link, plus a ratings block (platform, ★, count, URL).

@@ -11,10 +11,51 @@ import { Icon } from '@/components/ui/Icon'
 import { cx } from '@/components/ui/cx'
 
 /**
- * Uploads one image to Storage under business-media/<businessId>/<folder>/ and reports the stored
- * path. The server issues a signed upload URL after checking the folder's permission
- * (createMediaUpload), then the browser sends the file straight to Storage. Reused for logos,
- * banners, gallery and catalog photos.
+ * Uploads images to Storage under business-media/<businessId>/<folder>/. The server issues a
+ * signed upload URL after checking the folder's permission (createMediaUpload), then the browser
+ * sends the file straight to Storage. `upload` resolves to the stored path, or null after setting
+ * `error`. Several uploads may run at once (`busy` counts them).
+ */
+export function useMediaUpload(businessId: string, folder: MediaFolder) {
+  const m = useMessages()
+  const [busy, setBusy] = useState(0)
+  const [error, setError] = useState<string | null>(null)
+
+  async function upload(file: File): Promise<string | null> {
+    setError(null)
+    if (!isMediaType(file.type) || file.size > MEDIA_MAX_BYTES) {
+      setError(m.errors.invalid)
+      return null
+    }
+    setBusy((n) => n + 1)
+    try {
+      const signed = await createMediaUpload({ businessId, folder, contentType: file.type, size: file.size })
+      if (!signed.ok) {
+        setError(m.errors[signed.error])
+        return null
+      }
+      const { error: uploadError } = await createClient()
+        .storage.from(MEDIA_BUCKET)
+        .uploadToSignedUrl(signed.data.path, signed.data.token, file, { contentType: file.type, cacheControl: '31536000' })
+      if (uploadError) {
+        setError(m.errors.unknown)
+        return null
+      }
+      return signed.data.path
+    } catch {
+      setError(m.errors.unknown)
+      return null
+    } finally {
+      setBusy((n) => n - 1)
+    }
+  }
+
+  return { upload, busy: busy > 0, error }
+}
+
+/**
+ * One image field: preview, upload, change and remove, reporting the stored path. Reused for
+ * logos, banners, badges, before/after and catalog photos.
  */
 export function ImageUpload({
   businessId,
@@ -35,33 +76,12 @@ export function ImageUpload({
 }) {
   const m = useMessages()
   const input = useRef<HTMLInputElement>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const { upload: send, busy, error } = useMediaUpload(businessId, folder)
   const url = mediaUrl(value)
 
   async function upload(file: File) {
-    setError(null)
-    if (!isMediaType(file.type) || file.size > MEDIA_MAX_BYTES) {
-      setError(m.errors.invalid)
-      return
-    }
-    setBusy(true)
-    try {
-      const signed = await createMediaUpload({ businessId, folder, contentType: file.type, size: file.size })
-      if (!signed.ok) {
-        setError(m.errors[signed.error])
-        return
-      }
-      const { error: uploadError } = await createClient()
-        .storage.from(MEDIA_BUCKET)
-        .uploadToSignedUrl(signed.data.path, signed.data.token, file, { contentType: file.type, cacheControl: '31536000' })
-      if (uploadError) setError(m.errors.unknown)
-      else onChange(signed.data.path)
-    } catch {
-      setError(m.errors.unknown)
-    } finally {
-      setBusy(false)
-    }
+    const path = await send(file)
+    if (path) onChange(path)
   }
 
   return (
