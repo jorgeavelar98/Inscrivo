@@ -2,6 +2,8 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { z } from 'zod'
 import { getBusinessContext } from '@/lib/auth/access'
+import { getBookingOffers } from '@/lib/booking/dashboard'
+import { meetsNeed } from '@/lib/booking/offers'
 import { getMessages } from '@/lib/i18n/server'
 import { getStaffDetail } from '@/lib/staff/data'
 import { localDateOf } from '@/lib/time'
@@ -19,7 +21,7 @@ export default async function StaffMemberPage({ params }: PageProps<'/app/[biz]/
   // The id goes into a query filter; anything but a UUID is simply not found
   if (!z.string().uuid().safeParse(id).success) notFound()
   const { business, db, can } = await getBusinessContext(biz, `/staff/${id}`)
-  if (!can('staff:write')) notFound()
+  if (!can('staff:write') || !meetsNeed('appointments', await getBookingOffers(db, business.id))) notFound()
   const tz = business.timezone
   const today = localDateOf(new Date(), tz)
   const [detail, m] = await Promise.all([getStaffDetail(db, business.id, id, tz, today), getMessages()])

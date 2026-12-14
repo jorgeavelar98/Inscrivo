@@ -8,7 +8,8 @@ import { googleFontsHref } from '@/lib/branding/css'
 import { mediaUrl } from '@/lib/media'
 import { OPS_HOME } from '@/lib/operator-access'
 import { hasPermission } from '@/lib/rbac'
-import { countPendingBookings } from '@/lib/booking/dashboard'
+import { countPendingBookings, getBookingOffers } from '@/lib/booking/dashboard'
+import { meetsNeed } from '@/lib/booking/offers'
 
 /** Tabs read "Catalog · <business>", with the business's logo as the icon. */
 export async function generateMetadata({ params }: LayoutProps<'/app/[biz]'>): Promise<Metadata> {
@@ -28,9 +29,12 @@ export async function generateMetadata({ params }: LayoutProps<'/app/[biz]'>): P
 export default async function BusinessLayout({ children, params }: LayoutProps<'/app/[biz]'>) {
   const { biz } = await params
   const { user, business, role, via, db } = await getBusinessContext(biz)
-  const memberships = await getMemberships(user.id)
+  const [memberships, offers] = await Promise.all([getMemberships(user.id), getBookingOffers(db, business.id)])
   const allowedPaths = DASHBOARD_NAV.filter(
-    (e) => (!e.permission || hasPermission(role, e.permission)) && (!e.entitlement || business.entitlements[e.entitlement]),
+    (e) =>
+      (!e.permission || hasPermission(role, e.permission)) &&
+      (!e.entitlement || business.entitlements[e.entitlement]) &&
+      meetsNeed(e.needs, offers),
   ).map((e) => e.path)
   const pendingBookings = allowedPaths.includes('/bookings') ? await countPendingBookings(db, business.id) : 0
   const current = { slug: business.slug, name: business.name, logoUrl: mediaUrl(business.brand.logo), color: business.brand.palette.primary }

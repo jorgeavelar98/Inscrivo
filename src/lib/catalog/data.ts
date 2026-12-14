@@ -1,9 +1,8 @@
 import 'server-only'
 import { cache } from 'react'
-import { unstable_cache } from 'next/cache'
 import { createAdminClient } from '@/lib/supabase/admin'
 import type { Db } from '@/lib/supabase/types'
-import { tags } from '@/lib/cache'
+import { cachedRead, tags } from '@/lib/cache'
 import type { Business } from '@/lib/businesses/model'
 import { CATEGORY_COLUMNS, ITEM_COLUMNS, TEMPLATE_COLUMNS, toCatalogItem, toCategory, toTemplate } from './model'
 import { catalogPageKind, groupCatalog, isPubliclyListed, type CatalogPageKind, type CatalogSection } from './present'
@@ -23,7 +22,7 @@ export interface CatalogData {
  * by the editor's actions through the business tag.
  */
 export const getPublicCatalog = cache((businessId: string): Promise<CatalogData> =>
-  unstable_cache(
+  cachedRead(
     async () => {
       const supabase = createAdminClient()
       const [categories, items, offered] = await Promise.all([

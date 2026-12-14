@@ -76,9 +76,13 @@ async function resolveAccess(userId: string, businessId: string): Promise<{ role
   return null
 }
 
-async function clientFor(via: AccessVia): Promise<Db> {
+/**
+ * One client per request and access mode, so per-request caches keyed on it (getBookingOffers)
+ * are shared by the layouts and the page, which call getBusinessContext with different paths.
+ */
+const clientFor = cache(async (via: AccessVia): Promise<Db> => {
   return via === 'operator' ? createAdminClient() : await createClient()
-}
+})
 
 /**
  * For dashboard pages under /[biz]: the signed-in member's (or operator's) view of that business.

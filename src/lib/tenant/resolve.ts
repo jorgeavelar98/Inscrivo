@@ -1,10 +1,9 @@
 import 'server-only'
 import { cache } from 'react'
-import { unstable_cache } from 'next/cache'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { BUSINESS_COLUMNS, toBusiness, type Business, type BusinessRow } from '@/lib/businesses/model'
 import { parseTenantKey } from '@/lib/routing'
-import { tags } from '@/lib/cache'
+import { cachedRead, tags } from '@/lib/cache'
 
 export type TenantLookup =
   | { found: true; business: Business; primaryDomain: string | null }
@@ -70,13 +69,13 @@ async function loadBusiness(businessId: string): Promise<TenantLookup> {
 export const resolveTenant = cache(async (key: string): Promise<TenantLookup> => {
   const address = addressOf(key)
   const tag = 'slug' in address ? address.slug : address.hostname
-  const found = await unstable_cache(() => lookupAddress(address), ['tenant-address', tag], {
+  const found = await cachedRead(() => lookupAddress(address), ['tenant-address', tag], {
     tags: [tags.tenantKey(tag)],
     revalidate: 3600,
   })()
   if (!found.businessId) return { found: false, redirectToSlug: found.redirectToSlug }
   const businessId = found.businessId
-  return unstable_cache(() => loadBusiness(businessId), ['tenant-business', businessId], {
+  return cachedRead(() => loadBusiness(businessId), ['tenant-business', businessId], {
     tags: [tags.business(businessId)],
     revalidate: 3600,
   })()

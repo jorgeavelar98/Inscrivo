@@ -160,6 +160,7 @@ export const es: Messages = {
   settings: {
     title: 'Configuración',
     description: 'Cómo recibe reservas {business} y quién ayuda a administrarlo.',
+    descriptionTeam: 'Quién ayuda a administrar {business}.',
     tabTeam: 'Equipo',
   },
   team: {

@@ -1,7 +1,6 @@
 import 'server-only'
-import { unstable_cache } from 'next/cache'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { tags } from '@/lib/cache'
+import { cachedRead, tags } from '@/lib/cache'
 import { CATEGORY_COLUMNS, ITEM_COLUMNS, toCatalogItem, toCategory } from '@/lib/catalog/model'
 import type { CatalogCategory, CatalogItem } from '@/lib/catalog/schema'
 import { addDays, zonedInstant, type LocalDate } from '@/lib/time'
@@ -19,7 +18,7 @@ export interface BookingSetup {
 }
 
 export function getBookingSetup(businessId: string): Promise<BookingSetup> {
-  return unstable_cache(
+  return cachedRead(
     async () => {
       const db = createAdminClient()
       const [categories, items, staff, staffServices, schedules] = await Promise.all([

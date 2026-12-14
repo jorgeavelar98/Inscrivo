@@ -1,9 +1,11 @@
 import 'server-only'
+import { cache } from 'react'
 import type { Db } from '@/lib/supabase/types'
 import { addDays, type LocalDate } from '@/lib/time'
 import type { AuditEntry, BookingStatus, PaymentSnapshot } from './status'
 import type { PricingSnapshot } from './pricing'
 import type { AnswerSnapshot } from './intake'
+import type { BookingOffers } from './offers'
 
 /**
  * Bookings for the dashboard, read with the member's client (RLS: members of the business).
@@ -145,9 +147,23 @@ export async function getBooking(db: Db, businessId: string, id: string): Promis
 
 /** Requests waiting for the business's answer (the nav badge). */
 export async function countPendingBookings(db: Db, businessId: string): Promise<number> {
-  const { count } = await db.from('bookings').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('status', 'pending')
+  const { count } = await db.from('bookings').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('type', 'appointment').eq('status', 'pending')
   return count ?? 0
 }
+
+/**
+ * What the business offers, for showing booking screens (see offers.ts). Cached per request, so
+ * the layout's nav and the page's guard share one lookup.
+ */
+export const getBookingOffers = cache(async (db: Db, businessId: string): Promise<BookingOffers> => {
+  const [items, bookings] = await Promise.all([
+    db.from('catalog_items').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('booking_mode', 'appointment').is('archived_at', null),
+    // Only appointments: the Bookings page shows nothing else yet (imported preorders don't count)
+    db.from('bookings').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('type', 'appointment'),
+  ])
+  if (items.error || bookings.error) throw new Error(`booking offers: ${(items.error ?? bookings.error)?.message}`)
+  return { appointments: (items.count ?? 0) > 0, hasBookings: (bookings.count ?? 0) > 0 }
+})
 
 /** Staff and opening hours, for the calendar's columns and visible hours. */
 export async function calendarSetup(db: Db, businessId: string) {

@@ -36,7 +36,7 @@ One Next.js app serves the marketing site, the owner dashboard, the operator con
 - **Email:** build with `renderEmail()` (`src/lib/email/render.ts`, business-branded layout) and send with `sendEmail()` (`src/lib/email/send.ts`, best effort, logs instead of sending without `RESEND_API_KEY`).
 - **Secret links:** `generateToken()` / `hashToken()` from `src/lib/tokens.ts`; store only the hash.
 - **Team:** invites, roles and removal live in `src/lib/team/` (rules in `rules.ts`, tested). Settings → Team is at `/[biz]/settings/team`; invite links open `app.<root>/invite/<token>`.
-- **Dashboard nav:** add entries to `DASHBOARD_NAV` in `src/components/dashboard/nav.ts`, with a permission from `src/lib/rbac.ts` and an optional entitlement from `src/lib/entitlements.ts`.
+- **Dashboard nav:** add entries to `DASHBOARD_NAV` in `src/components/dashboard/nav.ts`, with a permission from `src/lib/rbac.ts`, an optional entitlement from `src/lib/entitlements.ts`, and an optional `needs` (`meetsNeed` in `src/lib/booking/offers.ts`) for pages that only apply to businesses offering something (Staff and Booking rules need an appointment service). Guard the page itself the same way, not just the nav.
 - **Server actions:**
   - Put them in `src/lib/<domain>/actions.ts` with `'use server'`.
   - Wrap them in `runAction` and validate with zod through `parseInput`.
@@ -48,7 +48,7 @@ One Next.js app serves the marketing site, the owner dashboard, the operator con
 - **Data access:**
   - Use `ctx.db` from `getBusinessContext` / `requireBusinessAccess`: the member's session client (`src/lib/supabase/server.ts`), so RLS applies, or the service role for an operator in support mode. Data helpers take a `Db` (`src/lib/supabase/types.ts`) argument.
   - Use the admin client (`src/lib/supabase/admin.ts`) only for trusted server flows such as onboarding, public booking and webhooks.
-  - Public tenant reads are cached with `unstable_cache` and tagged per business.
+  - Public tenant reads are cached with `cachedRead()` from `src/lib/cache.ts` (not `unstable_cache` directly) and tagged per business. It keys entries per deployment, because Vercel's data cache outlives deploys and a new deploy must not read data shaped by older code.
 - **Pure logic first:**
   - Availability: `src/lib/availability/`.
   - Pricing and status: `src/lib/booking/`.

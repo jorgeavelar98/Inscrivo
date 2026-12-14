@@ -1,5 +1,7 @@
 import { notFound } from 'next/navigation'
 import { getBusinessContext } from '@/lib/auth/access'
+import { getBookingOffers } from '@/lib/booking/dashboard'
+import { meetsNeed } from '@/lib/booking/offers'
 import { getMessages } from '@/lib/i18n/server'
 import { addDays, isLocalDate, localDateOf } from '@/lib/time'
 import { LIST_FILTERS, bookingsBetween, calendarSetup, countPendingBookings, listBookings, weekStart, type ListFilter } from '@/lib/booking/dashboard'
@@ -17,7 +19,7 @@ export default async function BookingsPage({ params, searchParams }: PageProps<'
   const { biz } = await params
   const sp = await searchParams
   const { business, db, can } = await getBusinessContext(biz, '/bookings')
-  if (!can('bookings:read') || !business.entitlements.booking) notFound()
+  if (!can('bookings:read') || !business.entitlements.booking || !meetsNeed('bookings', await getBookingOffers(db, business.id))) notFound()
   const m = await getMessages()
 
   const view = VIEWS.find((v) => v === sp.view) ?? 'list'

@@ -162,6 +162,7 @@ export const en = {
   settings: {
     title: 'Settings',
     description: 'How {business} takes bookings, and who helps run it.',
+    descriptionTeam: 'Who helps run {business}.',
     tabTeam: 'Team',
   },
   team: {

@@ -1,4 +1,6 @@
 import { getBusinessContext } from '@/lib/auth/access'
+import { getBookingOffers } from '@/lib/booking/dashboard'
+import { meetsNeed } from '@/lib/booking/offers'
 import { getMessages } from '@/lib/i18n/server'
 import { fmt } from '@/lib/i18n/locale'
 import PageHeader from '@/components/ui/PageHeader'
@@ -6,12 +8,12 @@ import { SettingsTabs } from './SettingsTabs'
 
 export default async function SettingsLayout({ children, params }: LayoutProps<'/app/[biz]/settings'>) {
   const { biz } = await params
-  const { business } = await getBusinessContext(biz, '/settings')
-  const m = await getMessages()
+  const { business, db } = await getBusinessContext(biz, '/settings')
+  const [m, offers] = await Promise.all([getMessages(), getBookingOffers(db, business.id)])
   return (
     <>
-      <PageHeader title={m.settings.title} description={fmt(m.settings.description, { business: business.name })} />
-      <SettingsTabs slug={business.slug} />
+      <PageHeader title={m.settings.title} description={fmt(meetsNeed('appointments', offers) ? m.settings.description : m.settings.descriptionTeam, { business: business.name })} />
+      <SettingsTabs slug={business.slug} showBooking={meetsNeed('appointments', offers)} />
       {children}
     </>
   )

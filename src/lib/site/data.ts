@@ -1,14 +1,13 @@
 import 'server-only'
-import { unstable_cache } from 'next/cache'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { tags } from '@/lib/cache'
+import { cachedRead, tags } from '@/lib/cache'
 import type { WeeklyHoursRow } from '@/lib/availability/appointments'
 import { closureFromRow, upcomingClosures, type Closure } from '@/lib/hours/model'
 import { localDateOf } from '@/lib/time'
 
 /** The business's opening hours (schedules without a staff member), cached with its public data. */
 export function getBusinessHours(businessId: string): Promise<WeeklyHoursRow[]> {
-  return unstable_cache(
+  return cachedRead(
     async () => {
       const { data, error } = await createAdminClient()
         .from('schedules')
@@ -31,7 +30,7 @@ export function getBusinessHours(businessId: string): Promise<WeeklyHoursRow[]> 
  * every read so a past closure drops off at midnight.
  */
 export async function getUpcomingClosures(businessId: string, tz: string, limit = 3): Promise<Closure[]> {
-  const closures = await unstable_cache(
+  const closures = await cachedRead(
     async () => {
       const { data, error } = await createAdminClient()
         .from('time_off')
