@@ -20,6 +20,7 @@ import { auditEntry, type BookingStatus } from './status'
 import type { PricingSnapshot } from './pricing'
 import type { ManualMethod } from './settings'
 import { manageUrl, notifyBookingPlaced } from './notify'
+import { emailAnswer } from './emails'
 import { upsertCustomer } from './customers'
 
 /**
@@ -200,7 +201,7 @@ export async function submitOrder(input: unknown) {
         isEstimate: plan.isEstimate,
         deposit: result.deposit,
         notes: data.notes || null,
-        answers: plan.answers.map((a) => ({ label: `${plan.lines[a.line ?? 0]?.name ?? ''} · ${a.label}`, value: a.value })),
+        answers: plan.answers.map((a) => emailAnswer(a, `${plan.lines[a.line ?? 0]?.name ?? ''} · ${a.label}`)),
         manageUrl: manageUrl(business, manageToken, await primaryDomainOf(business.id)),
         order: { lines: plan.lines.map((l) => ({ name: l.name, quantity: l.quantity, options: l.options.map((o) => o.label) })), endsAt: option.end },
       },

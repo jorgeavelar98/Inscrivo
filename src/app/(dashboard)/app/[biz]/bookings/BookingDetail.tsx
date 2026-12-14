@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from '@/lib/i18n/provider'
 import { formatMoney } from '@/lib/money'
+import { fmt } from '@/lib/i18n/locale'
 import { formatDateTime, formatInZone, formatTime } from '@/lib/time'
 import { ownerActions, statusTone, type OwnerAction } from '@/lib/booking/manage'
 import { transitionBooking } from '@/lib/booking/actions'
@@ -118,11 +119,19 @@ export function AnswerRows({ answers, lineName }: { answers: DashboardBooking['a
         return (
           <DetailRow key={`${a.line ?? ''}-${a.fieldId}-${i}`} label={item ? `${item} · ${a.label}` : a.label}>
             {a.type === 'file_upload' ? (
-              a.url ? (
-                <a href={a.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent hover:underline">
-                  <Icon name="external" className="h-3.5 w-3.5" />
-                  {b.openFile}
-                </a>
+              a.urls.length ? (
+                <span className="flex flex-wrap gap-x-4 gap-y-1">
+                  {a.urls.map((url, n) =>
+                    url ? (
+                      <a key={n} href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent hover:underline">
+                        <Icon name="external" className="h-3.5 w-3.5" />
+                        {a.urls.length > 1 ? fmt(b.openFileN, { n: n + 1 }) : b.openFile}
+                      </a>
+                    ) : (
+                      <span key={n}>—</span>
+                    ),
+                  )}
+                </span>
               ) : (
                 '—'
               )

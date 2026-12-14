@@ -4,7 +4,7 @@ import type { Db } from '@/lib/supabase/types'
 import { addDays, type LocalDate } from '@/lib/time'
 import type { AuditEntry, BookingStatus, PaymentSnapshot } from './status'
 import type { PricingSnapshot } from './pricing'
-import type { AnswerSnapshot } from './intake'
+import { answerFiles, type AnswerSnapshot } from './intake'
 import type { BookingOffers } from './offers'
 import { PREP_STATUSES, readSnapshotLines, type SnapshotLine } from './prep'
 
@@ -37,7 +37,8 @@ export interface DashboardBooking {
   isEstimate: boolean
   payment: PaymentSnapshot
   notes: string | null
-  answers: (AnswerSnapshot & { url: string | null })[]
+  /** File answers carry a signed link per file (in order; null when it couldn't be signed) */
+  answers: (AnswerSnapshot & { urls: (string | null)[] })[]
   audit: AuditEntry[]
   policiesAcceptedAt: string | null
   createdAt: string
@@ -73,7 +74,7 @@ type Row = {
 }
 
 async function toBookings(db: Db, rows: Row[]): Promise<DashboardBooking[]> {
-  const files = rows.flatMap((r) => ((r.answers ?? []) as AnswerSnapshot[]).filter((a) => a.type === 'file_upload').map((a) => a.value))
+  const files = rows.flatMap((r) => ((r.answers ?? []) as AnswerSnapshot[]).flatMap(answerFiles))
   const urls = new Map<string, string>()
   if (files.length) {
     const { data } = await db.storage.from('booking-uploads').createSignedUrls(files, 3600)
@@ -108,7 +109,7 @@ async function toBookings(db: Db, rows: Row[]): Promise<DashboardBooking[]> {
         isEstimate: pricing.isEstimate ?? false,
         payment,
         notes: r.customer_notes,
-        answers: ((r.answers ?? []) as AnswerSnapshot[]).map((a) => ({ ...a, url: a.type === 'file_upload' ? urls.get(a.value) ?? null : null })),
+        answers: ((r.answers ?? []) as AnswerSnapshot[]).map((a) => ({ ...a, urls: answerFiles(a).map((path) => urls.get(path) ?? null) })),
         audit: (r.audit ?? []) as AuditEntry[],
         policiesAcceptedAt: r.policies_accepted_at,
         createdAt: r.created_at,

@@ -40,7 +40,7 @@ const items: OrderItem[] = [
         ],
       },
     ],
-    customFields: [{ id: 'msg', label: 'Message', type: 'text', required: true, placeholder: null, helpText: null, maxLength: 40 }],
+    customFields: [{ id: 'msg', label: 'Message', type: 'text', required: true, placeholder: null, helpText: null, maxLength: 40, maxFiles: 1 }],
     availableWeekdays: [3, 4, 5, 6],
     leadTimeMin: 7 * 24 * 60,
   },
@@ -189,8 +189,19 @@ describe('helpers', () => {
     expect(isOrderable(items[3])).toBe(false)
   })
 
+  it('planOrder accepts picked files in the browser and snapshots uploaded ones on the server', () => {
+    const withFiles: OrderItem = { ...items[2], customFields: [{ id: 'pic', label: 'Photos', type: 'file_upload', required: true, placeholder: null, helpText: null, maxLength: null, maxFiles: 3 }] }
+    const base = { businessId: BIZ, items: [withFiles], settings, cardAvailable: false }
+    const picked = line({ itemId: CUSTOM, quantity: 1, answers: [{ fieldId: 'pic', files: ['local-1', 'local-2'] }] })
+    expect(planOrder({ ...base, cart: [picked] }).ok).toBe(false)
+    expect(planOrder({ ...base, cart: [picked], fileOk: () => true }).ok).toBe(true)
+    const uploaded = line({ itemId: CUSTOM, quantity: 1, answers: [{ fieldId: 'pic', files: [`${BIZ}/intake/a.jpg`, `${BIZ}/intake/b.jpg`] }] })
+    const res = planOrder({ ...base, cart: [uploaded] })
+    expect(res.ok && res.plan.answers).toEqual([{ fieldId: 'pic', label: 'Photos', type: 'file_upload', value: '', files: [`${BIZ}/intake/a.jpg`, `${BIZ}/intake/b.jpg`], line: 0, itemId: CUSTOM }])
+  })
+
   it('lineProblems reports file answers outside the business folder', () => {
-    const withFile: OrderItem = { ...items[2], customFields: [{ id: 'pic', label: 'Photo', type: 'file_upload', required: false, placeholder: null, helpText: null, maxLength: null }] }
+    const withFile: OrderItem = { ...items[2], customFields: [{ id: 'pic', label: 'Photo', type: 'file_upload', required: false, placeholder: null, helpText: null, maxLength: null, maxFiles: 1 }] }
     expect(lineProblems(withFile, line({ itemId: CUSTOM, quantity: 1, answers: [{ fieldId: 'pic', value: 'other/intake/x.png' }] }), 0, BIZ)).toEqual([
       { line: 0, field: 'answers', fieldId: 'pic', code: 'file' },
     ])

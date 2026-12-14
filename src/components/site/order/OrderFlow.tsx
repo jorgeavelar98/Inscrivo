@@ -9,7 +9,6 @@ import { formatTime } from '@/lib/time'
 import { planOrder, type OrderProblem } from '@/lib/booking/order'
 import { totalLabel } from '@/lib/booking/present'
 import type { BookingSettings } from '@/lib/booking/settings'
-import type { AnswerProblem } from '@/lib/booking/intake'
 import type { OrderFlowData } from '@/lib/booking/public'
 import { submitOrder, type OrderResult } from '@/lib/booking/order-actions'
 import { priceLabel } from '@/lib/catalog/present'
@@ -21,19 +20,21 @@ import { StepProgress } from '@/components/ui/StepProgress'
 import { Spinner } from '@/components/ui/Spinner'
 import { siteButtonClasses } from '../primitives'
 import { DetailsStep, type Booker } from '../booking/DetailsStep'
-import { PoliciesAgree, QuestionFields } from '../booking/ExtrasStep'
+import { PoliciesAgree } from '../booking/ExtrasStep'
+import { acceptPicked, forgetFiles, uploadDrafts } from '../booking/intake-files'
 import { ChoiceCard, DepositStep, StepTitle } from '../booking/parts'
 import { ItemSheet, type SheetValue } from './ItemSheet'
 import { PickupStep, type PickupChoice } from './PickupStep'
 import { OrderDone } from './OrderDone'
-import { loadCart, newEntryKey, saveCart, toCartLines, type CartEntry } from './cart'
+import { cartFiles, loadCart, newEntryKey, saveCart, toCartLines, type CartEntry } from './cart'
 
-type StepId = 'menu' | 'pickup' | 'details' | 'extras' | 'deposit'
+type StepId = 'menu' | 'pickup' | 'details' | 'policies' | 'deposit'
 
 /**
- * The /order flow on a tenant site (pickup preorders), mobile first: menu and cart → pickup day
- * and window → details (with the emailed code) → questions and policies → deposit → done. Prices
- * shown here are recomputed on the server, which refuses an order whose total changed.
+ * The /order flow on a tenant site (pickup preorders), mobile first: menu and cart (each item's
+ * options, quantity and questions in its sheet) → pickup day and window → details (with the
+ * emailed code) → policies → deposit → done. Picked photos upload when the order is placed.
+ * Prices shown here are recomputed on the server, which refuses an order whose total changed.
  */
 export function OrderFlow({ data }: { data: OrderFlowData }) {
   const { m, locale } = useTranslation()
@@ -44,7 +45,7 @@ export function OrderFlow({ data }: { data: OrderFlowData }) {
 
   const [cart, setCart] = useState<CartEntry[]>([])
   const [cartLoaded, setCartLoaded] = useState(false)
-  const [sheet, setSheet] = useState<{ itemId: string; key: string | null } | null>(data.initialItemId ? { itemId: data.initialItemId, key: null } : null)
+  const [sheet, setSheet] = useState<{ itemId: string; key: string | null; errors?: boolean } | null>(data.initialItemId ? { itemId: data.initialItemId, key: null } : null)
   const [stepId, setStepId] = useState<StepId>('menu')
   const [pickup, setPickup] = useState<PickupChoice | null>(null)
   const [retryDate, setRetryDate] = useState<string | null>(null)
@@ -71,22 +72,22 @@ export function OrderFlow({ data }: { data: OrderFlowData }) {
   }, [cart, cartLoaded, data.businessId])
 
   const itemsById = useMemo(() => new Map(data.items.map((i) => [i.id, i])), [data.items])
-  const planned = cart.length ? planOrder({ businessId: data.businessId, items: data.items, cart: toCartLines(cart), settings, cardAvailable: data.cardAvailable }) : null
+  // Picked photos count before they're uploaded; the server checks the uploaded paths
+  const planned = cart.length
+    ? planOrder({ businessId: data.businessId, items: data.items, cart: toCartLines(cart, { pending: true }), settings, cardAvailable: data.cardAvailable, fileOk: acceptPicked })
+    : null
   const plan = planned?.ok ? planned.plan : null
   const problems: OrderProblem[] = planned && !planned.ok ? planned.problems : []
-  // Lines with option or quantity problems (shown in the cart); answers are checked on their own step
-  const brokenLines = new Set(problems.filter((p) => p.field !== 'answers').map((p) => p.line))
-  const answerProblems = (line: number) =>
-    Object.fromEntries(problems.flatMap((p) => (p.field === 'answers' && p.line === line ? [[p.fieldId, p.code]] : []))) as Record<string, AnswerProblem>
+  // Lines to fix in their sheet (options, quantity or answers), shown in the cart
+  const brokenLines = new Set(problems.map((p) => p.line))
   const itemIds = useMemo(() => [...new Set(cart.map((e) => e.itemId))], [cart])
   const leadTimeMin = Math.max(settings.preorderLeadTimeMin, ...cart.map((e) => itemsById.get(e.itemId)?.leadTimeMin ?? 0))
-  const hasQuestions = cart.some((e) => (itemsById.get(e.itemId)?.customFields.length ?? 0) > 0)
   // Rough totals while the cart has problems; the plan's when it doesn't
   const subtotal = plan?.pricing.totalCents ?? 0
   const estimate = plan?.isEstimate ?? cart.some((e) => itemsById.get(e.itemId)?.priceType !== 'fixed')
 
   const steps: StepId[] = ['menu', 'pickup', 'details']
-  if (hasQuestions || settings.policies.length) steps.push('extras')
+  if (settings.policies.length) steps.push('policies')
   if (plan && plan.deposit.cents > 0 && !plan.isEstimate) steps.push('deposit')
   const index = Math.max(0, steps.indexOf(stepId))
   const isLast = index === steps.length - 1
@@ -108,9 +109,8 @@ export function OrderFlow({ data }: { data: OrderFlowData }) {
       case 'details':
         if (!booker) return b.verifyFirst
         return name.trim() ? null : b.nameRequired
-      case 'extras':
-        if (problems.some((p) => p.field === 'answers')) return b.selectionProblem
-        return settings.policies.length && !accepted ? b.mustAgree : null
+      case 'policies':
+        return accepted ? null : b.mustAgree
       case 'deposit':
         return null
     }
@@ -131,9 +131,22 @@ export function OrderFlow({ data }: { data: OrderFlowData }) {
     if (!plan || !pickup) return
     setSubmitting(true)
     setError(null)
+    // Picked photos upload now: the customer is verified by this step
+    const uploaded = await uploadDrafts(data.businessId, Object.fromEntries(cart.map((e) => [e.key, e.answers])))
+    const sent = cart.map((e) => ({ ...e, answers: uploaded.answers[e.key] ?? e.answers }))
+    setCart(sent)
+    if (!uploaded.ok) {
+      setSubmitting(false)
+      if (uploaded.error === 'unauthenticated') {
+        setBooker(null)
+        go('details')
+        setError(b.verifyFirst)
+      } else setError(b.uploadFailed)
+      return
+    }
     const res = await submitOrder({
       businessId: data.businessId,
-      cart: toCartLines(cart),
+      cart: toCartLines(sent),
       windowId: pickup.windowId,
       date: pickup.date,
       expectedTotalCents: plan.pricing.totalCents,
@@ -144,6 +157,7 @@ export function OrderFlow({ data }: { data: OrderFlowData }) {
     })
     setSubmitting(false)
     if (res.ok) {
+      forgetFiles(cartFiles(sent))
       setResult(res.data)
       setCart([])
       saveCart(data.businessId, [])
@@ -172,16 +186,19 @@ export function OrderFlow({ data }: { data: OrderFlowData }) {
       return
     }
     if (res.error === 'invalid' && lineErrors.length) {
-      go(lineErrors.some((k) => k.includes('.answers.')) ? 'extras' : 'menu')
+      go('menu')
       setShowErrors(true)
       setError(b.selectionProblem)
+      // An answer the server refused: reopen that item with its problems showing
+      const bad = sent[Number(lineErrors.find((k) => k.includes('.answers.'))?.split('.')[1])]
+      if (bad) setSheet({ itemId: bad.itemId, key: bad.key, errors: true })
       return
     }
     setError(m.errors[res.error] ?? m.errors.unknown)
   }
 
   const saveSheet = useCallback((itemId: string, key: string | null, v: SheetValue) => {
-    setCart((c) => (key ? c.map((e) => (e.key === key ? { ...e, ...v } : e)) : [...c, { key: newEntryKey(), itemId, answers: {}, ...v }]))
+    setCart((c) => (key ? c.map((e) => (e.key === key ? { ...e, ...v, filesLost: false } : e)) : [...c, { key: newEntryKey(), itemId, ...v }]))
     setPickup(null)
     setSheet(null)
     setError(null)
@@ -200,7 +217,7 @@ export function OrderFlow({ data }: { data: OrderFlowData }) {
     menu: o.steps.menu,
     pickup: o.steps.pickup,
     details: o.steps.details,
-    extras: hasQuestions ? o.steps.extras : o.steps.policies,
+    policies: o.steps.policies,
     deposit: o.steps.deposit,
   }
   const sheetItem = sheet ? itemsById.get(sheet.itemId) ?? null : null
@@ -220,7 +237,11 @@ export function OrderFlow({ data }: { data: OrderFlowData }) {
       timezone={data.timezone}
       editable={stepId === 'menu'}
       onEdit={(e) => setSheet({ itemId: e.itemId, key: e.key })}
-      onRemove={(key) => { setCart((c) => c.filter((e) => e.key !== key)); setPickup(null) }}
+      onRemove={(key) => {
+        forgetFiles(cartFiles(cart.filter((e) => e.key === key)))
+        setCart((c) => c.filter((e) => e.key !== key))
+        setPickup(null)
+      }}
     />
   )
 
@@ -264,32 +285,8 @@ export function OrderFlow({ data }: { data: OrderFlowData }) {
               showErrors={showErrors}
             />
           )}
-          {stepId === 'extras' && (
+          {stepId === 'policies' && (
             <div className="space-y-10">
-              {hasQuestions && (
-                <section>
-                  <StepTitle hint={fmt(o.questionsHint, { business: data.businessName })}>{o.steps.extras}</StepTitle>
-                  <div className="space-y-8">
-                    {cart.map((e, line) => {
-                      const item = itemsById.get(e.itemId)
-                      if (!item?.customFields.length) return null
-                      return (
-                        <div key={e.key} className="rounded-xl border border-site-border p-4 sm:p-5">
-                          <h3 className="mb-4 font-semibold">{e.quantity} × {item.name}</h3>
-                          <QuestionFields
-                            businessId={data.businessId}
-                            idPrefix={`l${line}`}
-                            fields={item.customFields}
-                            answers={e.answers}
-                            setAnswer={(id, v) => setCart((c) => c.map((x) => (x.key === e.key ? { ...x, answers: { ...x.answers, [id]: v } } : x)))}
-                            problems={showErrors ? answerProblems(line) : {}}
-                          />
-                        </div>
-                      )
-                    })}
-                  </div>
-                </section>
-              )}
               {estimate && <p className="rounded-xl border border-site-border bg-site-surface px-4 py-3 text-sm">{fmt(o.estimateNote, { business: data.businessName })}</p>}
               {settings.policies.length > 0 && <PoliciesAgree policies={settings.policies} accepted={accepted} setAccepted={setAccepted} />}
             </div>
@@ -338,7 +335,9 @@ export function OrderFlow({ data }: { data: OrderFlowData }) {
         <ItemSheet
           key={sheet?.key ?? sheetItem.id}
           item={sheetItem}
-          initial={sheetEntry ? { quantity: sheetEntry.quantity, selections: sheetEntry.selections, notes: sheetEntry.notes } : null}
+          initial={sheetEntry ? { quantity: sheetEntry.quantity, selections: sheetEntry.selections, notes: sheetEntry.notes, answers: sheetEntry.answers } : null}
+          initialErrors={sheet?.errors}
+          filesLost={sheetEntry?.filesLost}
           onSave={(v) => saveSheet(sheetItem.id, sheet?.key ?? null, v)}
           onClose={closeSheet}
         />
@@ -434,6 +433,8 @@ function CartPanel({ cart, itemsById, plan, broken, showErrors, pickup, timezone
               </div>
               {labels.length > 0 && <p className="text-site-muted">{labels.join(', ')}</p>}
               {e.notes && <p className="text-site-muted italic">“{e.notes}”</p>}
+              {item && <AnswerSummary fields={item.customFields} answers={e.answers} />}
+              {e.filesLost && <p className="mt-1 font-medium text-brand">{o.filesLostShort}</p>}
               {broken.has(i) && (showErrors || !editable) && <p className="mt-1 font-medium text-brand">{o.fixItem}</p>}
               {editable && (
                 <p className="mt-1 flex gap-4">
@@ -467,5 +468,21 @@ function CartPanel({ cart, itemsById, plan, broken, showErrors, pickup, timezone
         </>
       )}
     </div>
+  )
+}
+
+/** A cart line's answers in brief: "Theme: Unicorn, pastel…" and "2 photos". */
+function AnswerSummary({ fields, answers }: { fields: CatalogItem['customFields']; answers: CartEntry['answers'] }) {
+  const { m } = useTranslation()
+  const rows = fields.flatMap((f) => {
+    const v = answers[f.id]
+    if (Array.isArray(v)) return v.length ? [{ id: f.id, text: `${f.label}: ${v.length === 1 ? m.order.filesOne : fmt(m.order.filesCount, { n: v.length })}` }] : []
+    return v?.trim() ? [{ id: f.id, text: `${f.label}: ${v.trim()}` }] : []
+  })
+  if (!rows.length) return null
+  return (
+    <ul className="mt-0.5 text-site-muted">
+      {rows.map((r) => <li key={r.id} className="line-clamp-2 break-words">{r.text}</li>)}
+    </ul>
   )
 }

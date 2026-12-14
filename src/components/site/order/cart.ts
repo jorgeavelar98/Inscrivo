@@ -2,6 +2,7 @@
 
 import type { CartLine } from '@/lib/booking/order'
 import type { Selections } from '@/lib/booking/pricing'
+import { draftFiles, restoreDrafts, toAnswerInputs, type AnswerDrafts, type PickedFile } from '../booking/intake-files'
 
 /** A cart line as the browser keeps it (answers keyed by question id until submit). */
 export interface CartEntry {
@@ -10,7 +11,9 @@ export interface CartEntry {
   quantity: number
   selections: Selections
   notes: string
-  answers: Record<string, string>
+  answers: AnswerDrafts
+  /** Picked files were lost in a page reload; the customer is asked to add them again */
+  filesLost?: boolean
 }
 
 const storageKey = (businessId: string) => `inscrivo-cart:${businessId}`
@@ -20,7 +23,13 @@ export function loadCart(businessId: string): CartEntry[] {
   try {
     const raw = sessionStorage.getItem(storageKey(businessId))
     const parsed: unknown = raw ? JSON.parse(raw) : []
-    return Array.isArray(parsed) ? (parsed as CartEntry[]).filter((e) => e && typeof e.itemId === 'string' && typeof e.quantity === 'number') : []
+    if (!Array.isArray(parsed)) return []
+    return (parsed as CartEntry[])
+      .filter((e) => e && typeof e.itemId === 'string' && typeof e.quantity === 'number')
+      .map((e) => {
+        const { drafts, lost } = restoreDrafts(e.answers)
+        return { ...e, answers: drafts, filesLost: e.filesLost || lost }
+      })
   } catch {
     return []
   }
@@ -35,14 +44,19 @@ export function saveCart(businessId: string, cart: CartEntry[]) {
   }
 }
 
-export function toCartLines(cart: CartEntry[]): CartLine[] {
+/** The cart as the server takes it; `pending` counts files not uploaded yet (planning only). */
+export function toCartLines(cart: CartEntry[], opts: { pending?: boolean } = {}): CartLine[] {
   return cart.map((e) => ({
     itemId: e.itemId,
     quantity: e.quantity,
     selections: e.selections,
-    answers: Object.entries(e.answers).map(([fieldId, value]) => ({ fieldId, value })),
+    answers: toAnswerInputs(e.answers, opts),
     notes: e.notes.trim() || null,
   }))
+}
+
+export function cartFiles(cart: CartEntry[]): PickedFile[] {
+  return cart.flatMap((e) => draftFiles(e.answers))
 }
 
 let counter = 0

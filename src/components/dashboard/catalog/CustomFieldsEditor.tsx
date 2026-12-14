@@ -1,7 +1,7 @@
 'use client'
 
 import { useMessages } from '@/lib/i18n/provider'
-import { CUSTOM_FIELD_TYPES, newId, type CustomField, type CustomFieldType } from '@/lib/catalog/schema'
+import { CUSTOM_FIELD_TYPES, MAX_FILES_PER_QUESTION, newId, type CustomField, type CustomFieldType } from '@/lib/catalog/schema'
 import { moveId } from '@/lib/catalog/present'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Field'
@@ -49,7 +49,17 @@ export function CustomFieldsEditor({ fields, onChange, errors }: { fields: Custo
               <span className="text-sm font-semibold text-foreground">{c.questionType}</span>
               <Select<CustomFieldType> aria-label={c.questionType} options={typeOptions} value={field.type} onChange={(type) => set(field.id, { type, maxLength: type === 'file_upload' ? null : field.maxLength })} />
             </div>
-            {field.type !== 'file_upload' && (
+            {field.type === 'file_upload' ? (
+              <div className="flex flex-col gap-1.5">
+                <span className="text-sm font-semibold text-foreground">{c.maxFiles}</span>
+                <Select<string>
+                  aria-label={c.maxFiles}
+                  options={Array.from({ length: MAX_FILES_PER_QUESTION }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))}
+                  value={String(field.maxFiles)}
+                  onChange={(v) => set(field.id, { maxFiles: Number(v) })}
+                />
+              </div>
+            ) : (
               <FormField label={c.maxLength}>
                 {(p) => (
                   <Input {...p} type="number" inputMode="numeric" min={1} max={5000} value={field.maxLength ?? ''}
@@ -66,7 +76,7 @@ export function CustomFieldsEditor({ fields, onChange, errors }: { fields: Custo
       ))}
       <div>
         <Button size="sm" variant="secondary" disabled={fields.length >= 20}
-          onClick={() => onChange([...fields, { id: newId('f'), label: '', type: 'text', required: false, placeholder: null, helpText: null, maxLength: null }])}>
+          onClick={() => onChange([...fields, { id: newId('f'), label: '', type: 'text', required: false, placeholder: null, helpText: null, maxLength: null, maxFiles: 1 }])}>
           <Icon name="plus" className="h-4 w-4" />
           {c.addQuestion}
         </Button>

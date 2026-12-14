@@ -105,7 +105,7 @@ from (values
    '[]', '{"increment":1,"min":1,"max":4}', true, 0),
   ('Cheesecakes', 'celebration-cake', 'Celebration cheesecake', 'Decorated for birthdays and parties. Final price depends on the design.', 6000, 'starting_at',
    '[]',
-   '[{"id":"msg","label":"Message on the cake","type":"text","required":true,"placeholder":"Happy birthday, Ana!","helpText":null,"maxLength":40},{"id":"inspo","label":"Inspiration photo","type":"file_upload","required":false,"placeholder":null,"helpText":"Optional","maxLength":null}]',
+   '[{"id":"msg","label":"Message on the cake","type":"text","required":true,"placeholder":"Happy birthday, Ana!","helpText":null,"maxLength":40},{"id":"inspo","label":"Inspiration photos","type":"file_upload","required":false,"placeholder":null,"helpText":"Optional: up to 3 photos of the look you want","maxLength":null,"maxFiles":3}]',
    '{"increment":1,"min":1,"max":null}', true, 1),
   ('Cupcakes', 'cupcakes', 'Cupcakes', 'Sold by the half dozen.', 350, 'fixed',
    '[{"id":"flavor","name":"Flavor","required":true,"minSelect":1,"maxSelect":1,"options":[{"id":"vanilla","label":"Vanilla","priceDeltaCents":0,"durationDeltaMin":0},{"id":"choc","label":"Chocolate","priceDeltaCents":0,"durationDeltaMin":0},{"id":"redvelvet","label":"Red velvet","priceDeltaCents":50,"durationDeltaMin":0}]}]',

@@ -7,7 +7,7 @@ import { formatMoney } from '@/lib/money'
 import { addDays, formatTime, localDateOf } from '@/lib/time'
 import { planBooking } from '@/lib/booking/plan'
 import { priceLine, validateSelections, type Selections } from '@/lib/booking/pricing'
-import { checkAnswers, type AnswerProblem } from '@/lib/booking/intake'
+import type { AnswerProblem } from '@/lib/booking/intake'
 import type { BookingSettings } from '@/lib/booking/settings'
 import type { BookingFlowData, PublicProvider } from '@/lib/booking/public'
 import { getAvailability, submitBooking, type BookingResult, type DayAvailability } from '@/lib/booking/flow-actions'
@@ -21,6 +21,7 @@ import { Spinner } from '@/components/ui/Spinner'
 import { siteButtonClasses } from '../primitives'
 import { DetailsStep, type Booker } from './DetailsStep'
 import { ExtrasStep } from './ExtrasStep'
+import { draftFiles, draftProblems, forgetFiles, toAnswerInputs, uploadDrafts, type AnswerDrafts } from './intake-files'
 import { BookingDone } from './BookingDone'
 import { WEEK, dayChip } from './shared'
 import { ChoiceCard as Card, DepositStep, OptionGroupsPicker, StepTitle } from './parts'
@@ -48,7 +49,7 @@ export function BookingFlow({ data }: { data: BookingFlowData }) {
   const [name, setName] = useState(data.booker?.name ?? '')
   const [phone, setPhone] = useState(data.booker?.phone ?? '')
   const [notes, setNotes] = useState('')
-  const [answers, setAnswers] = useState<Record<string, string>>({})
+  const [answers, setAnswers] = useState<AnswerDrafts>({})
   const [accepted, setAccepted] = useState(false)
   // A deep link (/book/<service>) starts right after the service step
   const [stepId, setStepId] = useState<StepId>(() => (data.initialItemId ? stepAfterService(data, data.initialItemId) : 'service'))
@@ -85,9 +86,7 @@ export function BookingFlow({ data }: { data: BookingFlowData }) {
   }
 
   const selectionProblems = item ? validateSelections(item.optionGroups, selections) : []
-  const answerCheck = item
-    ? checkAnswers(item.customFields, Object.entries(answers).map(([fieldId, value]) => ({ fieldId, value })), data.businessId)
-    : { problems: {} as Record<string, AnswerProblem> }
+  const answerProblems: Record<string, AnswerProblem> = item ? draftProblems(item.customFields, answers) : {}
 
   function stepProblem(id: StepId): string | null {
     switch (id) {
@@ -103,7 +102,7 @@ export function BookingFlow({ data }: { data: BookingFlowData }) {
         if (!booker) return b.verifyFirst
         return name.trim() ? null : b.nameRequired
       case 'extras':
-        if (Object.keys(answerCheck.problems).length) return b.selectionProblem
+        if (Object.keys(answerProblems).length) return b.selectionProblem
         return settings.policies.length && !accepted ? b.mustAgree : null
       case 'deposit':
         return null
@@ -125,6 +124,18 @@ export function BookingFlow({ data }: { data: BookingFlowData }) {
     if (!item || !slot) return
     setSubmitting(true)
     setError(null)
+    // Picked files upload now: the customer is verified by this step
+    const uploaded = await uploadDrafts(data.businessId, { answers })
+    setAnswers(uploaded.answers.answers)
+    if (!uploaded.ok) {
+      setSubmitting(false)
+      if (uploaded.error === 'unauthenticated') {
+        setBooker(null)
+        setStepId('details')
+        setError(b.verifyFirst)
+      } else setError(b.uploadFailed)
+      return
+    }
     const res = await submitBooking({
       businessId: data.businessId,
       itemId: item.id,
@@ -134,11 +145,12 @@ export function BookingFlow({ data }: { data: BookingFlowData }) {
       name: name.trim(),
       phone: phone.trim() || null,
       notes: notes.trim() || null,
-      answers: Object.entries(answers).map(([fieldId, value]) => ({ fieldId, value })),
+      answers: toAnswerInputs(uploaded.answers.answers),
       acceptPolicies: accepted,
     })
     setSubmitting(false)
     if (res.ok) {
+      forgetFiles(draftFiles(answers))
       setResult(res.data)
       topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
       return
@@ -231,11 +243,15 @@ export function BookingFlow({ data }: { data: BookingFlowData }) {
           )}
           {stepId === 'extras' && item && (
             <ExtrasStep
-              businessId={data.businessId}
               fields={item.customFields}
               answers={answers}
-              setAnswer={(id, v) => setAnswers((a) => ({ ...a, [id]: v }))}
-              problems={showErrors ? answerCheck.problems : {}}
+              setAnswer={(id, v) => {
+                // Files removed from an answer aren't needed any more
+                const prev = answers[id]
+                if (Array.isArray(prev) && Array.isArray(v)) forgetFiles(prev.filter((f) => !v.some((x) => x.id === f.id)))
+                setAnswers((a) => ({ ...a, [id]: v }))
+              }}
+              problems={showErrors ? answerProblems : {}}
               policies={settings.policies}
               accepted={accepted}
               setAccepted={setAccepted}

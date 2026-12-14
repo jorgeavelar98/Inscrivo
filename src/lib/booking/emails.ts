@@ -12,6 +12,19 @@ import { METHOD_LABELS, type ManualMethod } from './settings'
 import type { DepositCollection } from './plan'
 import type { BookingStatus } from './status'
 import { totalLabel } from './present'
+import { answerFiles, type AnswerSnapshot } from './intake'
+
+export interface EmailAnswer {
+  label: string
+  value: string
+  files?: number
+}
+
+/** An answer as the owner email shows it; `label` overrides the question (orders prefix the item). */
+export function emailAnswer(a: AnswerSnapshot, label = a.label): EmailAnswer {
+  const files = answerFiles(a).length
+  return files ? { label, value: '', files } : { label, value: a.value }
+}
 
 export interface BookingEmailFacts {
   platformName: string
@@ -27,7 +40,8 @@ export interface BookingEmailFacts {
   isEstimate: boolean
   deposit: { cents: number; collection: DepositCollection; methods: { method: ManualMethod; handle: string; instructions: string }[] }
   notes: string | null
-  answers: { label: string; value: string }[]
+  /** Text answers, and file answers by count (the files open from the dashboard) */
+  answers: EmailAnswer[]
   manageUrl: string | null
   /** Pickup orders: what was ordered and the window's end (startsAt is its start) */
   order?: {
@@ -144,7 +158,10 @@ export function ownerNewBookingEmail(m: Messages, locale: string, f: BookingEmai
   if (f.deposit.cents > 0 && f.deposit.collection === 'manual') paragraphs.push(fmt(e.ownerDepositManual, vars))
   if (f.deposit.cents > 0 && f.deposit.collection === 'later' && !(f.order && f.isEstimate)) paragraphs.push(fmt(e.ownerDepositLater, vars))
   if (f.notes) paragraphs.push(fmt(e.ownerNotes, { notes: f.notes }))
-  for (const a of f.answers) paragraphs.push(fmt(e.ownerAnswers, a))
+  for (const a of f.answers) {
+    const value = a.files ? fmt(a.files === 1 ? e.ownerFileOne : e.ownerFiles, { n: a.files }) : a.value
+    paragraphs.push(fmt(e.ownerAnswers, { label: a.label, value }))
+  }
   const subject = f.order ? (pending ? o.ownerPendingSubject : o.ownerNewSubject) : pending ? e.ownerPendingSubject : e.ownerNewSubject
   return {
     subject: fmt(subject, vars),

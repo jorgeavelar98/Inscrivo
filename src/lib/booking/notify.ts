@@ -60,8 +60,7 @@ export async function notifyBookingPlaced(opts: { business: Business; bookingId:
   }
   if (owner) {
     const m = messages[business.locale]
-    const ownerFacts = { ...facts, answers: facts.answers.map((a) => (a.value.includes('/intake/') ? { ...a, value: m.bookingEmail.ownerFile } : a)) }
-    jobs.push(sendOnce({ business, bookingId, kind: 'owner_new_booking', to: owner, email: ownerNewBookingEmail(m, business.locale, ownerFacts, appUrl(`/${business.slug}/${facts.order ? 'orders' : 'bookings'}`)), replyTo: facts.customer.email }))
+    jobs.push(sendOnce({ business, bookingId, kind: 'owner_new_booking', to: owner, email: ownerNewBookingEmail(m, business.locale, facts, appUrl(`/${business.slug}/${facts.order ? 'orders' : 'bookings'}`)), replyTo: facts.customer.email }))
   }
   await Promise.all(jobs)
 }

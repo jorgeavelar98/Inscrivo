@@ -8,7 +8,7 @@
  */
 import { z } from 'zod'
 import type { CatalogItem } from '@/lib/catalog/schema'
-import { answersInputSchema, checkAnswers, type AnswerProblem, type AnswerSnapshot } from './intake'
+import { answersInputSchema, checkAnswers, type AnswerProblem, type AnswerSnapshot, type FileCheck } from './intake'
 import { depositFor, priceLine, quantityProblem, validateSelections, type PricedLine, type PricingSnapshot, type SelectionProblem } from './pricing'
 import { decideCollection, type BookingPlan } from './plan'
 import type { BookingSettings, DepositRule } from './settings'
@@ -83,16 +83,18 @@ export interface PlanOrderInput {
   cart: CartLine[]
   settings: BookingSettings
   cardAvailable: boolean
+  /** The browser plans before files are uploaded: it accepts picked files (see checkAnswers) */
+  fileOk?: FileCheck
 }
 
 /** Checks one line against its item; the browser shows the same problems the server refuses. */
-export function lineProblems(item: OrderItem | undefined, line: CartLine, index: number, businessId: string): OrderProblem[] {
+export function lineProblems(item: OrderItem | undefined, line: CartLine, index: number, businessId: string, fileOk?: FileCheck): OrderProblem[] {
   if (!item || !isOrderable(item)) return [{ line: index, field: 'item', code: 'unavailable' }]
   const problems: OrderProblem[] = []
   const q = quantityProblem(line.quantity, item.quantityConstraints)
   if (q) problems.push({ line: index, field: 'quantity', code: q })
   for (const s of validateSelections(item.optionGroups, line.selections)) problems.push({ line: index, field: 'selections', groupId: s.groupId, code: s.code })
-  const { problems: answerProblems } = checkAnswers(item.customFields, line.answers, businessId)
+  const { problems: answerProblems } = checkAnswers(item.customFields, line.answers, businessId, fileOk)
   for (const [fieldId, code] of Object.entries(answerProblems)) problems.push({ line: index, field: 'answers', fieldId, code })
   return problems
 }
@@ -123,9 +125,9 @@ export function commonWeekdays(lists: (number[] | null)[]): number[] | null {
 }
 
 /** Validates and prices the cart, then decides the order's first status and deposit. */
-export function planOrder({ businessId, items, cart, settings, cardAvailable }: PlanOrderInput): OrderPlanResult {
+export function planOrder({ businessId, items, cart, settings, cardAvailable, fileOk }: PlanOrderInput): OrderPlanResult {
   const byId = new Map(items.map((i) => [i.id, i]))
-  const problems = cart.flatMap((line, index) => lineProblems(byId.get(line.itemId), line, index, businessId))
+  const problems = cart.flatMap((line, index) => lineProblems(byId.get(line.itemId), line, index, businessId, fileOk))
   if (problems.length) return { ok: false, problems }
 
   const cartItems = cart.map((line) => byId.get(line.itemId)!)
@@ -135,7 +137,7 @@ export function planOrder({ businessId, items, cart, settings, cardAvailable }: 
     notes: line.notes || null,
   }))
   const answers: AnswerSnapshot[] = cart.flatMap((line, index) =>
-    checkAnswers(cartItems[index].customFields, line.answers, businessId).snapshot.map((a) => ({ ...a, line: index, itemId: line.itemId })),
+    checkAnswers(cartItems[index].customFields, line.answers, businessId, fileOk).snapshot.map((a) => ({ ...a, line: index, itemId: line.itemId })),
   )
 
   const subtotalCents = lines.reduce((sum, l) => sum + l.lineTotalCents, 0)

@@ -23,11 +23,12 @@ import {
 } from './verification'
 import { getBookingSetup, getBusyRows, providersForItem } from './data'
 import { bookingReference, buildAvailabilityInput, pickStaffForAny, planBooking, shouldAskProvider, type DepositCollection } from './plan'
-import { answersInputSchema, checkAnswers, intakeFolder } from './intake'
+import { INTAKE_MAX_BYTES, INTAKE_TYPES, answersInputSchema, checkAnswers, intakeFolder, type IntakeType } from './intake'
 import { auditEntry, type BookingStatus } from './status'
 import type { PricingSnapshot } from './pricing'
 import type { ManualMethod } from './settings'
 import { manageUrl, notifyBookingPlaced } from './notify'
+import { emailAnswer } from './emails'
 import { upsertCustomer } from './customers'
 import { cardDepositsAvailable } from '@/lib/payments/deposit'
 
@@ -240,9 +241,8 @@ export async function getAvailability(input: unknown) {
   })
 }
 
-const INTAKE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'application/pdf'] as const
-const INTAKE_EXT: Record<(typeof INTAKE_TYPES)[number], string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'application/pdf': 'pdf' }
-const uploadSchema = z.object({ businessId, contentType: z.enum(INTAKE_TYPES), size: z.number().int().positive().max(10 * 1024 * 1024) })
+const INTAKE_EXT: Record<IntakeType, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'application/pdf': 'pdf' }
+const uploadSchema = z.object({ businessId, contentType: z.enum(INTAKE_TYPES), size: z.number().int().positive().max(INTAKE_MAX_BYTES) })
 
 /** A one-time signed URL for an intake file (inspiration photo, document). Verified customers only. */
 export async function createIntakeUpload(input: unknown) {
@@ -399,7 +399,7 @@ export async function submitBooking(input: unknown) {
         isEstimate: plan.pricing.isEstimate,
         deposit: result.deposit,
         notes: data.notes || null,
-        answers: answers.map((a) => ({ label: a.label, value: a.value })),
+        answers: answers.map((a) => emailAnswer(a)),
         manageUrl: manageUrl(business, manageToken, await primaryDomainOf(business.id)),
       },
     })

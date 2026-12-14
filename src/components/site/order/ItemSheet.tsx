@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from '@/lib/i18n/provider'
 import { fmt } from '@/lib/i18n/locale'
 import { formatMoney } from '@/lib/money'
@@ -13,42 +13,66 @@ import { cx } from '@/components/ui/cx'
 import { siteButtonClasses } from '../primitives'
 import { OptionGroupsPicker } from '../booking/parts'
 import { fieldClasses } from '../booking/shared'
+import { QuestionFields } from '../booking/questions'
+import { draftFiles, draftProblems, forgetFiles, type AnswerDrafts } from '../booking/intake-files'
 
 export interface SheetValue {
   quantity: number
   selections: Selections
   notes: string
+  answers: AnswerDrafts
 }
 
 /**
  * One menu item, as a bottom sheet on phones and a dialog on larger screens: options, quantity
- * within the item's limits (min, max, sets of N) and a note. Questions come later, once the
- * customer is verified (file answers upload only then).
+ * within the item's limits (min, max, sets of N), the item's questions (a cake's design, photo
+ * references) and a note. Picked photos stay in the browser until the order is placed.
  */
-export function ItemSheet({ item, initial, onSave, onClose }: { item: CatalogItem; initial: SheetValue | null; onSave: (v: SheetValue) => void; onClose: () => void }) {
+export function ItemSheet({ item, initial, initialErrors = false, filesLost = false, onSave, onClose }: {
+  item: CatalogItem
+  initial: SheetValue | null
+  /** Opened because the server refused an answer: show the problems right away */
+  initialErrors?: boolean
+  /** The line's picked photos were lost in a page reload */
+  filesLost?: boolean
+  onSave: (v: SheetValue) => void
+  onClose: () => void
+}) {
   const { m, locale } = useTranslation()
   const o = m.order
   const c = item.quantityConstraints
   const [quantity, setQuantity] = useState(initial?.quantity ?? c.min)
   const [selections, setSelections] = useState<Selections>(initial?.selections ?? {})
   const [notes, setNotes] = useState(initial?.notes ?? '')
-  const [showErrors, setShowErrors] = useState(false)
+  const [answers, setAnswers] = useState<AnswerDrafts>(initial?.answers ?? {})
+  const [showErrors, setShowErrors] = useState(initialErrors)
   const closeRef = useRef<HTMLButtonElement>(null)
+
+  // Files picked here and then dropped (cancel, or removed before saving) are let go of
+  const [startFiles] = useState(() => draftFiles(initial?.answers ?? {}))
+  const cancel = useCallback(() => {
+    const kept = new Set(startFiles.map((f) => f.id))
+    forgetFiles(draftFiles(answers).filter((f) => !kept.has(f.id)))
+    onClose()
+  }, [answers, startFiles, onClose])
 
   useEffect(() => {
     closeRef.current?.focus()
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    document.addEventListener('keydown', onKey)
     const overflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     return () => {
-      document.removeEventListener('keydown', onKey)
       document.body.style.overflow = overflow
     }
-  }, [onClose])
+  }, [])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && cancel()
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [cancel])
 
   const problems = validateSelections(item.optionGroups, selections)
   const qtyProblem = quantityProblem(quantity, c)
+  const answerProblems = draftProblems(item.customFields, answers)
   const line = priceLine({ item, selections, quantity })
   const estimate = item.priceType === 'starting_at' || item.priceType === 'quote'
   const price = item.priceType === 'quote' ? m.common.priceOnRequest : estimate ? fmt(m.common.from, { price: formatMoney(line.lineTotalCents, locale) }) : formatMoney(line.lineTotalCents, locale)
@@ -58,12 +82,14 @@ export function ItemSheet({ item, initial, onSave, onClose }: { item: CatalogIte
   const canMore = c.max === null || quantity + c.increment <= c.max
 
   function save() {
-    if (problems.length || qtyProblem) return setShowErrors(true)
-    onSave({ quantity, selections, notes })
+    if (problems.length || qtyProblem || Object.keys(answerProblems).length) return setShowErrors(true)
+    const kept = new Set(draftFiles(answers).map((f) => f.id))
+    forgetFiles(startFiles.filter((f) => !kept.has(f.id)))
+    onSave({ quantity, selections, notes, answers })
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-6" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-6" onClick={cancel}>
       <div
         role="dialog"
         aria-modal="true"
@@ -76,7 +102,7 @@ export function ItemSheet({ item, initial, onSave, onClose }: { item: CatalogIte
             <h2 id="item-sheet-title" className="font-heading text-xl font-semibold">{item.name}</h2>
             <p className="mt-0.5 text-sm font-semibold text-brand">{price}</p>
           </div>
-          <button ref={closeRef} type="button" onClick={onClose} aria-label={m.common.close} className="rounded-full p-2 hover:bg-site-surface">
+          <button ref={closeRef} type="button" onClick={cancel} aria-label={m.common.close} className="rounded-full p-2 hover:bg-site-surface">
             <Icon name="x" className="h-5 w-5" />
           </button>
         </div>
@@ -118,6 +144,20 @@ export function ItemSheet({ item, initial, onSave, onClose }: { item: CatalogIte
               </p>
             )}
           </div>
+          {item.customFields.length > 0 && (
+            <section aria-labelledby="item-questions-title">
+              <h3 id="item-questions-title" className="font-semibold">{o.questionsTitle}</h3>
+              <p className="mb-4 text-sm text-site-muted">{o.questionsHintSheet}</p>
+              {filesLost && <p className="mb-4 rounded-xl border border-site-border bg-site-surface px-4 py-3 text-sm font-medium">{o.filesLost}</p>}
+              <QuestionFields
+                idPrefix={`q-${item.id}`}
+                fields={item.customFields}
+                answers={answers}
+                setAnswer={(id, v) => setAnswers((a) => ({ ...a, [id]: v }))}
+                problems={showErrors ? answerProblems : {}}
+              />
+            </section>
+          )}
           <div>
             <label htmlFor="item-note" className="mb-1.5 block font-semibold">{o.lineNote}</label>
             <textarea id="item-note" rows={2} maxLength={500} value={notes} placeholder={o.lineNotePlaceholder} onChange={(e) => setNotes(e.target.value)} className={fieldClasses} />

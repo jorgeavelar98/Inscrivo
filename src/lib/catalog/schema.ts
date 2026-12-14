@@ -39,6 +39,9 @@ export const optionGroupSchema = z
   .refine((g) => g.maxSelect === null || g.maxSelect >= g.minSelect, { message: 'Max must be at least min', path: ['maxSelect'] })
 export type OptionGroup = z.infer<typeof optionGroupSchema>
 
+/** The most files one question can take (photo references and the like). */
+export const MAX_FILES_PER_QUESTION = 5
+
 export const CUSTOM_FIELD_TYPES = ['text', 'textarea', 'file_upload', 'alphanumeric'] as const
 export type CustomFieldType = (typeof CUSTOM_FIELD_TYPES)[number]
 
@@ -50,6 +53,8 @@ export const customFieldSchema = z.object({
   placeholder: z.string().max(200).nullable().default(null),
   helpText: z.string().max(300).nullable().default(null),
   maxLength: z.number().int().min(1).max(5000).nullable().default(null),
+  /** File questions: how many files a customer may attach (existing questions allow one) */
+  maxFiles: z.number().int().min(1).max(MAX_FILES_PER_QUESTION).default(1),
 })
 export type CustomField = z.infer<typeof customFieldSchema>
 

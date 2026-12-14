@@ -44,9 +44,10 @@ describe('booking emails', () => {
   })
 
   it('writes the owner email with contact, notes and answers; pending asks for an answer', () => {
-    const email = ownerNewBookingEmail(messages.en, 'en', { ...facts, status: 'pending', notes: 'Short nails please', answers: [{ label: 'Inspiration', value: 'beach' }], deposit: { cents: 2000, collection: 'later', methods: [] } }, 'https://app.example.com/test-nails/bookings')
+    const email = ownerNewBookingEmail(messages.en, 'en', { ...facts, status: 'pending', notes: 'Short nails please', answers: [{ label: 'Inspiration', value: 'beach' }, { label: 'Photos', value: '', files: 2 }], deposit: { cents: 2000, collection: 'later', methods: [] } }, 'https://app.example.com/test-nails/bookings')
     expect(email.subject).toBe('Booking request: Ana, Sun, Mar 14, 10:00 AM')
     expect(email.content.heading).toBe('New request: needs your answer')
+    expect(text(email)).toContain('Photos: 2 files attached (open them from your dashboard)')
     expect(text(email)).toMatchSnapshot()
   })
 
