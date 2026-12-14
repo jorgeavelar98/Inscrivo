@@ -2,7 +2,7 @@ import { getBusinessContext } from '@/lib/auth/access'
 import { getCatalogView } from '@/lib/catalog/data'
 import { getBusinessHours, getUpcomingClosures } from '@/lib/site/data'
 import { getMessages } from '@/lib/i18n/server'
-import { tenantUrl } from '@/lib/brand'
+import { getSiteUrl } from '@/lib/tenant/resolve'
 import PageHeader from '@/components/ui/PageHeader'
 import { buttonClasses } from '@/components/ui/Button'
 import { Icon } from '@/components/ui/Icon'
@@ -13,6 +13,7 @@ export default async function WebsiteLayout({ children, params }: LayoutProps<'/
   const { biz } = await params
   const { business, can } = await getBusinessContext(biz, '/website')
   const m = await getMessages()
+  const siteUrl = await getSiteUrl(business.slug)
   // The preview shows the public site, read the way the site reads it
   const site = can('website:write')
     ? await Promise.all([getCatalogView(business), getBusinessHours(business.id), getUpcomingClosures(business.id, business.timezone)]).then(([catalog, hours, closures]) => ({ business, catalog, hours, closures }))
@@ -23,7 +24,7 @@ export default async function WebsiteLayout({ children, params }: LayoutProps<'/
         title={m.website.title}
         description={m.website.description}
         actions={
-          <a href={tenantUrl(business.slug)} target="_blank" rel="noreferrer" className={buttonClasses({ variant: 'secondary', size: 'sm' })}>
+          <a href={siteUrl} target="_blank" rel="noreferrer" className={buttonClasses({ variant: 'secondary', size: 'sm' })}>
             {m.website.previewSite}
             <Icon name="external" className="h-3.5 w-3.5" />
           </a>

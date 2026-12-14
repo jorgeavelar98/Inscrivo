@@ -3,6 +3,7 @@ import { cache } from 'react'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { BUSINESS_COLUMNS, toBusiness, type Business, type BusinessRow } from '@/lib/businesses/model'
 import { parseTenantKey } from '@/lib/routing'
+import { tenantUrl } from '@/lib/brand'
 import { cachedRead, tags } from '@/lib/cache'
 
 export type TenantLookup =
@@ -80,3 +81,13 @@ export const resolveTenant = cache(async (key: string): Promise<TenantLookup> =>
     revalidate: 3600,
   })()
 })
+
+/**
+ * A business's public address for links from the dashboard: its verified primary custom domain if
+ * it has one, else its subdomain. Reads the cached tenant lookup, so a domain change shows up as
+ * soon as expireBusiness() runs.
+ */
+export async function getSiteUrl(slug: string, path = '/'): Promise<string> {
+  const lookup = await resolveTenant(slug)
+  return tenantUrl(slug, path, lookup.found ? lookup.primaryDomain : null)
+}

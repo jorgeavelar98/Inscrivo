@@ -2,7 +2,8 @@ import type { Metadata } from 'next'
 import { getBusinessContext, getMemberships } from '@/lib/auth/access'
 import { DASHBOARD_NAV } from '@/components/dashboard/nav'
 import { DashboardShell } from '@/components/dashboard/DashboardShell'
-import { marketingUrl, tenantUrl } from '@/lib/brand'
+import { marketingUrl } from '@/lib/brand'
+import { getSiteUrl } from '@/lib/tenant/resolve'
 import { chromeFont, dashboardChromeVars } from '@/lib/branding/chrome'
 import { googleFontsHref } from '@/lib/branding/css'
 import { mediaUrl } from '@/lib/media'
@@ -56,7 +57,7 @@ export default async function BusinessLayout({ children, params }: LayoutProps<'
       allowedPaths={allowedPaths}
       pendingBookings={pendingBookings}
       pendingOrders={pendingOrders}
-      siteUrl={tenantUrl(business.slug)}
+      siteUrl={await getSiteUrl(business.slug)}
       via={via}
       opsUrl={marketingUrl(OPS_HOME)}
     >

@@ -1,6 +1,6 @@
 import { getBusinessContext } from '@/lib/auth/access'
 import { getMessages } from '@/lib/i18n/server'
-import { tenantUrl } from '@/lib/brand'
+import { getSiteUrl } from '@/lib/tenant/resolve'
 import PageHeader from '@/components/ui/PageHeader'
 import { Card } from '@/components/ui/Card'
 import { ButtonLink } from '@/components/ui/Button'
@@ -12,7 +12,7 @@ export default async function OverviewPage({ params }: PageProps<'/app/[biz]'>) 
   const { biz } = await params
   const { business } = await getBusinessContext(biz)
   const m = await getMessages()
-  const url = tenantUrl(business.slug)
+  const url = await getSiteUrl(business.slug)
 
   const checklist = [
     { done: Boolean(business.brand.logo || business.brand.heroImage), label: m.overview.setupBrand, href: `/${business.slug}/website` },
