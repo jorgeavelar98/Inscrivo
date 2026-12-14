@@ -89,9 +89,12 @@ const clientFor = cache(async (via: AccessVia): Promise<Db> => {
  * Redirects to sign-in, follows renamed slugs, and 404s for everyone else.
  */
 export const getBusinessContext = cache(async (slug: string, path = ''): Promise<BusinessContext> => {
-  const user = await requireUser(`/${slug}${path}`)
   const supabase = createAdminClient()
-  const { data: row } = await supabase.from('businesses').select(BUSINESS_COLUMNS).eq('slug', slug).maybeSingle()
+  // In parallel: nothing about the business is returned before the user is known to have access
+  const [user, { data: row }] = await Promise.all([
+    requireUser(`/${slug}${path}`),
+    supabase.from('businesses').select(BUSINESS_COLUMNS).eq('slug', slug).maybeSingle(),
+  ])
   if (!row) {
     const { data: old } = await supabase.from('business_slug_history').select('businesses(slug)').eq('old_slug', slug).maybeSingle()
     const current = (old?.businesses as { slug: string } | null)?.slug
@@ -110,13 +113,16 @@ export const getBusinessContext = cache(async (slug: string, path = ''): Promise
  * ActionError so runAction() turns it into a result.
  */
 export async function requireBusinessAccess(businessId: string, permission?: Permission): Promise<BusinessContext> {
-  const user = await getUser()
+  // In parallel: the business row is only used once access is confirmed below
+  const [user, { data: row }] = await Promise.all([
+    getUser(),
+    createAdminClient().from('businesses').select(BUSINESS_COLUMNS).eq('id', businessId).maybeSingle(),
+  ])
   if (!user) throw new ActionError('unauthenticated')
   const access = await resolveAccess(user.id, businessId)
   if (!access) throw new ActionError('forbidden')
   const { role, via } = access
   if (permission && !hasPermission(role, permission)) throw new ActionError('forbidden')
-  const { data: row } = await createAdminClient().from('businesses').select(BUSINESS_COLUMNS).eq('id', businessId).maybeSingle()
   if (!row) throw new ActionError('not_found')
   const ctx: BusinessContext = { user, business: toBusiness(row), role, via, db: await clientFor(via), can: (p) => hasPermission(role, p) }
   if (via === 'operator' && permission) await recordActivity(businessId, actorOf(ctx), 'operator.access', { permission })

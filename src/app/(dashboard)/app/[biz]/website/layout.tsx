@@ -12,12 +12,14 @@ import { WebsitePreview } from './WebsitePreview'
 export default async function WebsiteLayout({ children, params }: LayoutProps<'/app/[biz]/website'>) {
   const { biz } = await params
   const { business, can } = await getBusinessContext(biz, '/website')
-  const m = await getMessages()
-  const siteUrl = await getSiteUrl(business.slug)
   // The preview shows the public site, read the way the site reads it
-  const site = can('website:write')
-    ? await Promise.all([getCatalogView(business), getBusinessHours(business.id), getUpcomingClosures(business.id, business.timezone)]).then(([catalog, hours, closures]) => ({ business, catalog, hours, closures }))
-    : null
+  const [m, siteUrl, site] = await Promise.all([
+    getMessages(),
+    getSiteUrl(business.slug),
+    can('website:write')
+      ? Promise.all([getCatalogView(business), getBusinessHours(business.id), getUpcomingClosures(business.id, business.timezone)]).then(([catalog, hours, closures]) => ({ business, catalog, hours, closures }))
+      : null,
+  ])
   return (
     <>
       <PageHeader

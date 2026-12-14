@@ -30,17 +30,23 @@ export async function generateMetadata({ params }: LayoutProps<'/app/[biz]'>): P
 export default async function BusinessLayout({ children, params }: LayoutProps<'/app/[biz]'>) {
   const { biz } = await params
   const { user, business, role, via, db } = await getBusinessContext(biz)
-  const [memberships, offers] = await Promise.all([getMemberships(user.id), getBookingOffers(db, business.id)])
+  // One round of queries: the pending counts don't wait for the offers that decide whether they show
+  const readsBookings = hasPermission(role, 'bookings:read') && business.entitlements.booking
+  const [memberships, offers, appointmentsPending, preordersPending, siteUrl] = await Promise.all([
+    getMemberships(user.id),
+    getBookingOffers(db, business.id),
+    readsBookings ? countPendingBookings(db, business.id) : 0,
+    readsBookings ? countPendingBookings(db, business.id, 'preorder') : 0,
+    getSiteUrl(business.slug),
+  ])
   const allowedPaths = DASHBOARD_NAV.filter(
     (e) =>
       (!e.permission || hasPermission(role, e.permission)) &&
       (!e.entitlement || business.entitlements[e.entitlement]) &&
       meetsNeed(e.needs, offers),
   ).map((e) => e.path)
-  const [pendingBookings, pendingOrders] = await Promise.all([
-    allowedPaths.includes('/bookings') ? countPendingBookings(db, business.id) : 0,
-    allowedPaths.includes('/orders') ? countPendingBookings(db, business.id, 'preorder') : 0,
-  ])
+  const pendingBookings = allowedPaths.includes('/bookings') ? appointmentsPending : 0
+  const pendingOrders = allowedPaths.includes('/orders') ? preordersPending : 0
   const current = { slug: business.slug, name: business.name, logoUrl: mediaUrl(business.brand.logo), color: business.brand.palette.primary }
   const businesses = memberships.map((mb) => ({ slug: mb.slug, name: mb.name, logoUrl: mb.logoUrl, color: mb.color }))
   // An operator in support mode isn't a member, so the current business joins their list
@@ -57,7 +63,7 @@ export default async function BusinessLayout({ children, params }: LayoutProps<'
       allowedPaths={allowedPaths}
       pendingBookings={pendingBookings}
       pendingOrders={pendingOrders}
-      siteUrl={await getSiteUrl(business.slug)}
+      siteUrl={siteUrl}
       via={via}
       opsUrl={marketingUrl(OPS_HOME)}
     >

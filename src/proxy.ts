@@ -50,6 +50,8 @@ export async function proxy(request: NextRequest) {
 
   const prefix = target.kind === 'app' ? APP_PREFIX : `${TENANT_PREFIX}/${tenantKeyForHost(target)}`
   const rewritten = new URL(`${prefix}${pathname === '/' ? '' : pathname}${search}`, request.url)
+  // Tenant pages never read the visitor's session, so they skip the auth check
+  if (target.kind !== 'app') return NextResponse.rewrite(rewritten, { request })
   return refreshSession(request, () => NextResponse.rewrite(rewritten, { request }))
 }
 

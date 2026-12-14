@@ -32,6 +32,9 @@ One Next.js app serves the marketing site, the owner dashboard, the operator con
   - Tenant site sections are in `src/components/site/`.
   - Marketing-only components are in `src/components/marketing/`.
   - Reusable dashboard building blocks: `SectionTabs` (sub-page tabs), `useActionRunner` (run an action, toast, refresh), `BusinessMark` (logo or monogram), `RolePicker`, `ImageUpload`.
+- **Loading feedback:**
+  - Dashboard sections use a `loading.tsx` that renders `PageSkeleton` (`src/components/dashboard/PageSkeleton.tsx`).
+  - Tenant routes must not have a `loading.tsx`. It streams the response early, so a page's `notFound()` and `redirect()` would answer 200. Tenant links get feedback from `LinkPendingBar` (`src/components/ui/LinkPendingBar.tsx`) through `SiteLink`.
 - **Uploads:** `ImageUpload` asks `createMediaUpload` (`src/lib/media/actions.ts`) for a signed URL, then uploads from the browser. Allowed folders and their permissions are `MEDIA_FOLDERS` in `src/lib/media/paths.ts`.
 - **Email:** build with `renderEmail()` (`src/lib/email/render.ts`, business-branded layout) and send with `sendEmail()` (`src/lib/email/send.ts`, best effort, logs instead of sending without `RESEND_API_KEY`).
 - **Secret links:** `generateToken()` / `hashToken()` from `src/lib/tokens.ts`; store only the hash.
