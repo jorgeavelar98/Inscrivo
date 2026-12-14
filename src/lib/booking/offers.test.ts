@@ -1,27 +1,39 @@
 import { describe, expect, it } from 'vitest'
-import { meetsNeed } from './offers'
+import { meetsNeed, type BookingOffers } from './offers'
 
 describe('meetsNeed', () => {
-  const none = { appointments: false, hasBookings: false }
+  const none: BookingOffers = { appointments: false, hasBookings: false, preorders: false, hasOrders: false }
 
   it('shows everything without a need', () => {
     expect(meetsNeed(undefined, none)).toBe(true)
   })
 
-  it('hides appointment screens from businesses without appointment services (restaurants, quotes)', () => {
-    expect(meetsNeed('appointments', none)).toBe(false)
-    expect(meetsNeed('bookings', none)).toBe(false)
+  it('hides booking screens from businesses that take neither appointments nor orders (menus, quotes)', () => {
+    for (const need of ['appointments', 'bookings', 'preorders', 'orders', 'bookingRules'] as const) expect(meetsNeed(need, none)).toBe(false)
   })
 
-  it('shows them once an appointment service exists', () => {
-    const salon = { appointments: true, hasBookings: false }
+  it('shows appointment screens once an appointment service exists', () => {
+    const salon = { ...none, appointments: true }
     expect(meetsNeed('appointments', salon)).toBe(true)
     expect(meetsNeed('bookings', salon)).toBe(true)
+    expect(meetsNeed('bookingRules', salon)).toBe(true)
+    expect(meetsNeed('preorders', salon)).toBe(false)
+    expect(meetsNeed('orders', salon)).toBe(false)
   })
 
-  it('keeps Bookings (only) while bookings exist after the last appointment service is archived', () => {
-    const archived = { appointments: false, hasBookings: true }
-    expect(meetsNeed('bookings', archived)).toBe(true)
-    expect(meetsNeed('appointments', archived)).toBe(false)
+  it('shows order screens and booking rules once a preorder item exists', () => {
+    const bakery = { ...none, preorders: true }
+    expect(meetsNeed('preorders', bakery)).toBe(true)
+    expect(meetsNeed('orders', bakery)).toBe(true)
+    expect(meetsNeed('bookingRules', bakery)).toBe(true)
+    expect(meetsNeed('appointments', bakery)).toBe(false)
+    expect(meetsNeed('bookings', bakery)).toBe(false)
+  })
+
+  it('keeps Bookings or Orders (only) while records exist after the last item is archived', () => {
+    expect(meetsNeed('bookings', { ...none, hasBookings: true })).toBe(true)
+    expect(meetsNeed('appointments', { ...none, hasBookings: true })).toBe(false)
+    expect(meetsNeed('orders', { ...none, hasOrders: true })).toBe(true)
+    expect(meetsNeed('preorders', { ...none, hasOrders: true })).toBe(false)
   })
 })

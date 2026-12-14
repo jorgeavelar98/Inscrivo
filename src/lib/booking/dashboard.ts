@@ -6,6 +6,7 @@ import type { AuditEntry, BookingStatus, PaymentSnapshot } from './status'
 import type { PricingSnapshot } from './pricing'
 import type { AnswerSnapshot } from './intake'
 import type { BookingOffers } from './offers'
+import { PREP_STATUSES, readSnapshotLines, type SnapshotLine } from './prep'
 
 /**
  * Bookings for the dashboard, read with the member's client (RLS: members of the business).
@@ -13,6 +14,7 @@ import type { BookingOffers } from './offers'
  */
 export interface DashboardBooking {
   id: string
+  type: 'appointment' | 'preorder'
   reference: string
   status: BookingStatus
   startsAt: string
@@ -22,8 +24,15 @@ export interface DashboardBooking {
   staffName: string | null
   staffColor: string | null
   customer: { name: string; email: string | null; phone: string | null }
+  /** The first line's; orders have several (lines) */
   serviceName: string
   options: string[]
+  lines: SnapshotLine[]
+  /** Pickup orders: the window, and the price the business set on an estimate */
+  windowId: string | null
+  adjustment: PricingSnapshot['adjustment'] | null
+  /** The deposit rule the order was priced with (an item's own rule can beat the business's) */
+  depositRule: PricingSnapshot['depositRule'] | null
   totalCents: number
   isEstimate: boolean
   payment: PaymentSnapshot
@@ -38,17 +47,19 @@ export type ListFilter = 'upcoming' | 'pending' | 'past' | 'canceled'
 export const LIST_FILTERS: ListFilter[] = ['upcoming', 'pending', 'past', 'canceled']
 
 const COLUMNS =
-  'id, reference, status, starts_at, ends_at, local_date, staff_id, items_snapshot, pricing_snapshot, payment_snapshot, customer_notes, answers, audit, policies_accepted_at, created_at, customers(name, email, phone), staff(name, color)'
+  'id, type, reference, status, starts_at, ends_at, local_date, staff_id, pickup_window_id, items_snapshot, pricing_snapshot, payment_snapshot, customer_notes, answers, audit, policies_accepted_at, created_at, customers(name, email, phone), staff(name, color)'
 const LIMIT = 200
 
 type Row = {
   id: string
+  type: string
   reference: string
   status: string
   starts_at: string | null
   ends_at: string | null
   local_date: string | null
   staff_id: string | null
+  pickup_window_id: string | null
   items_snapshot: unknown
   pricing_snapshot: unknown
   payment_snapshot: unknown
@@ -68,14 +79,16 @@ async function toBookings(db: Db, rows: Row[]): Promise<DashboardBooking[]> {
     const { data } = await db.storage.from('booking-uploads').createSignedUrls(files, 3600)
     for (const f of data ?? []) if (f.path && f.signedUrl) urls.set(f.path, f.signedUrl)
   }
+  // Every booking and order has times (new orders need a window; Preordy imports kept theirs)
   return rows
     .filter((r) => r.starts_at && r.ends_at)
     .map((r) => {
-      const items = (r.items_snapshot ?? []) as { name?: string; options?: string[] }[]
+      const lines = readSnapshotLines(r.items_snapshot)
       const pricing = (r.pricing_snapshot ?? {}) as Partial<PricingSnapshot>
       const payment = { method: null, depositCents: 0, depositStatus: 'not_required', paidCents: 0, ...(r.payment_snapshot as object) } as PaymentSnapshot
       return {
         id: r.id,
+        type: r.type === 'preorder' ? ('preorder' as const) : ('appointment' as const),
         reference: r.reference,
         status: r.status as BookingStatus,
         startsAt: r.starts_at!,
@@ -85,8 +98,12 @@ async function toBookings(db: Db, rows: Row[]): Promise<DashboardBooking[]> {
         staffName: r.staff?.name ?? null,
         staffColor: r.staff?.color ?? null,
         customer: r.customers ?? { name: '', email: null, phone: null },
-        serviceName: items[0]?.name ?? '',
-        options: items[0]?.options ?? [],
+        serviceName: lines[0]?.name ?? '',
+        options: lines[0]?.options ?? [],
+        lines,
+        windowId: r.pickup_window_id,
+        adjustment: pricing.adjustment ?? null,
+        depositRule: pricing.depositRule ?? null,
         totalCents: pricing.totalCents ?? 0,
         isEstimate: pricing.isEstimate ?? false,
         payment,
@@ -122,6 +139,54 @@ export async function listBookings(db: Db, businessId: string, filter: ListFilte
   return toBookings(db, data ?? [])
 }
 
+export type OrderFilter = 'pending' | 'upcoming' | 'day' | 'past' | 'canceled'
+export const ORDER_FILTERS: OrderFilter[] = ['pending', 'upcoming', 'day', 'past', 'canceled']
+
+/**
+ * Orders for the list: waiting for an answer, ahead (soonest pickup first), one pickup day, past
+ * or canceled (newest first).
+ */
+export async function listOrders(db: Db, businessId: string, filter: OrderFilter, day: LocalDate, now = new Date()): Promise<DashboardBooking[]> {
+  let q = db.from('bookings').select(COLUMNS).eq('business_id', businessId).eq('type', 'preorder')
+  const nowIso = now.toISOString()
+  switch (filter) {
+    case 'pending':
+      q = q.eq('status', 'pending').order('starts_at', { ascending: true })
+      break
+    case 'upcoming':
+      q = q.in('status', ['awaiting_payment', 'pending', 'confirmed', 'ready']).gte('ends_at', nowIso).order('starts_at', { ascending: true })
+      break
+    case 'day':
+      q = q.eq('local_date', day).in('status', ['awaiting_payment', 'pending', 'confirmed', 'ready', 'completed', 'no_show']).order('starts_at', { ascending: true })
+      break
+    case 'past':
+      q = q.in('status', ['confirmed', 'ready', 'completed', 'no_show']).lt('ends_at', nowIso).order('starts_at', { ascending: false })
+      break
+    case 'canceled':
+      q = q.in('status', ['canceled', 'declined', 'expired']).order('starts_at', { ascending: false })
+      break
+  }
+  const { data, error } = await q.limit(LIMIT).returns<Row[]>()
+  if (error) throw new Error(`orders list: ${error.message}`)
+  return toBookings(db, data ?? [])
+}
+
+/** One pickup day's orders that still need making, for the prep sheet. */
+export async function ordersForDay(db: Db, businessId: string, day: LocalDate): Promise<DashboardBooking[]> {
+  const { data, error } = await db
+    .from('bookings')
+    .select(COLUMNS)
+    .eq('business_id', businessId)
+    .eq('type', 'preorder')
+    .eq('local_date', day)
+    .in('status', PREP_STATUSES)
+    .order('starts_at', { ascending: true })
+    .limit(LIMIT)
+    .returns<Row[]>()
+  if (error) throw new Error(`orders for day: ${error.message}`)
+  return toBookings(db, data ?? [])
+}
+
 /** The calendar views: everything still on the books between two local dates. */
 export async function bookingsBetween(db: Db, businessId: string, from: LocalDate, to: LocalDate): Promise<DashboardBooking[]> {
   const { data, error } = await db
@@ -145,9 +210,9 @@ export async function getBooking(db: Db, businessId: string, id: string): Promis
   return data ? (await toBookings(db, [data]))[0] ?? null : null
 }
 
-/** Requests waiting for the business's answer (the nav badge). */
-export async function countPendingBookings(db: Db, businessId: string): Promise<number> {
-  const { count } = await db.from('bookings').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('type', 'appointment').eq('status', 'pending')
+/** Requests waiting for the business's answer (the nav badges). */
+export async function countPendingBookings(db: Db, businessId: string, type: 'appointment' | 'preorder' = 'appointment'): Promise<number> {
+  const { count } = await db.from('bookings').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('type', type).eq('status', 'pending')
   return count ?? 0
 }
 
@@ -156,13 +221,14 @@ export async function countPendingBookings(db: Db, businessId: string): Promise<
  * the layout's nav and the page's guard share one lookup.
  */
 export const getBookingOffers = cache(async (db: Db, businessId: string): Promise<BookingOffers> => {
-  const [items, bookings] = await Promise.all([
-    db.from('catalog_items').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('booking_mode', 'appointment').is('archived_at', null),
-    // Only appointments: the Bookings page shows nothing else yet (imported preorders don't count)
-    db.from('bookings').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('type', 'appointment'),
-  ])
-  if (items.error || bookings.error) throw new Error(`booking offers: ${(items.error ?? bookings.error)?.message}`)
-  return { appointments: (items.count ?? 0) > 0, hasBookings: (bookings.count ?? 0) > 0 }
+  const items = (mode: 'appointment' | 'preorder') =>
+    db.from('catalog_items').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('booking_mode', mode).is('archived_at', null)
+  const bookings = (type: 'appointment' | 'preorder') => db.from('bookings').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('type', type)
+  const results = await Promise.all([items('appointment'), bookings('appointment'), items('preorder'), bookings('preorder')])
+  const failed = results.find((r) => r.error)
+  if (failed) throw new Error(`booking offers: ${failed.error?.message}`)
+  const [appointments, hasBookings, preorders, hasOrders] = results.map((r) => (r.count ?? 0) > 0)
+  return { appointments, hasBookings, preorders, hasOrders }
 })
 
 /** Staff and opening hours, for the calendar's columns and visible hours. */

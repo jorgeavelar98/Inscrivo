@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { getTenantPage } from '@/lib/tenant/page'
 import { getCatalogView } from '@/lib/catalog/data'
-import { loadBookingFlow } from '@/lib/booking/public'
+import { canOrderOnline, loadBookingFlow } from '@/lib/booking/public'
 import { BookView } from '@/components/site/pages'
 import { BookingFlow } from '@/components/site/booking/BookingFlow'
 
@@ -19,8 +19,10 @@ export default async function BookServicePage({ params }: PageProps<'/s/[tenant]
   if (data?.initialItemId) return <BookingFlow data={data} />
   const view = await getCatalogView(business)
   const item = view.items.find((i) => i.slug === service)
-  // An unknown link goes to the service list; an item booked another way (a quote, a preorder)
-  // keeps the contact options until its own flow exists
+  // A preorder item has its own flow (when the business takes orders online)
+  if (item?.bookingMode === 'preorder' && (await canOrderOnline(business))) redirect(`/order/${item.slug}`)
+  // An unknown link goes to the service list; an item booked another way (a quote) keeps the
+  // contact options
   if (data && (!item || item.bookingMode === 'appointment')) redirect('/book')
   return <BookView business={business} item={item} m={m} locale={locale} />
 }

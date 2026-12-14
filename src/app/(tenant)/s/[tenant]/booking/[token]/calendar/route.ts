@@ -11,7 +11,8 @@ export async function GET(_request: Request, { params }: RouteContext<'/s/[tenan
   if (!lookup.found) return new Response('Not found', { status: 404 })
   const { business, primaryDomain } = lookup
   const booking = await loadBookingByToken(business.id, token)
-  if (!booking) return new Response('Not found', { status: 404 })
+  // Orders get calendar files with reminders (Phase 6)
+  if (!booking || booking.type !== 'appointment') return new Response('Not found', { status: 404 })
   const ics = buildIcs(
     [
       {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { computePickupOptions, usedKey, type PickupAvailabilityInput } from './pickup'
+import { computePickupOptions, ordersUsed, usedKey, type PickupAvailabilityInput } from './pickup'
 
 const TZ = 'America/Los_Angeles'
 const base: PickupAvailabilityInput = {
@@ -40,5 +40,23 @@ describe('computePickupOptions', () => {
 
   it('gives instants in UTC', () => {
     expect(computePickupOptions(base)[0]).toMatchObject({ date: '2027-03-13', start: '2027-03-13T18:00:00.000Z', end: '2027-03-13T20:00:00.000Z' })
+  })
+})
+
+describe('ordersUsed', () => {
+  const now = new Date('2027-03-08T16:00:00Z')
+  it('counts orders (not units) the way create_booking does', () => {
+    const row = (status: string, holdExpiresAt: string | null = null, pickupWindowId: string | null = 'sat-am') => ({ pickupWindowId, localDate: '2027-03-13', status, holdExpiresAt })
+    const used = ordersUsed(
+      [
+        row('pending'), row('confirmed'), row('ready'), row('completed'),
+        row('awaiting_payment', '2027-03-08T16:10:00Z'),
+        row('awaiting_payment', '2027-03-08T15:59:00Z'),
+        row('canceled'), row('declined'), row('expired'),
+        row('confirmed', null, null),
+      ],
+      now,
+    )
+    expect(used).toEqual({ [usedKey('sat-am', '2027-03-13')]: 5 })
   })
 })

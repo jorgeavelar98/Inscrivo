@@ -39,6 +39,15 @@ describe('owner actions', () => {
     expect(planOwnerAction(appt('confirmed'), 'mark_ready').ok).toBe(false)
   })
 
+  it('lets an order be marked ready (emailing the customer), then completed', () => {
+    const order = (status: Parameters<typeof ownerActions>[0]['status']) => ({ status, type: 'preorder' as const, payment: noDeposit })
+    expect(ownerActions(order('confirmed'))).toEqual(['mark_ready', 'complete', 'cancel'])
+    expect(ownerActions(order('ready'))).toEqual(['complete', 'cancel'])
+    expect(planOwnerAction(order('confirmed'), 'mark_ready')).toEqual({ ok: true, plan: { to: 'ready', payment: null, permission: 'bookings:manage', email: 'ready' } })
+    expect(planOwnerAction(order('ready'), 'complete')).toMatchObject({ plan: { to: 'completed', email: null } })
+    expect(planOwnerAction(order('confirmed'), 'no_show').ok).toBe(false)
+  })
+
   it('gives each status a badge tone', () => {
     expect(statusTone('pending')).toBe('warning')
     expect(statusTone('confirmed')).toBe('success')

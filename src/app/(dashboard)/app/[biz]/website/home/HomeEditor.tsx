@@ -3,6 +3,7 @@
 import { CTA_KINDS, ORDER_PLATFORMS, ORDER_PLATFORM_LABELS, type CtaKind, type SiteContent } from '@/lib/site/schema'
 import { getPrimaryAction } from '@/lib/site/nav'
 import type { Entitlements } from '@/lib/entitlements'
+import type { Vertical } from '@/lib/businesses/model'
 import { orNull } from '@/lib/strings'
 import { useMessages } from '@/lib/i18n/provider'
 import { fmt } from '@/lib/i18n/locale'
@@ -20,8 +21,11 @@ export interface HomeContext {
   tagline: string | null
   phone: string | null
   entitlements: Entitlements
+  vertical: Vertical
   /** A publicly listed appointment item can be booked online */
   bookable: boolean
+  /** A publicly listed preorder item can be ordered for pickup */
+  orderable: boolean
 }
 
 /** Website → Home: the hero's text, the site's main button and the ordering links. */
@@ -36,9 +40,9 @@ export function HomeEditor({ businessId, initial, context }: { businessId: strin
         const setCta = (patch: Partial<NonNullable<Values['cta']>>) =>
           set({ cta: { kind: values.cta?.kind ?? 'book', url: values.cta?.url ?? null, label: values.cta?.label ?? null, ...patch } })
         // The button as the site would show it without a custom label, for the label's hint
-        const shown = getPrimaryAction({ contact: { email: null, phone: context.phone }, site: { ...emptySite, cta: values.cta ? { ...values.cta, label: null } : null }, entitlements: context.entitlements }, m, { bookable: context.bookable })
+        const shown = getPrimaryAction({ contact: { email: null, phone: context.phone }, site: { ...emptySite, cta: values.cta ? { ...values.cta, label: null } : null }, entitlements: context.entitlements, vertical: context.vertical }, m, { bookable: context.bookable, orderable: context.orderable })
         const unavailable =
-          choice === 'book' && !(context.bookable && context.entitlements.booking) ? w.ctaBookUnavailable
+          choice === 'book' && !((context.bookable || context.orderable) && context.entitlements.booking) ? w.ctaBookUnavailable
           : choice === 'call' && !context.phone ? w.ctaCallUnavailable
           : null
         return (

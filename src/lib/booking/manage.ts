@@ -10,7 +10,7 @@ import { TRANSITIONS, availableActions, planTransition, type BookingAction, type
 export type OwnerAction = BookingAction | 'deposit_received'
 export const OWNER_ACTIONS = ['deposit_received', 'confirm', 'mark_ready', 'complete', 'decline', 'no_show', 'cancel', 'reopen'] as const satisfies readonly OwnerAction[]
 
-export type StatusEmail = 'confirmed' | 'declined' | 'canceled'
+export type StatusEmail = 'confirmed' | 'ready' | 'declined' | 'canceled'
 
 export interface ManagedRow {
   status: BookingStatus
@@ -37,7 +37,7 @@ export function ownerActions(row: ManagedRow): OwnerAction[] {
   return actions
 }
 
-const EMAILS: Partial<Record<OwnerAction, StatusEmail>> = { confirm: 'confirmed', decline: 'declined', cancel: 'canceled' }
+const EMAILS: Partial<Record<OwnerAction, StatusEmail>> = { confirm: 'confirmed', mark_ready: 'ready', decline: 'declined', cancel: 'canceled' }
 
 export function planOwnerAction(row: ManagedRow, action: OwnerAction): { ok: true; plan: OwnerActionPlan } | { ok: false } {
   if (action === 'deposit_received') {

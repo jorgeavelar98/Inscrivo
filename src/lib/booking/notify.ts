@@ -61,13 +61,13 @@ export async function notifyBookingPlaced(opts: { business: Business; bookingId:
   if (owner) {
     const m = messages[business.locale]
     const ownerFacts = { ...facts, answers: facts.answers.map((a) => (a.value.includes('/intake/') ? { ...a, value: m.bookingEmail.ownerFile } : a)) }
-    jobs.push(sendOnce({ business, bookingId, kind: 'owner_new_booking', to: owner, email: ownerNewBookingEmail(m, business.locale, ownerFacts, appUrl(`/${business.slug}/bookings`)), replyTo: facts.customer.email }))
+    jobs.push(sendOnce({ business, bookingId, kind: 'owner_new_booking', to: owner, email: ownerNewBookingEmail(m, business.locale, ownerFacts, appUrl(`/${business.slug}/${facts.order ? 'orders' : 'bookings'}`)), replyTo: facts.customer.email }))
   }
   await Promise.all(jobs)
 }
 
 /**
- * After the business confirms, declines or cancels (the customer's language isn't stored, so the
+ * After the business confirms, marks ready, declines or cancels (the customer's language isn't stored, so the
  * business's is used). `transition` is the booking's audit length after the change, so each status
  * change sends its own email while a retry of the same change still sends once.
  */
@@ -75,6 +75,6 @@ export async function notifyStatusChange(opts: { business: Business; bookingId: 
   const { business, bookingId, kind } = opts
   if (!opts.facts.customer.email) return false
   const facts: BookingEmailFacts = { ...opts.facts, platformName: PLATFORM.name }
-  const email = statusEmail(messages[business.locale], business.locale, facts, kind, { message: opts.message, bookUrl: tenantUrl(business.slug, '/book') })
+  const email = statusEmail(messages[business.locale], business.locale, facts, kind, { message: opts.message, bookUrl: tenantUrl(business.slug, opts.facts.order ? '/order' : '/book') })
   return sendOnce({ business, bookingId, kind: `status_${kind}`, occurrence: opts.transition, to: facts.customer.email!, email, replyTo: business.contact.email })
 }

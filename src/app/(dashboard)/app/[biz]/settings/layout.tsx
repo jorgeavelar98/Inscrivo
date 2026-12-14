@@ -12,8 +12,8 @@ export default async function SettingsLayout({ children, params }: LayoutProps<'
   const [m, offers] = await Promise.all([getMessages(), getBookingOffers(db, business.id)])
   return (
     <>
-      <PageHeader title={m.settings.title} description={fmt(meetsNeed('appointments', offers) ? m.settings.description : m.settings.descriptionTeam, { business: business.name })} />
-      <SettingsTabs slug={business.slug} showBooking={meetsNeed('appointments', offers)} />
+      <PageHeader title={m.settings.title} description={fmt(meetsNeed('bookingRules', offers) ? m.settings.description : m.settings.descriptionTeam, { business: business.name })} />
+      <SettingsTabs slug={business.slug} showBooking={meetsNeed('bookingRules', offers)} />
       {children}
     </>
   )

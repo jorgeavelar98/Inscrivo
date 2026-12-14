@@ -27,6 +27,7 @@ export function DashboardShell({
   showCredit,
   allowedPaths,
   pendingBookings = 0,
+  pendingOrders = 0,
   siteUrl,
   via,
   opsUrl,
@@ -44,6 +45,8 @@ export function DashboardShell({
   allowedPaths: string[]
   /** Bookings waiting for the business's answer, shown on the Bookings entry */
   pendingBookings?: number
+  /** Orders waiting for an answer (the Orders badge) */
+  pendingOrders?: number
   siteUrl: string
   /** 'operator' shows the support-mode banner */
   via: AccessVia
@@ -57,7 +60,10 @@ export function DashboardShell({
     label: e.label(m, vertical),
     icon: e.icon,
     exact: e.path === '',
-    badge: e.path === '/bookings' && pendingBookings ? { count: pendingBookings, label: fmt(m.bookings.pendingCount, { n: pendingBookings }) } : undefined,
+    badge:
+      e.path === '/bookings' && pendingBookings ? { count: pendingBookings, label: fmt(m.bookings.pendingCount, { n: pendingBookings }) }
+      : e.path === '/orders' && pendingOrders ? { count: pendingOrders, label: fmt(m.orders.pendingCount, { n: pendingOrders }) }
+      : undefined,
   }))
 
   return (

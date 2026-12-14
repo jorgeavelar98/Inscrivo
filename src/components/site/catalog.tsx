@@ -24,8 +24,9 @@ import { Container, Section, SectionHeading, siteButtonClasses } from './primiti
 import { SiteLink } from './SiteLink'
 
 /** The booking flow, starting from this item. */
-export function bookHref(item: Pick<CatalogItem, 'slug'>): string {
-  return `/book/${encodeURIComponent(item.slug)}`
+/** Where an item's button goes: the order flow for pickup items, the booking flow otherwise. */
+export function bookHref(item: Pick<CatalogItem, 'slug' | 'bookingMode'>): string {
+  return `/${item.bookingMode === 'preorder' ? 'order' : 'book'}/${encodeURIComponent(item.slug)}`
 }
 
 function Meta({ item, m, locale }: { item: CatalogItem; m: Messages; locale: string }) {

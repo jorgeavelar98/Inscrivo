@@ -8,6 +8,8 @@ import { CATEGORY_COLUMNS, ITEM_COLUMNS, TEMPLATE_COLUMNS, toCatalogItem, toCate
 import { catalogPageKind, groupCatalog, isPubliclyListed, type CatalogPageKind, type CatalogSection } from './present'
 import type { CatalogCategory, CatalogItem, OptionGroupTemplate } from './schema'
 import { isBookableAppointment } from '@/lib/booking/plan'
+import { isOrderable } from '@/lib/booking/order'
+import { getOrderSetup } from '@/lib/booking/data'
 
 export interface CatalogData {
   categories: CatalogCategory[]
@@ -56,6 +58,8 @@ export interface PublicCatalogView {
   items: CatalogItem[]
   /** A publicly listed appointment item can be booked online (the site's main button may go to /book) */
   bookable: boolean
+  /** A publicly listed preorder item can be ordered for pickup: there are pickup windows (main button may go to /order) */
+  orderable: boolean
 }
 
 /** The public catalog grouped for the services/menu pages, and which of the two it is. */
@@ -64,7 +68,8 @@ export async function getCatalogView(business: Pick<Business, 'id' | 'vertical'>
   const sections = groupCatalog(data.categories, data.items, 'public')
   const withProvider = new Set(data.itemsWithProvider)
   const bookable = data.items.some((i) => isPubliclyListed(i) && isBookableAppointment(i, withProvider.has(i.id)))
-  return { kind: catalogPageKind(business.vertical, data.items.filter(isPubliclyListed)), sections, items: data.items, bookable }
+  const orderable = data.items.some((i) => isPubliclyListed(i) && isOrderable(i)) && (await getOrderSetup(business.id)).windows.length > 0
+  return { kind: catalogPageKind(business.vertical, data.items.filter(isPubliclyListed)), sections, items: data.items, bookable, orderable }
 }
 
 export interface StaffOption {

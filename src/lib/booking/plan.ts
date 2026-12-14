@@ -214,30 +214,38 @@ export function planBooking({ item, selections, provider, settings, cardAvailabl
 
   const pricing = priceBooking([{ item, selections, quantity: 1, staffOverride: provider?.override ?? null }], item.deposit ?? settings.deposit)
   const approval = (item.approvalMode ?? settings.approval) === 'manual'
+  return { ok: true, plan: { pricing, ...decideCollection({ depositCents: pricing.depositCents, approval, settings, cardAvailable }) } }
+}
+
+/**
+ * The first status and how the deposit is collected, shared by appointments and preorders.
+ * `afterQuote`: the price isn't final yet (an estimate order), so the deposit is asked for once
+ * the business sets the final price ("later"), and the booking waits for the business.
+ */
+export function decideCollection({
+  depositCents, approval, settings, cardAvailable, afterQuote = false,
+}: { depositCents: number; approval: boolean; settings: BookingSettings; cardAvailable: boolean; afterQuote?: boolean }): Omit<BookingPlan, 'pricing'> {
   const methods = enabledManualMethods(settings)
-  const depositCents = pricing.depositCents
 
   let collection: DepositCollection = 'none'
-  if (depositCents > 0) collection = cardAvailable && settings.payments.card ? 'card' : methods.length > 0 ? 'manual' : 'later'
+  if (afterQuote) collection = depositCents > 0 ? 'later' : 'none'
+  else if (depositCents > 0) collection = cardAvailable && settings.payments.card ? 'card' : methods.length > 0 ? 'manual' : 'later'
 
   const status: BookingStatus =
-    collection === 'none' ? initialStatus({ holdForPayment: false, requiresApproval: approval })
+    afterQuote ? 'pending'
+    : collection === 'none' ? initialStatus({ holdForPayment: false, requiresApproval: approval })
     : collection === 'card' ? initialStatus({ holdForPayment: true, requiresApproval: approval })
     : 'pending'
 
   return {
-    ok: true,
-    plan: {
-      pricing,
-      requiresApproval: approval || collection === 'manual' || collection === 'later',
-      status,
-      deposit: { cents: depositCents, collection, methods: collection === 'manual' ? methods : [] },
-      payment: {
-        method: collection === 'card' ? 'card' : null,
-        depositCents,
-        depositStatus: depositCents > 0 ? 'awaiting' : 'not_required',
-        paidCents: 0,
-      },
+    requiresApproval: approval || afterQuote || collection === 'manual' || collection === 'later',
+    status,
+    deposit: { cents: depositCents, collection, methods: collection === 'manual' ? methods : [] },
+    payment: {
+      method: collection === 'card' ? 'card' : null,
+      depositCents,
+      depositStatus: depositCents > 0 ? 'awaiting' : 'not_required',
+      paidCents: 0,
     },
   }
 }

@@ -15,6 +15,9 @@ export interface AnswerSnapshot {
   label: string
   type: CustomField['type']
   value: string
+  /** Orders: the cart line (0-based) and item the answer belongs to; absent for appointments */
+  line?: number
+  itemId?: string | null
 }
 
 export type AnswerProblem = 'required' | 'too_long' | 'format' | 'file'

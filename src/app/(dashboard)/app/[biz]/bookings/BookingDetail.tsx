@@ -15,10 +15,10 @@ import { Icon } from '@/components/ui/Icon'
 import { useActionRunner } from '@/components/dashboard/useActionRunner'
 
 /** Actions that send the customer an email, so a message can go with it */
-const EMAILING: OwnerAction[] = ['confirm', 'decline', 'cancel', 'deposit_received']
-const DANGER: OwnerAction[] = ['decline', 'cancel', 'no_show']
+export const EMAILING: OwnerAction[] = ['confirm', 'mark_ready', 'decline', 'cancel', 'deposit_received']
+export const DANGER: OwnerAction[] = ['decline', 'cancel', 'no_show']
 
-function Row({ label, children }: { label: string; children: ReactNode }) {
+export function DetailRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid grid-cols-[7.5rem_1fr] gap-3 py-2.5 text-sm">
       <dt className="text-muted">{label}</dt>
@@ -76,24 +76,47 @@ export function BookingDetail({ booking, businessId, timezone, canManage, canCan
       }
     >
       <dl className="divide-y divide-border">
-        <Row label={b.when}>{when}</Row>
-        <Row label={b.service}>{[booking.serviceName, ...booking.options].join(' · ')}</Row>
-        {booking.staffName && <Row label={b.staff}>{booking.staffName}</Row>}
-        <Row label={b.customer}>
+        <DetailRow label={b.when}>{when}</DetailRow>
+        <DetailRow label={b.service}>{[booking.serviceName, ...booking.options].join(' · ')}</DetailRow>
+        {booking.staffName && <DetailRow label={b.staff}>{booking.staffName}</DetailRow>}
+        <DetailRow label={b.customer}>
           <span className="block">{booking.customer.name}</span>
           {booking.customer.email && <a href={`mailto:${booking.customer.email}`} className="block text-accent hover:underline">{booking.customer.email}</a>}
           {booking.customer.phone && <a href={`tel:${booking.customer.phone}`} className="block text-accent hover:underline">{booking.customer.phone}</a>}
-        </Row>
-        <Row label={booking.isEstimate ? m.book.estimate : b.total}>{formatMoney(booking.totalCents, locale)}</Row>
+        </DetailRow>
+        <DetailRow label={booking.isEstimate ? m.book.estimate : b.total}>{formatMoney(booking.totalCents, locale)}</DetailRow>
         {booking.payment.depositCents > 0 && (
-          <Row label={b.deposit}>
+          <DetailRow label={b.deposit}>
             {formatMoney(booking.payment.depositCents, locale)} · {b.depositStatus[booking.payment.depositStatus]}
-          </Row>
+          </DetailRow>
         )}
-        <Row label={b.reference}><span className="font-mono tracking-wider">{booking.reference}</span></Row>
-        {booking.notes && <Row label={b.notes}><span className="whitespace-pre-line">{booking.notes}</span></Row>}
-        {booking.answers.map((a) => (
-          <Row key={a.fieldId} label={a.label}>
+        <DetailRow label={b.reference}><span className="font-mono tracking-wider">{booking.reference}</span></DetailRow>
+        {booking.notes && <DetailRow label={b.notes}><span className="whitespace-pre-line">{booking.notes}</span></DetailRow>}
+        <AnswerRows answers={booking.answers} />
+        {booking.policiesAcceptedAt && <DetailRow label={m.book.policiesTitle}>{b.policiesAccepted}</DetailRow>}
+      </dl>
+
+      {showMessage && (
+        <FormField label={b.messageLabel} hint={b.messageHint} className="mt-5">
+          {(p) => <Textarea {...p} rows={2} maxLength={500} value={message} onChange={(e) => setMessage(e.target.value)} />}
+        </FormField>
+      )}
+
+      <History audit={booking.audit} timezone={timezone} />
+    </Modal>
+  )
+}
+
+/** The customer's answers, with signed links for files. Order answers name their item. */
+export function AnswerRows({ answers, lineName }: { answers: DashboardBooking['answers']; lineName?: (line: number) => string | null }) {
+  const { m } = useTranslation()
+  const b = m.bookings
+  return (
+    <>
+      {answers.map((a, i) => {
+        const item = a.line !== undefined && lineName ? lineName(a.line) : null
+        return (
+          <DetailRow key={`${a.line ?? ''}-${a.fieldId}-${i}`} label={item ? `${item} · ${a.label}` : a.label}>
             {a.type === 'file_upload' ? (
               a.url ? (
                 <a href={a.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent hover:underline">
@@ -106,28 +129,28 @@ export function BookingDetail({ booking, businessId, timezone, canManage, canCan
             ) : (
               <span className="whitespace-pre-line">{a.value}</span>
             )}
-          </Row>
+          </DetailRow>
+        )
+      })}
+    </>
+  )
+}
+
+/** Who did what, oldest first. */
+export function History({ audit, timezone }: { audit: DashboardBooking['audit']; timezone: string }) {
+  const { m, locale } = useTranslation()
+  const b = m.bookings
+  return (
+    <details className="mt-5 text-sm">
+      <summary className="cursor-pointer font-semibold text-primary">{b.history}</summary>
+      <ol className="mt-2 space-y-1.5 text-muted">
+        {audit.map((e, i) => (
+          <li key={i}>
+            <span className="text-primary">{b.actions[e.action] ?? e.action}</span> · {b.actors[e.actor]} · {formatDateTime(e.at, timezone, locale)}
+            {e.note && <span className="block italic">“{e.note}”</span>}
+          </li>
         ))}
-        {booking.policiesAcceptedAt && <Row label={m.book.policiesTitle}>{b.policiesAccepted}</Row>}
-      </dl>
-
-      {showMessage && (
-        <FormField label={b.messageLabel} hint={b.messageHint} className="mt-5">
-          {(p) => <Textarea {...p} rows={2} maxLength={500} value={message} onChange={(e) => setMessage(e.target.value)} />}
-        </FormField>
-      )}
-
-      <details className="mt-5 text-sm">
-        <summary className="cursor-pointer font-semibold text-primary">{b.history}</summary>
-        <ol className="mt-2 space-y-1.5 text-muted">
-          {booking.audit.map((e, i) => (
-            <li key={i}>
-              <span className="text-primary">{b.actions[e.action] ?? e.action}</span> · {b.actors[e.actor]} · {formatDateTime(e.at, timezone, locale)}
-              {e.note && <span className="block italic">“{e.note}”</span>}
-            </li>
-          ))}
-        </ol>
-      </details>
-    </Modal>
+      </ol>
+    </details>
   )
 }

@@ -67,6 +67,68 @@ function FileAnswer({ businessId, field, value, onChange }: { businessId: string
   )
 }
 
+/** An item's questions (custom fields); file answers upload as soon as they're chosen (verified customers only). */
+export function QuestionFields({ businessId, fields, answers, setAnswer, problems, idPrefix = 'answer' }: {
+  businessId: string
+  fields: CustomField[]
+  answers: Record<string, string>
+  setAnswer: (id: string, value: string) => void
+  problems: Record<string, AnswerProblem>
+  /** Keeps input ids unique when several items' questions share a page */
+  idPrefix?: string
+}) {
+  const { m } = useTranslation()
+  const b = m.book
+  return (
+    <div className="space-y-5">
+      {fields.map((f) => {
+        const id = `${idPrefix}-${f.id}`
+        const problem = problems[f.id]
+        return (
+          <div key={f.id}>
+            <label htmlFor={f.type === 'file_upload' ? undefined : id} className="mb-1.5 block text-sm font-semibold">
+              {f.label}
+              {!f.required && <span className="ml-1.5 font-normal text-site-muted">({b.optional.toLowerCase()})</span>}
+            </label>
+            {f.helpText && <p className="mb-2 text-sm text-site-muted">{f.helpText}</p>}
+            {f.type === 'file_upload' ? (
+              <FileAnswer businessId={businessId} field={f} value={answers[f.id] ?? ''} onChange={(v) => setAnswer(f.id, v)} />
+            ) : f.type === 'textarea' ? (
+              <textarea id={id} rows={4} value={answers[f.id] ?? ''} placeholder={f.placeholder ?? undefined} maxLength={f.maxLength ?? 2000} onChange={(e) => setAnswer(f.id, e.target.value)} className={fieldClasses} />
+            ) : (
+              <input id={id} value={answers[f.id] ?? ''} placeholder={f.placeholder ?? undefined} maxLength={f.maxLength ?? 200} onChange={(e) => setAnswer(f.id, e.target.value)} className={fieldClasses} />
+            )}
+            {problem && <p className="mt-1.5 text-sm font-medium text-brand">{b.answerProblems[problem]}</p>}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+/** The business's policies and the "I agree" box. */
+export function PoliciesAgree({ policies, accepted, setAccepted }: { policies: Policy[]; accepted: boolean; setAccepted: (v: boolean) => void }) {
+  const { m } = useTranslation()
+  const b = m.book
+  return (
+    <section>
+      <h2 className="mb-5 font-heading text-xl font-semibold md:text-2xl">{b.policiesTitle}</h2>
+      <div className="space-y-3">
+        {policies.map((p) => (
+          <div key={p.title} className="rounded-xl border border-site-border bg-site-surface px-4 py-3">
+            <p className="font-semibold">{p.title}</p>
+            <p className="mt-1 whitespace-pre-line text-sm text-site-muted">{p.body}</p>
+          </div>
+        ))}
+      </div>
+      <label className="mt-5 flex cursor-pointer items-start gap-3 text-sm font-semibold">
+        <input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--brand)]" />
+        {b.agree}
+      </label>
+    </section>
+  )
+}
+
 /** The item's questions (custom fields) and the business's policies to accept. */
 export function ExtrasStep({ businessId, fields, answers, setAnswer, problems, policies, accepted, setAccepted }: {
   businessId: string
@@ -79,54 +141,15 @@ export function ExtrasStep({ businessId, fields, answers, setAnswer, problems, p
   setAccepted: (v: boolean) => void
 }) {
   const { m } = useTranslation()
-  const b = m.book
   return (
     <div className="space-y-10">
       {fields.length > 0 && (
         <section>
-          <h2 className="mb-5 font-heading text-xl font-semibold md:text-2xl">{b.intakeTitle}</h2>
-          <div className="space-y-5">
-            {fields.map((f) => {
-              const id = `answer-${f.id}`
-              const problem = problems[f.id]
-              return (
-                <div key={f.id}>
-                  <label htmlFor={f.type === 'file_upload' ? undefined : id} className="mb-1.5 block text-sm font-semibold">
-                    {f.label}
-                    {!f.required && <span className="ml-1.5 font-normal text-site-muted">({b.optional.toLowerCase()})</span>}
-                  </label>
-                  {f.helpText && <p className="mb-2 text-sm text-site-muted">{f.helpText}</p>}
-                  {f.type === 'file_upload' ? (
-                    <FileAnswer businessId={businessId} field={f} value={answers[f.id] ?? ''} onChange={(v) => setAnswer(f.id, v)} />
-                  ) : f.type === 'textarea' ? (
-                    <textarea id={id} rows={4} value={answers[f.id] ?? ''} placeholder={f.placeholder ?? undefined} maxLength={f.maxLength ?? 2000} onChange={(e) => setAnswer(f.id, e.target.value)} className={fieldClasses} />
-                  ) : (
-                    <input id={id} value={answers[f.id] ?? ''} placeholder={f.placeholder ?? undefined} maxLength={f.maxLength ?? 200} onChange={(e) => setAnswer(f.id, e.target.value)} className={fieldClasses} />
-                  )}
-                  {problem && <p className="mt-1.5 text-sm font-medium text-brand">{b.answerProblems[problem]}</p>}
-                </div>
-              )
-            })}
-          </div>
+          <h2 className="mb-5 font-heading text-xl font-semibold md:text-2xl">{m.book.intakeTitle}</h2>
+          <QuestionFields businessId={businessId} fields={fields} answers={answers} setAnswer={setAnswer} problems={problems} />
         </section>
       )}
-      {policies.length > 0 && (
-        <section>
-          <h2 className="mb-5 font-heading text-xl font-semibold md:text-2xl">{b.policiesTitle}</h2>
-          <div className="space-y-3">
-            {policies.map((p) => (
-              <div key={p.title} className="rounded-xl border border-site-border bg-site-surface px-4 py-3">
-                <p className="font-semibold">{p.title}</p>
-                <p className="mt-1 whitespace-pre-line text-sm text-site-muted">{p.body}</p>
-              </div>
-            ))}
-          </div>
-          <label className="mt-5 flex cursor-pointer items-start gap-3 text-sm font-semibold">
-            <input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--brand)]" />
-            {b.agree}
-          </label>
-        </section>
-      )}
+      {policies.length > 0 && <PoliciesAgree policies={policies} accepted={accepted} setAccepted={setAccepted} />}
     </div>
   )
 }

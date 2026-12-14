@@ -24,9 +24,11 @@ export interface NavEntry {
 export const DASHBOARD_NAV: NavEntry[] = [
   { path: '', icon: 'home', label: (m) => m.nav.overview },
   { path: '/bookings', icon: 'calendar', label: (m) => m.nav.bookings, permission: 'bookings:read', entitlement: 'booking', needs: 'bookings' },
+  { path: '/orders', icon: 'bag', label: (m) => m.nav.orders, permission: 'bookings:read', entitlement: 'booking', needs: 'orders' },
   { path: '/catalog', icon: 'list', label: (m, vertical) => (vertical === 'food' ? m.nav.menu : m.nav.catalog), permission: 'catalog:write' },
   { path: '/staff', icon: 'users', label: (m) => m.nav.staff, permission: 'staff:write', entitlement: 'booking', needs: 'appointments' },
   { path: '/hours', icon: 'clock', label: (m) => m.nav.hours, permission: 'hours:write' },
+  { path: '/pickup', icon: 'bag', label: (m) => m.nav.pickup, permission: 'hours:write', entitlement: 'booking', needs: 'preorders' },
   { path: '/website', icon: 'palette', label: (m) => m.nav.website, permission: 'website:write' },
   { path: '/settings', icon: 'settings', label: (m) => m.nav.settings, permission: 'team:manage' },
 ]

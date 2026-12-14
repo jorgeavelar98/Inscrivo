@@ -10,10 +10,11 @@ import { horizonEnd } from '@/lib/availability/appointments'
 import { localDateOf } from '@/lib/time'
 import { cardDepositsAvailable } from '@/lib/payments/deposit'
 import { SESSION_COOKIE, type Channel } from './verification'
-import { getBookingSetup, providersForItem } from './data'
+import { getBookingSetup, getOrderSetup, providersForItem } from './data'
 import type { BookingSettings } from './settings'
 import type { BookingStatus, PaymentSnapshot } from './status'
 import type { PricingSnapshot } from './pricing'
+import { readSnapshotLines, type SnapshotLine } from './prep'
 
 /**
  * Server helpers for the public booking flow. It runs without a member session, so it reads and
@@ -107,17 +108,6 @@ export async function loadBookingFlow(business: Business, slug: string | null): 
   const providers = Object.fromEntries(
     items.map((i) => [i.id, providersForItem(setup, i.id).map(({ id, name, photo, bio, color, override }) => ({ id, name, photo, bio, color, override }))]),
   )
-  const booker = await getVerifiedBooker(business.id)
-  let profile: { name: string | null; phone: string | null } = { name: null, phone: null }
-  if (booker) {
-    const { data } = await createAdminClient()
-      .from('customers')
-      .select('name, phone')
-      .eq('business_id', business.id)
-      .eq(booker.channel === 'email' ? 'email' : 'phone', booker.destination)
-      .maybeSingle()
-    if (data) profile = { name: data.name, phone: data.phone }
-  }
   const { notifyOwnerEmail: _owner, ...settings } = business.bookingSettings
   void _owner
   const now = new Date()
@@ -134,12 +124,80 @@ export async function loadBookingFlow(business: Business, slug: string | null): 
     today: localDateOf(now, business.timezone),
     lastDay: horizonEnd(now, business.timezone, business.bookingSettings.maxDaysAhead),
     initialItemId: linked?.id ?? null,
-    booker: booker ? { ...booker, ...profile } : null,
+    booker: await bookerProfile(business.id),
   }
+}
+
+/** The verified customer's saved name and phone, to fill the details step. */
+async function bookerProfile(businessId: string): Promise<BookingFlowData['booker']> {
+  const booker = await getVerifiedBooker(businessId)
+  if (!booker) return null
+  const { data } = await createAdminClient()
+    .from('customers')
+    .select('name, phone')
+    .eq('business_id', businessId)
+    .eq(booker.channel === 'email' ? 'email' : 'phone', booker.destination)
+    .maybeSingle()
+  return { ...booker, name: data?.name ?? null, phone: data?.phone ?? null }
+}
+
+export interface OrderFlowData {
+  businessId: string
+  businessName: string
+  timezone: string
+  items: CatalogItem[]
+  categories: CatalogCategory[]
+  settings: PublicBookingSettings
+  cardAvailable: boolean
+  phoneEnabled: boolean
+  today: string
+  /** The last day a pickup can be chosen (preorderMaxDaysAhead) */
+  lastDay: string
+  initialItemId: string | null
+  booker: BookingFlowData['booker']
+}
+
+/**
+ * Everything /order needs, or null when the business can't take pickup orders online (no booking
+ * entitlement, nothing orderable, or no pickup times). Hidden items stay out of the menu but can
+ * be ordered through their own link (/order/<slug>).
+ */
+export async function loadOrderFlow(business: Business, slug: string | null): Promise<OrderFlowData | null> {
+  if (!business.entitlements.booking) return null
+  const setup = await getOrderSetup(business.id)
+  if (!setup.windows.length) return null
+  const linked = slug ? setup.items.find((i) => i.slug === slug) ?? null : null
+  const items = setup.items.filter((i) => isPubliclyListed(i) || i.id === linked?.id)
+  if (!items.length) return null
+  const { notifyOwnerEmail: _owner, ...settings } = business.bookingSettings
+  void _owner
+  const now = new Date()
+  return {
+    businessId: business.id,
+    businessName: business.name,
+    timezone: business.timezone,
+    items,
+    categories: setup.categories,
+    settings,
+    cardAvailable: cardDepositsAvailable(business),
+    phoneEnabled: env.phoneOtpEnabled(),
+    today: localDateOf(now, business.timezone),
+    lastDay: horizonEnd(now, business.timezone, business.bookingSettings.preorderMaxDaysAhead),
+    initialItemId: linked?.id ?? null,
+    booker: await bookerProfile(business.id),
+  }
+}
+
+/** Can customers order online here? (The site's Order buttons.) */
+export async function canOrderOnline(business: Business): Promise<boolean> {
+  if (!business.entitlements.booking) return false
+  const setup = await getOrderSetup(business.id)
+  return setup.windows.length > 0 && setup.items.some(isPubliclyListed)
 }
 
 export interface ManagedBooking {
   id: string
+  type: 'appointment' | 'preorder'
   reference: string
   status: BookingStatus
   startsAt: string
@@ -147,35 +205,39 @@ export interface ManagedBooking {
   staffName: string | null
   serviceName: string
   options: string[]
+  /** Every line (orders have several); serviceName and options are the first's */
+  lines: SnapshotLine[]
   pricing: PricingSnapshot
   payment: PaymentSnapshot
   updatedAt: string
 }
 
-/** The booking behind a manage link (/booking/<token>), only within its own business. */
+/** The booking or order behind a manage link (/booking/<token>), only within its own business. */
 export async function loadBookingByToken(businessId: string, token: string): Promise<ManagedBooking | null> {
   if (!isWellFormedToken(token)) return null
   const db = createAdminClient()
   const { data } = await db
     .from('bookings')
-    .select('id, reference, status, starts_at, ends_at, staff_id, items_snapshot, pricing_snapshot, payment_snapshot, updated_at')
+    .select('id, type, reference, status, starts_at, ends_at, staff_id, items_snapshot, pricing_snapshot, payment_snapshot, updated_at')
     .eq('business_id', businessId)
     .eq('manage_token_hash', hashToken(token))
-    .eq('type', 'appointment')
+    .in('type', ['appointment', 'preorder'])
     .maybeSingle()
   if (!data || !data.starts_at || !data.ends_at) return null
   // Several providers are only named when the business has a choice of them
   const { data: staff } = await db.from('staff').select('id, name').eq('business_id', businessId).eq('is_active', true)
-  const items = (data.items_snapshot ?? []) as { name?: string; options?: string[] }[]
+  const lines = readSnapshotLines(data.items_snapshot)
   return {
     id: data.id,
+    type: data.type as ManagedBooking['type'],
     reference: data.reference,
     status: data.status as BookingStatus,
     startsAt: data.starts_at,
     endsAt: data.ends_at,
     staffName: (staff?.length ?? 0) > 1 ? staff?.find((s) => s.id === data.staff_id)?.name ?? null : null,
-    serviceName: items[0]?.name ?? '',
-    options: items[0]?.options ?? [],
+    serviceName: lines[0]?.name ?? '',
+    options: lines[0]?.options ?? [],
+    lines,
     pricing: data.pricing_snapshot as unknown as PricingSnapshot,
     payment: data.payment_snapshot as unknown as PaymentSnapshot,
     updatedAt: data.updated_at,

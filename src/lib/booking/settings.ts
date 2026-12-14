@@ -51,6 +51,8 @@ export const bookingSettingsSchema = z.object({
   holdMinutes: z.number().int().min(5).max(60).default(15),
   /** Pickup preorders: default lead time */
   preorderLeadTimeMin: z.number().int().min(0).max(60 * 24 * 30).default(48 * 60),
+  /** Pickup preorders: how many days ahead customers can choose a pickup */
+  preorderMaxDaysAhead: z.number().int().min(1).max(365).default(60),
   payments: z
     .object({
       card: z.boolean().default(false),

@@ -18,6 +18,49 @@ Questions? Reply to this email or contact Test Nails at (555) 010-2030.
 Sent by Inscrivo for Test Nails."
 `;
 
+exports[`booking emails > pickup orders > confirms with the final price, its reason and the deposit instructions 1`] = `
+"Your order is confirmed
+
+Hi Ana, Test Bakery confirmed your order. Pick it up Sat, Mar 13, 10:00 AM – 12:00 PM.
+
+Final price: $90 (3 tiers).
+
+Please send the $45 deposit with one of these:
+
+Zelle: pay@bakery.com. Add your order code
+
+Items: 6 × Cupcakes (Vanilla)
+1 × Custom cake
+Pickup: Sat, Mar 13, 10:00 AM – 12:00 PM
+Total: $90
+Deposit: $45
+Order code: K7P2QX
+
+View your order: https://test-bakery.example.com/booking/tok
+
+Questions? Reply to this email or contact Test Bakery.
+
+Sent by Inscrivo for Test Bakery."
+`;
+
+exports[`booking emails > pickup orders > tells the customer an estimate waits for its price, with the items and pickup window, and no deposit yet 1`] = `
+"We got your order
+
+Hi Ana, Test Bakery has your order. They will confirm it with the final price, and any deposit, soon.
+
+Items: 6 × Cupcakes (Vanilla)
+1 × Custom cake
+Pickup: Sat, Mar 13, 10:00 AM – 12:00 PM
+Estimated total: $21
+Order code: K7P2QX
+
+View your order: https://test-bakery.example.com/booking/tok
+
+Questions? Reply to this email or contact Test Bakery.
+
+Sent by Inscrivo for Test Bakery."
+`;
+
 exports[`booking emails > writes the owner email with contact, notes and answers; pending asks for an answer 1`] = `
 "New request: needs your answer
 

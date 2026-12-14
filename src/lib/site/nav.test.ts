@@ -27,11 +27,14 @@ describe('getPrimaryAction', () => {
   const m = messages.en
   const entitled = getEntitlements('free', null)
   const noBooking = getEntitlements('free', { booking: false })
-  const biz = (site: unknown = {}, phone: string | null = '(555) 010-2030', entitlements = entitled) => ({
+  const biz = (site: unknown = {}, phone: string | null = '(555) 010-2030', entitlements = entitled, vertical: 'food' | 'beauty' | 'services' | 'other' = 'beauty') => ({
     contact: { email: null, phone },
     site: parseSite(site),
     entitlements,
+    vertical,
   })
+  const food = (site: unknown = {}, phone: string | null = '(555) 010-2030', entitlements = entitled) => biz(site, phone, entitlements, 'food')
+  const order = { href: '/order', label: 'Order now' }
   const call = { href: 'tel:5550102030', label: 'Call us', external: true }
   const contact = { href: '/contact', label: 'Contact' }
   const book = { href: '/book', label: 'Book now' }
@@ -49,6 +52,21 @@ describe('getPrimaryAction', () => {
     it('falls back to contact without a phone', () => {
       expect(getPrimaryAction(biz({}, null), m, { bookable: false })).toEqual(contact)
     })
+    it('orders when a food business takes pickup orders, even with something bookable', () => {
+      expect(getPrimaryAction(food(), m, { bookable: false, orderable: true })).toEqual(order)
+      expect(getPrimaryAction(food(), m, { bookable: true, orderable: true })).toEqual(order)
+    })
+    it('a non-food business that also takes orders keeps booking first, and orders when nothing is bookable', () => {
+      expect(getPrimaryAction(biz(), m, { bookable: true, orderable: true })).toEqual(book)
+      expect(getPrimaryAction(biz(), m, { bookable: false, orderable: true })).toEqual(order)
+    })
+    it('a menu-only food business keeps call (nothing orderable)', () => {
+      expect(getPrimaryAction(food(), m, { bookable: false, orderable: false })).toEqual(call)
+      expect(getPrimaryAction(food(), m, { bookable: false })).toEqual(call)
+    })
+    it('never orders without the booking entitlement', () => {
+      expect(getPrimaryAction(food({}, '(555) 010-2030', noBooking), m, { bookable: false, orderable: true })).toEqual(call)
+    })
   })
 
   describe('chosen by the owner', () => {
@@ -58,6 +76,9 @@ describe('getPrimaryAction', () => {
     it('book with nothing bookable falls back to automatic, without the custom label', () => {
       expect(getPrimaryAction(biz({ cta: { kind: 'book', label: 'Reserve' } }), m, { bookable: false })).toEqual(call)
       expect(getPrimaryAction(biz({ cta: { kind: 'book' } }, '(555) 010-2030', noBooking), m, { bookable: true })).toEqual(call)
+    })
+    it('book also means ordering, with the custom label', () => {
+      expect(getPrimaryAction(food({ cta: { kind: 'book', label: 'Order a cake' } }), m, { bookable: false, orderable: true })).toEqual({ ...order, label: 'Order a cake' })
     })
     it('call, even when booking is available', () => {
       expect(getPrimaryAction(biz({ cta: { kind: 'call' } }), m, { bookable: true })).toEqual(call)

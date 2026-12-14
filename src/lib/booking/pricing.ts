@@ -49,6 +49,10 @@ export interface PricingSnapshot {
   balanceCents: number
   /** Appointment length without buffer (sum of lines; one line for appointments) */
   durationMin: number
+  /** The deposit rule used, so a later price change recomputes the deposit the same way */
+  depositRule?: DepositRule
+  /** Set when the business changed the total (a quote or estimate made final) */
+  adjustment?: { fromCents: number; toCents: number; note: string | null; at: string }
 }
 
 export type SelectionProblem = { groupId: string; code: 'required' | 'too_few' | 'too_many' | 'unknown_option' }

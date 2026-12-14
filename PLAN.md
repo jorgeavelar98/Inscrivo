@@ -228,8 +228,29 @@ Work happens in this repo (`/Users/jorge/Documents/Repos/Inscrivo`), which becom
 - Not done: phone OTP has never been run against Twilio.
 
 **Phase 4: Food preorders**
-- [ ] Pickup windows, cart, options, quantity constraints and custom fields on `bookings` (`type='preorder'`).
-- [ ] Ready and complete statuses, and the price adjustment for quotes.
+- [x] Pickup windows, cart, options, quantity constraints and custom fields on `bookings` (`type='preorder'`) (2026-12-13).
+  - Pure logic first: `src/lib/booking/order.ts` (`planOrder`: per-line item, quantity, options and answers checks; cart pricing; the largest item or business deposit wins; lead time = the longest; weekdays = the items' common days; any "from" or quote line makes an estimate, always pending, with its deposit asked for with the final price). `decideCollection` in `plan.ts` is shared with appointments. `ordersUsed` in `availability/pickup.ts` counts **orders**, not units, the way `create_booking` does.
+  - Migration `20261213000500_preorders.sql`: `create_booking` reads the window and its capacity itself (never the payload), checks it belongs to the business, is active and matches the weekday and times, and counts orders under the advisory lock (`WINDOW_FULL`, `WINDOW_INVALID`). `transition_booking` re-checks capacity when an order is reopened. New `adjust_booking_price` (server only, compare-and-swap on status). `tests/db/preorders.test.ts`: 6 parallel orders on a 2-place window with a forged capacity → exactly 2.
+  - Pickup times editor at `/[biz]/pickup` (weekly windows with capacity or unlimited, copy to weekdays; lead time and horizon `preorderMaxDaysAhead`; closures shared with Hours). A window that orders use is deactivated, not deleted. Settings → Booking shows for preorder businesses, without the appointment-only fields.
+  - The `/order` flow (`/order/<item>` opens the item; `/book/<preorder item>` redirects there): menu with category chips → item sheet (options, quantity stepper honoring min/max/sets, note) → cart in `sessionStorage` → pickup day strip and windows with "N left" → details and email code (shared with `/book`) → per-item questions and policies → deposit → done, with the `/booking/<token>` manage page. The client sends ids, choices and the total it showed; the server reprices and refuses a different total (`price_changed`), re-checks the window (`window_full` sends the customer back to the same date) and calls `create_booking`. Questions (file answers included) come after verification instead of in the item sheet, because files can only upload for a verified customer.
+  - Site buttons: `getPrimaryAction` shows "Order now" → `/order` when a listed preorder item has pickup windows and the business is food or has nothing to book; catalog Order buttons go to `/order/<slug>`; the owner's "Book online" choice also means ordering. Menu-only (Feeling Coffee) and quote-only (Arsenal) businesses keep Call or Contact.
+- [x] Ready and complete statuses, and the price adjustment for quotes (2026-12-13).
+  - `/[biz]/orders`: list (needs answer, upcoming, by pickup day, past, canceled) with a pending badge, and a printable prep sheet per pickup day (`buildPrepSheet`: per window, the same item and options summed, with order codes and notes).
+  - Order detail with every line, per-item answers and history. Actions: mark ready, complete, decline, cancel, reopen, deposit received; `transitionBooking` now passes the booking's real type.
+  - Final price (port of Preordy's price adjustment, no customer acceptance): an estimate is confirmed only through "Set price and confirm"; a confirmed or ready order's price can change. The deposit is recomputed with the order's rule unless already received (`adjustPricing`, tested).
+  - Emails (snapshot-tested): order received or requested (estimates promise the price first, no deposit yet), owner new order, confirmed with the final price, its reason and deposit instructions, price updated, ready for pickup, declined and canceled with "Order again".
+
+**Status at the end of Phase 4 (2026-12-13):**
+- Verified locally: lint, typecheck, 389 unit tests and 51 DB tests.
+- Browser checks (headless Chrome against a dev server on `test-bakery`, local stack only), covering:
+  - a full order (cupcakes in sets of 6 plus a cheesecake with a size) with the emailed code, the Zelle deposit and the emails
+  - a capacity-exhausted window: two customers on the last place, the loser told "just filled up" and the day greyed out
+  - a quantity of 7 for sets of 6, and a total of $1, both sent in a rewritten request: both refused and nothing stored
+  - a quote cake with a required question, then in the dashboard "Set price and confirm" ($95 with a reason), mark ready and complete, with each email in Mailpit
+  - the prep sheet, the order manage page (no calendar file for orders) and the pickup editor saving a capacity the site picks up
+  - a Test Nails appointment, to check booking still works
+- Hosted (2026-12-13): migration `20261213000500_preorders.sql` is applied, with its version fixed to match the file. `create_booking`, `transition_booking` and `adjust_booking_price` run for the service role only.
+- Known edge: a window whose start falls in a DST gap (2:00–3:00 AM on the spring-forward day) would be refused as `WINDOW_INVALID`; no real business has one.
 
 **Phase 5: Payments**
 - [ ] Stripe Connect onboarding (account links), deposits on the connected account, holds with expiry, and the `/api/stripe/webhook` handler (idempotent, using `inscrivo.stripe_events`).

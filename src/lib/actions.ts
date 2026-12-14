@@ -16,7 +16,7 @@ import { z } from 'zod'
 
 export const ERROR_CODES = [
   'invalid', 'unauthenticated', 'forbidden', 'not_found', 'conflict', 'slug_taken', 'slot_taken',
-  'daily_cap', 'window_full', 'not_available', 'payment_failed', 'rate_limited', 'otp_invalid',
+  'daily_cap', 'window_full', 'price_changed', 'not_available', 'payment_failed', 'rate_limited', 'otp_invalid',
   'outside_window', 'last_owner', 'wrong_account', 'invite_unavailable', 'staff_limit', 'last_staff', 'staff_no_hours', 'unknown',
 ] as const
 export type ErrorCode = (typeof ERROR_CODES)[number]

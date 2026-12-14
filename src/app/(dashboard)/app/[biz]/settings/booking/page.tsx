@@ -14,8 +14,9 @@ export async function generateMetadata() {
 export default async function BookingRulesPage({ params }: PageProps<'/app/[biz]/settings/booking'>) {
   const { biz } = await params
   const { business, db, can } = await getBusinessContext(biz, '/settings/booking')
-  if (!can('settings:write') || !meetsNeed('appointments', await getBookingOffers(db, business.id))) notFound()
+  const offers = await getBookingOffers(db, business.id)
+  if (!can('settings:write') || !meetsNeed('bookingRules', offers)) notFound()
   const settings = business.bookingSettings
   const rules = Object.fromEntries(BOOKING_RULE_KEYS.map((k) => [k, settings[k]])) as BookingRules
-  return <BookingRulesForm businessId={business.id} initial={rules} businessEmail={business.contact.email} />
+  return <BookingRulesForm businessId={business.id} initial={rules} businessEmail={business.contact.email} appointments={offers.appointments} />
 }

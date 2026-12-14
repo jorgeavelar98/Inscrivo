@@ -31,6 +31,8 @@ function Field({ label, htmlFor, error, children }: { label: string; htmlFor: st
  */
 export function DetailsStep(props: {
   businessId: string
+  /** Why we ask for a code (defaults to the booking wording) */
+  note?: string
   phoneEnabled: boolean
   booker: Booker | null
   onBooker: (b: Booker | null) => void
@@ -104,6 +106,7 @@ export function DetailsStep(props: {
                 }}
                 className="space-y-3"
               >
+                <p className="text-sm text-site-muted">{props.note ?? b.whyVerify}</p>
                 <Field label={channel === 'email' ? b.email : b.phone} htmlFor="book-destination" error={problem}>
                   <input
                     id="book-destination"

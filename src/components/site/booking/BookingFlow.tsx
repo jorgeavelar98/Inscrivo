@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from '@/lib/i18n/provider'
 import { fmt } from '@/lib/i18n/locale'
 import { formatMoney } from '@/lib/money'
@@ -8,7 +8,7 @@ import { addDays, formatTime, localDateOf } from '@/lib/time'
 import { planBooking } from '@/lib/booking/plan'
 import { priceLine, validateSelections, type Selections } from '@/lib/booking/pricing'
 import { checkAnswers, type AnswerProblem } from '@/lib/booking/intake'
-import { METHOD_LABELS, type BookingSettings } from '@/lib/booking/settings'
+import type { BookingSettings } from '@/lib/booking/settings'
 import type { BookingFlowData, PublicProvider } from '@/lib/booking/public'
 import { getAvailability, submitBooking, type BookingResult, type DayAvailability } from '@/lib/booking/flow-actions'
 import { durationLabel, priceLabel } from '@/lib/catalog/present'
@@ -23,6 +23,7 @@ import { DetailsStep, type Booker } from './DetailsStep'
 import { ExtrasStep } from './ExtrasStep'
 import { BookingDone } from './BookingDone'
 import { WEEK, dayChip } from './shared'
+import { ChoiceCard as Card, DepositStep, OptionGroupsPicker, StepTitle } from './parts'
 
 type StepId = 'service' | 'addOns' | 'provider' | 'time' | 'details' | 'extras' | 'deposit'
 
@@ -240,7 +241,7 @@ export function BookingFlow({ data }: { data: BookingFlowData }) {
               setAccepted={setAccepted}
             />
           )}
-          {stepId === 'deposit' && plan && <DepositStep plan={plan} settings={settings} businessName={data.businessName} />}
+          {stepId === 'deposit' && plan && <DepositStep deposit={plan.deposit} totalCents={plan.pricing.totalCents} settings={settings} businessName={data.businessName} />}
 
           {error && (
             <p role="alert" className="mt-6 rounded-xl border border-site-border bg-site-surface px-4 py-3 text-sm font-medium">
@@ -292,32 +293,6 @@ function totalLabel(cents: number, estimate: boolean, m: ReturnType<typeof useTr
   return estimate ? fmt(m.common.from, { price: amount }) : amount
 }
 
-function Card({ selected, onClick, children, className }: { selected?: boolean; onClick?: () => void; children: ReactNode; className?: string }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={selected}
-      className={cx(
-        'flex w-full items-start gap-4 rounded-xl border bg-site-bg p-4 text-left transition hover:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand',
-        selected ? 'border-brand ring-2 ring-brand' : 'border-site-border',
-        className,
-      )}
-    >
-      {children}
-    </button>
-  )
-}
-
-function StepTitle({ children, hint }: { children: ReactNode; hint?: ReactNode }) {
-  return (
-    <div className="mb-5">
-      <h2 className="font-heading text-xl font-semibold md:text-2xl">{children}</h2>
-      {hint && <p className="mt-1 text-sm text-site-muted">{hint}</p>}
-    </div>
-  )
-}
-
 function ServiceStep({ data, selected, onChoose }: { data: BookingFlowData; selected: string | null; onChoose: (id: string) => void }) {
   const { m, locale } = useTranslation()
   const groups = useMemo(() => {
@@ -365,55 +340,11 @@ function ServiceStep({ data, selected, onChoose }: { data: BookingFlowData; sele
 }
 
 function OptionsStep({ item, selections, onChange, showErrors, problems }: { item: CatalogItem; selections: Selections; onChange: (s: Selections) => void; showErrors: boolean; problems: string[] }) {
-  const { m, locale } = useTranslation()
-  const b = m.book
-  function toggle(groupId: string, optionId: string, single: boolean, max: number | null) {
-    const chosen = selections[groupId] ?? []
-    let nextChosen: string[]
-    if (single) nextChosen = chosen.includes(optionId) ? [] : [optionId]
-    else if (chosen.includes(optionId)) nextChosen = chosen.filter((id) => id !== optionId)
-    else if (max !== null && chosen.length >= max) return
-    else nextChosen = [...chosen, optionId]
-    onChange({ ...selections, [groupId]: nextChosen })
-  }
+  const { m } = useTranslation()
   return (
     <div>
-      <StepTitle>{fmt(b.chooseAddOns, { service: item.name })}</StepTitle>
-      <div className="space-y-7">
-        {item.optionGroups.map((g) => {
-          const single = g.maxSelect === 1
-          const min = Math.max(g.minSelect, g.required ? 1 : 0)
-          const hint = single ? b.pickOne : g.maxSelect ? fmt(b.pickUpTo, { n: g.maxSelect }) : min > 1 ? fmt(b.pickAtLeast, { n: min }) : null
-          const invalid = showErrors && problems.includes(g.id)
-          return (
-            <fieldset key={g.id}>
-              <legend className="flex w-full items-baseline justify-between gap-3">
-                <span className="font-semibold">{g.name}</span>
-                <span className={cx('text-xs font-semibold uppercase tracking-wider', invalid ? 'text-brand' : 'text-site-muted')}>
-                  {[min > 0 ? b.required : b.optional, hint].filter(Boolean).join(' · ')}
-                </span>
-              </legend>
-              <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                {g.options.map((o) => {
-                  const on = (selections[g.id] ?? []).includes(o.id)
-                  return (
-                    <Card key={o.id} selected={on} onClick={() => toggle(g.id, o.id, single, g.maxSelect)} className="items-center py-3">
-                      <span className={cx('flex h-5 w-5 shrink-0 items-center justify-center border-2', single ? 'rounded-full' : 'rounded', on ? 'border-brand bg-brand text-brand-contrast' : 'border-site-border')}>
-                        {on && <Icon name="check" className="h-3.5 w-3.5" />}
-                      </span>
-                      <span className="min-w-0 flex-1">{o.label}</span>
-                      <span className="shrink-0 text-right text-sm text-site-muted">
-                        {o.priceDeltaCents !== 0 && <span className="block">{o.priceDeltaCents > 0 ? '+' : '−'}{formatMoney(Math.abs(o.priceDeltaCents), locale)}</span>}
-                        {o.durationDeltaMin > 0 && <span className="block">{fmt(b.plusTime, { n: o.durationDeltaMin })}</span>}
-                      </span>
-                    </Card>
-                  )
-                })}
-              </div>
-            </fieldset>
-          )
-        })}
-      </div>
+      <StepTitle>{fmt(m.book.chooseAddOns, { service: item.name })}</StepTitle>
+      <OptionGroupsPicker groups={item.optionGroups} selections={selections} onChange={onChange} showErrors={showErrors} problems={problems} />
     </div>
   )
 }
@@ -570,36 +501,6 @@ function TimeStep({ initialDate, data, itemId, selections, staffId, slot, onPick
         ) : (
           <p className="text-sm text-site-muted">{b.noTimes}</p>
         )}
-      </div>
-    </div>
-  )
-}
-
-function DepositStep({ plan, settings, businessName }: { plan: NonNullable<ReturnType<typeof planBooking> & { ok: true }>['plan']; settings: BookingSettings; businessName: string }) {
-  const { m, locale } = useTranslation()
-  const b = m.book
-  const balance = plan.pricing.totalCents - plan.deposit.cents
-  return (
-    <div>
-      <StepTitle>{b.depositTitle}</StepTitle>
-      <div className="rounded-xl border border-site-border bg-site-surface p-5">
-        <p className="text-lg font-semibold">{fmt(b.depositDue, { amount: formatMoney(plan.deposit.cents, locale) })}</p>
-        {plan.deposit.collection === 'manual' && (
-          <>
-            <p className="mt-2 text-sm text-site-muted">{b.depositManual}</p>
-            <ul className="mt-4 space-y-2">
-              {plan.deposit.methods.map((method) => (
-                <li key={method} className="rounded-xl border border-site-border bg-site-bg px-4 py-3 text-sm">
-                  <span className="font-semibold">{METHOD_LABELS[method]}</span>
-                  {settings.payments[method].handle && <span className="ml-2 font-mono">{settings.payments[method].handle}</span>}
-                  {settings.payments[method].instructions && <span className="mt-1 block text-site-muted">{settings.payments[method].instructions}</span>}
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-        {plan.deposit.collection === 'later' && <p className="mt-2 text-sm text-site-muted">{fmt(b.depositLater, { business: businessName })}</p>}
-        {balance > 0 && <p className="mt-4 text-sm">{fmt(b.depositBalance, { amount: formatMoney(balance, locale) })}</p>}
       </div>
     </div>
   )

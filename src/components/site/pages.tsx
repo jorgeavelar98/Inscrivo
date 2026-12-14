@@ -39,7 +39,7 @@ export function SiteShell({ business, catalog, m, children }: { business: Busine
   return (
     <div style={brandCssVars(business.brand) as CSSProperties} className="flex min-h-full flex-1 flex-col bg-site-bg font-body text-site-text">
       {announcement && <AnnouncementBar text={announcement.text} tone={announcement.tone} storageKey={business.id} />}
-      <SiteHeader name={business.name} logoUrl={mediaUrl(business.brand.logo)} links={links} action={getPrimaryAction(business, m, { bookable: catalog.bookable })} />
+      <SiteHeader name={business.name} logoUrl={mediaUrl(business.brand.logo)} links={links} action={getPrimaryAction(business, m, { bookable: catalog.bookable, orderable: catalog.orderable })} />
       <main className="flex-1">{children}</main>
       <SiteFooter business={business} links={links} m={m} />
     </div>
@@ -47,7 +47,7 @@ export function SiteShell({ business, catalog, m, children }: { business: Busine
 }
 
 export function HomeView({ business, catalog, hours, closures, m, locale }: SiteData & { m: Messages; locale: string }) {
-  const action = getPrimaryAction(business, m, { bookable: catalog.bookable })
+  const action = getPrimaryAction(business, m, { bookable: catalog.bookable, orderable: catalog.orderable })
   return (
     <>
       <Hero business={business} m={m} action={action} secondary={action.href !== '/contact' ? { href: '/contact', label: m.site.contact } : null} />

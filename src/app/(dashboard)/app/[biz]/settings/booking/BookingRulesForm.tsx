@@ -24,7 +24,8 @@ const DEPOSIT_TYPES = ['none', 'fixed', 'percent', 'full'] as const
 const intOrNull = (value: string) => (value.trim() === '' ? null : Math.max(0, Math.round(Number(value))))
 
 /** Settings → Booking rules: when customers can book, confirmation, deposit, ways to pay, policies. */
-export function BookingRulesForm({ businessId, initial, businessEmail }: { businessId: string; initial: BookingRules; businessEmail: string | null }) {
+/** `appointments`: the business takes appointments; without them (a bakery) the slot rules are hidden. */
+export function BookingRulesForm({ businessId, initial, businessEmail, appointments }: { businessId: string; initial: BookingRules; businessEmail: string | null; appointments: boolean }) {
   const m = useMessages()
   const r = m.bookingRules
   const toast = useToast()
@@ -61,7 +62,7 @@ export function BookingRulesForm({ businessId, initial, businessEmail }: { busin
       <form onSubmit={save} noValidate>
         {Object.keys(errors).length > 0 && <Alert tone="danger" className="mb-6">{m.errors.invalid}</Alert>}
 
-        <FormSection title={r.schedulingTitle} description={r.schedulingHint}>
+        {appointments && <FormSection title={r.schedulingTitle} description={r.schedulingHint}>
           <div className="grid gap-4 sm:grid-cols-2">
             <FormField label={r.slotInterval}>
               {() => (
@@ -81,7 +82,7 @@ export function BookingRulesForm({ businessId, initial, businessEmail }: { busin
               {(p) => <Input {...p} type="number" min={1} value={v.dailyCap ?? ''} onChange={(e) => set({ dailyCap: intOrNull(e.target.value) || null })} />}
             </FormField>
           </div>
-        </FormSection>
+        </FormSection>}
 
         <FormSection title={r.approvalTitle} description={r.approvalHint}>
           <SegmentedControl label={r.approvalTitle} value={v.approval} onChange={(approval) => set({ approval })}

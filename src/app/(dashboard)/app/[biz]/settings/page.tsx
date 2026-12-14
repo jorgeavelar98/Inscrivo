@@ -8,5 +8,5 @@ export default async function SettingsIndex({ params }: PageProps<'/app/[biz]/se
   const { biz } = await params
   const { business, db } = await getBusinessContext(biz, '/settings')
   const offers = await getBookingOffers(db, business.id)
-  redirect(`/${biz}/settings/${meetsNeed('appointments', offers) ? 'booking' : 'team'}`)
+  redirect(`/${biz}/settings/${meetsNeed('bookingRules', offers) ? 'booking' : 'team'}`)
 }

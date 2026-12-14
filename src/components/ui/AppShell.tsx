@@ -70,7 +70,7 @@ export function AppShell({
 
   return (
     <div style={style} className="min-h-screen flex-1 bg-surface">
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col overflow-hidden bg-chrome text-chrome-fg lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col overflow-hidden bg-chrome text-chrome-fg lg:flex print:hidden">
         <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-chrome-accent/20 blur-3xl" />
         <div aria-hidden="true" className="pointer-events-none absolute -bottom-32 -left-20 h-64 w-64 rounded-full bg-chrome-accent/10 blur-3xl" />
 
@@ -118,7 +118,7 @@ export function AppShell({
         )}
       </aside>
 
-      <header className="sticky top-0 z-40 bg-chrome text-chrome-fg shadow-lg shadow-black/10 lg:hidden">
+      <header className="sticky top-0 z-40 bg-chrome text-chrome-fg shadow-lg shadow-black/10 lg:hidden print:hidden">
         <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
           {identity ? (
             <div className="min-w-0 flex-1">{identity.mobile}</div>
@@ -152,9 +152,10 @@ export function AppShell({
         </nav>
       </header>
 
-      <div className="lg:pl-64">
+      {/* Printing (e.g. the prep sheet) shows the page only */}
+      <div className="lg:pl-64 print:pl-0">
         {banner}
-        <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">{children}</main>
+        <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10 print:p-0">{children}</main>
       </div>
     </div>
   )

@@ -603,6 +603,9 @@ isOneToOne: false
               "business_id": string,"outcome": string,"role": string
             }[]
                            },
+"adjust_booking_price":
+{ Args: { "p_adjust_cents": number,"p_audit": Json,"p_booking_id": string,"p_expected_status": string,"p_note": string,"p_payment": Json,"p_pricing": Json }; Returns: undefined
+                           },
 "business_team":
 { Args: { "p_business_id": string }; Returns: {
               "email": string,"joined_at": string,"name": string,"role": string,"user_id": string

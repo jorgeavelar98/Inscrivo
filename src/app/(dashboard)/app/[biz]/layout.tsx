@@ -36,7 +36,10 @@ export default async function BusinessLayout({ children, params }: LayoutProps<'
       (!e.entitlement || business.entitlements[e.entitlement]) &&
       meetsNeed(e.needs, offers),
   ).map((e) => e.path)
-  const pendingBookings = allowedPaths.includes('/bookings') ? await countPendingBookings(db, business.id) : 0
+  const [pendingBookings, pendingOrders] = await Promise.all([
+    allowedPaths.includes('/bookings') ? countPendingBookings(db, business.id) : 0,
+    allowedPaths.includes('/orders') ? countPendingBookings(db, business.id, 'preorder') : 0,
+  ])
   const current = { slug: business.slug, name: business.name, logoUrl: mediaUrl(business.brand.logo), color: business.brand.palette.primary }
   const businesses = memberships.map((mb) => ({ slug: mb.slug, name: mb.name, logoUrl: mb.logoUrl, color: mb.color }))
   // An operator in support mode isn't a member, so the current business joins their list
@@ -52,6 +55,7 @@ export default async function BusinessLayout({ children, params }: LayoutProps<'
       showCredit={!business.entitlements.removeBadge}
       allowedPaths={allowedPaths}
       pendingBookings={pendingBookings}
+      pendingOrders={pendingOrders}
       siteUrl={tenantUrl(business.slug)}
       via={via}
       opsUrl={marketingUrl(OPS_HOME)}
