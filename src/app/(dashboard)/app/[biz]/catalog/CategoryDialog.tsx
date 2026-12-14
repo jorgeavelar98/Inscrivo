@@ -25,7 +25,7 @@ export function CategoryDialog({
 }) {
   const m = useMessages()
   return (
-    <Modal open={open} onClose={onClose} title={category ? m.catalog.renameCategory : m.catalog.newCategory}>
+    <Modal closeLabel={m.common.close} open={open} onClose={onClose} title={category ? m.catalog.renameCategory : m.catalog.newCategory}>
       {/* Mounted only while open, so the fields start from the category each time */}
       <CategoryForm businessId={businessId} category={category} onDone={onClose} />
     </Modal>

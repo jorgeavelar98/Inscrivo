@@ -2,8 +2,9 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import type { CSSProperties, ReactNode } from 'react'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { visiblePath } from '@/lib/routing'
+import { BottomSheet } from './BottomSheet'
 import { cx } from './cx'
 import { Icon, type IconName } from './Icon'
 import { Wordmark } from './Wordmark'
@@ -27,6 +28,22 @@ function NavBadge({ badge }: { badge?: ShellSection['badge'] }) {
   )
 }
 
+/**
+ * Phones get a bottom tab bar instead of the top bar's scrolling links: the sections in `tabs`,
+ * plus a More tab whose sheet lists the other sections and `sheetFooter` (site link, language,
+ * sign out...).
+ */
+export interface BottomNav {
+  /** hrefs of the sections shown as tabs, in order; every other section goes in More */
+  tabs: string[]
+  moreLabel: string
+  closeLabel: string
+  /** Under the sections in the More sheet */
+  sheetFooter?: ReactNode
+  /** Right side of the slim top bar, e.g. a link to the site */
+  topAction?: ReactNode
+}
+
 function isActive(pathname: string, s: ShellSection): boolean {
   const path = visiblePath(pathname)
   if (s.exact) return path === s.href
@@ -35,7 +52,8 @@ function isActive(pathname: string, s: ShellSection): boolean {
 
 /**
  * The app frame shared by the owner dashboard and the operator pages: a fixed sidebar on large
- * screens, a top bar with scrollable section links on small ones. Its colors are the `chrome`
+ * screens; on small ones, a bottom tab bar when `bottomNav` is given (the dashboard), else a top
+ * bar with scrollable section links (the operator console). Its colors are the `chrome`
  * tokens: the platform's forest and gold by default, the business's brand in the dashboard.
  */
 export function AppShell({
@@ -48,6 +66,7 @@ export function AppShell({
   credit,
   banner,
   style,
+  bottomNav,
   children,
 }: {
   homeHref: string
@@ -64,6 +83,8 @@ export function AppShell({
   banner?: ReactNode
   /** Sets the --chrome-* variables */
   style?: CSSProperties
+  /** A bottom tab bar on phones (the dashboard); without it, the top bar lists every section */
+  bottomNav?: BottomNav
   children: ReactNode
 }) {
   const pathname = usePathname()
@@ -118,45 +139,180 @@ export function AppShell({
         )}
       </aside>
 
-      <header className="sticky top-0 z-40 bg-chrome text-chrome-fg shadow-lg shadow-black/10 lg:hidden print:hidden">
-        <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
-          {identity ? (
-            <div className="min-w-0 flex-1">{identity.mobile}</div>
-          ) : (
-            <Link href={homeHref} className="flex min-w-0 items-baseline gap-2">
-              <Wordmark tone="light" />
-              <span className="truncate text-xs font-semibold uppercase tracking-widest text-chrome-fg/65">{subtitle}</span>
-            </Link>
-          )}
-          {footer && <div className="flex shrink-0 items-center gap-2">{footer}</div>}
-        </div>
-        <nav aria-label={navLabel} className="scrollbar-hide flex gap-1 overflow-x-auto px-3 pb-3 sm:px-5">
-          {sections.map((s) => {
-            const active = isActive(pathname, s)
-            return (
-              <Link
-                key={s.href}
-                href={s.href}
-                aria-current={active ? 'page' : undefined}
-                className={cx(
-                  'inline-flex shrink-0 items-center gap-2 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors pointer-coarse:py-2.5',
-                  active ? 'bg-chrome-accent text-chrome-accent-fg' : 'text-chrome-fg/75 hover:bg-chrome-fg/10 hover:text-chrome-fg',
-                )}
-              >
-                <Icon name={s.icon} className="h-4 w-4" />
-                {s.label}
-                {!active && <NavBadge badge={s.badge} />}
+      {bottomNav ? (
+        <MobileBottomNav pathname={pathname} sections={sections} navLabel={navLabel} identity={identity?.mobile} nav={bottomNav} />
+      ) : (
+        <header className="sticky top-0 z-40 bg-chrome text-chrome-fg shadow-lg shadow-black/10 lg:hidden print:hidden">
+          <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
+            {identity ? (
+              <div className="min-w-0 flex-1">{identity.mobile}</div>
+            ) : (
+              <Link href={homeHref} className="flex min-w-0 items-baseline gap-2">
+                <Wordmark tone="light" />
+                <span className="truncate text-xs font-semibold uppercase tracking-widest text-chrome-fg/65">{subtitle}</span>
               </Link>
-            )
-          })}
-        </nav>
-      </header>
+            )}
+            {footer && <div className="flex shrink-0 items-center gap-2">{footer}</div>}
+          </div>
+          <nav aria-label={navLabel} className="scrollbar-hide flex gap-1 overflow-x-auto px-3 pb-3 sm:px-5">
+            {sections.map((s) => {
+              const active = isActive(pathname, s)
+              return (
+                <Link
+                  key={s.href}
+                  href={s.href}
+                  aria-current={active ? 'page' : undefined}
+                  className={cx(
+                    'inline-flex shrink-0 items-center gap-2 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors pointer-coarse:py-2.5',
+                    active ? 'bg-chrome-accent text-chrome-accent-fg' : 'text-chrome-fg/75 hover:bg-chrome-fg/10 hover:text-chrome-fg',
+                  )}
+                >
+                  <Icon name={s.icon} className="h-4 w-4" />
+                  {s.label}
+                  {!active && <NavBadge badge={s.badge} />}
+                </Link>
+              )
+            })}
+          </nav>
+        </header>
+      )}
 
       {/* Printing (e.g. the prep sheet) shows the page only */}
       <div className="lg:pl-64 print:pl-0">
         {banner}
-        <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10 print:p-0">{children}</main>
+        {/* --bottom-nav (globals.css) is the bottom bar's height on phones, 0 elsewhere */}
+        <main className="mx-auto max-w-7xl px-gutter pb-[calc(2rem+var(--bottom-nav))] pt-8 lg:py-10 print:p-0">{children}</main>
       </div>
     </div>
+  )
+}
+
+function TabBadge({ badge }: { badge?: ShellSection['badge'] }) {
+  if (!badge?.count) return null
+  return (
+    <span className="absolute -right-1 -top-1.5 inline-flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-chrome-accent px-1 text-[0.6875rem] font-bold leading-none text-chrome-accent-fg ring-2 ring-chrome" aria-label={badge.label}>
+      {badge.count > 99 ? '99+' : badge.count}
+    </span>
+  )
+}
+
+/**
+ * Phones: a slim top bar (identity, one action) and a tab bar fixed to the bottom, clear of the
+ * iPhone home indicator, with a More sheet for the remaining sections.
+ */
+function MobileBottomNav({ pathname, sections, navLabel, identity, nav }: {
+  pathname: string
+  sections: ShellSection[]
+  navLabel: string
+  identity?: ReactNode
+  nav: BottomNav
+}) {
+  const [moreOpen, setMoreOpen] = useState(false)
+  const tabs = nav.tabs.flatMap((href) => sections.find((s) => s.href === href) ?? [])
+  const more = sections.filter((s) => !nav.tabs.includes(s.href))
+  const moreActive = more.some((s) => isActive(pathname, s))
+  const moreBadge = more.some((s) => s.badge?.count)
+
+  // Sheet links replace the sheet's history entry (see below); close it once the new page is in
+  const [openedAt, setOpenedAt] = useState(pathname)
+  if (openedAt !== pathname) {
+    setOpenedAt(pathname)
+    setMoreOpen(false)
+  }
+  // Rotating to a wide screen shows the sidebar: nothing should stay open over it
+  useEffect(() => {
+    const wide = window.matchMedia('(min-width: 64rem)')
+    const close = () => wide.matches && setMoreOpen(false)
+    wide.addEventListener('change', close)
+    return () => wide.removeEventListener('change', close)
+  }, [])
+
+  const tabClasses = (active: boolean) =>
+    cx(
+      'flex h-16 min-w-0 flex-1 flex-col items-center justify-center gap-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-chrome-accent',
+      active ? 'text-chrome-fg' : 'text-chrome-fg/70 hover:text-chrome-fg',
+    )
+  const tabIcon = (icon: IconName, active: boolean, badge: ReactNode) => (
+    <span className={cx('relative flex h-7 w-12 items-center justify-center rounded-full transition-colors', active && 'bg-chrome-accent text-chrome-accent-fg')}>
+      <Icon name={icon} className="h-5 w-5" />
+      {badge}
+    </span>
+  )
+
+  return (
+    <>
+      <header className="sticky top-0 z-40 bg-chrome pt-[env(safe-area-inset-top)] text-chrome-fg shadow-lg shadow-black/10 lg:hidden print:hidden">
+        <div className="flex h-14 items-center justify-between gap-3 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))]">
+          <div className="min-w-0 flex-1">{identity}</div>
+          {nav.topAction && <div className="flex shrink-0 items-center">{nav.topAction}</div>}
+        </div>
+      </header>
+
+      <nav
+        aria-label={navLabel}
+        data-bottom-nav=""
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-chrome-fg/10 bg-chrome pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] text-chrome-fg shadow-[0_-8px_24px_-12px_rgb(0_0_0/0.25)] lg:hidden print:hidden"
+      >
+        <ul className="flex">
+          {tabs.map((s) => {
+            const active = isActive(pathname, s)
+            return (
+              <li key={s.href} className="flex min-w-0 flex-1">
+                <Link href={s.href} aria-current={active ? 'page' : undefined} className={tabClasses(active)}>
+                  {tabIcon(s.icon, active, <TabBadge badge={s.badge} />)}
+                  <span className="max-w-full truncate px-1">{s.label}</span>
+                </Link>
+              </li>
+            )
+          })}
+          <li className="flex min-w-0 flex-1">
+            <button type="button" aria-haspopup="dialog" aria-expanded={moreOpen} onClick={() => setMoreOpen(true)} className={tabClasses(moreActive)}>
+              {tabIcon('more', moreActive, moreBadge && <span aria-hidden="true" className="absolute right-2 top-0 h-2.5 w-2.5 rounded-full bg-chrome-accent ring-2 ring-chrome" />)}
+              <span className="max-w-full truncate px-1">{nav.moreLabel}</span>
+              {more.map((s) => s.badge?.count ? <span key={s.href} className="sr-only">{s.badge.label}</span> : null)}
+            </button>
+          </li>
+        </ul>
+      </nav>
+
+      <BottomSheet open={moreOpen} onClose={() => setMoreOpen(false)} title={nav.moreLabel} closeLabel={nav.closeLabel} className="text-foreground">
+        {more.length > 0 && (
+          <ul className="-mx-2 mb-2 space-y-0.5">
+            {more.map((s) => {
+              const active = isActive(pathname, s)
+              return (
+                <li key={s.href}>
+                  {/* replace: the sheet's own history entry becomes the new page, so Back from it
+                      returns to where the sheet was opened (see useCloseOnBack) */}
+                  <Link
+                    href={s.href}
+                    replace
+                    aria-current={active ? 'page' : undefined}
+                    onClick={(e) => {
+                      if (!active) return
+                      e.preventDefault()
+                      setMoreOpen(false)
+                    }}
+                    className={cx(
+                      'flex min-h-12 items-center gap-3 rounded-xl px-3 text-base font-medium transition-colors',
+                      active ? 'bg-neutral-soft text-primary' : 'text-foreground hover:bg-neutral-soft/60',
+                    )}
+                  >
+                    <Icon name={s.icon} className={cx('h-5 w-5', active ? 'text-primary' : 'text-muted')} />
+                    <span className="min-w-0 flex-1 truncate">{s.label}</span>
+                    {s.badge?.count ? (
+                      <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-warning-soft px-1.5 text-sm font-bold text-warning" aria-label={s.badge.label}>
+                        {s.badge.count > 99 ? '99+' : s.badge.count}
+                      </span>
+                    ) : null}
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+        {nav.sheetFooter && <div className={cx(more.length > 0 && 'border-t border-border pt-3')}>{nav.sheetFooter}</div>}
+      </BottomSheet>
+    </>
   )
 }

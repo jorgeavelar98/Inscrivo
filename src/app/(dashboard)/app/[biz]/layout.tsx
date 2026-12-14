@@ -1,4 +1,4 @@
-import type { Metadata } from 'next'
+import type { Metadata, Viewport } from 'next'
 import { getBusinessContext, getMemberships } from '@/lib/auth/access'
 import { DASHBOARD_NAV } from '@/components/dashboard/nav'
 import { DashboardShell } from '@/components/dashboard/DashboardShell'
@@ -11,6 +11,12 @@ import { OPS_HOME } from '@/lib/operator-access'
 import { hasPermission } from '@/lib/rbac'
 import { countPendingBookings, getBookingOffers } from '@/lib/booking/dashboard'
 import { meetsNeed } from '@/lib/booking/offers'
+
+/**
+ * Draw under the iPhone's rounded corners and home indicator, so the bottom tab bar sits flush
+ * with the screen edge; the shell pads by env(safe-area-inset-*) itself (AppShell's bottomNav).
+ */
+export const viewport: Viewport = { viewportFit: 'cover' }
 
 /** Tabs read "Catalog · <business>", with the business's logo as the icon. */
 export async function generateMetadata({ params }: LayoutProps<'/app/[biz]'>): Promise<Metadata> {

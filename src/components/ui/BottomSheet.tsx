@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { cx } from './cx'
 import { Icon } from './Icon'
+import { useCloseOnBack } from './useCloseOnBack'
 
 /**
  * A panel that slides up from the bottom on phones and sits centered on larger screens. Built on
@@ -40,6 +41,8 @@ export function BottomSheet({
     }
   }, [open])
 
+  useCloseOnBack(open, onClose)
+
   return (
     <dialog
       ref={ref}
@@ -61,7 +64,7 @@ export function BottomSheet({
         <>
           <div className="flex shrink-0 items-start justify-between gap-4 px-6 pb-2 pt-5">
             <h2 id={titleId} className="text-lg font-bold">{title}</h2>
-            <button type="button" onClick={onClose} aria-label={closeLabel} className="-m-2 rounded-full p-2 opacity-60 hover:opacity-100">
+            <button type="button" onClick={onClose} aria-label={closeLabel} className="-m-2.5 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full opacity-60 hover:opacity-100">
               <Icon name="x" className="h-5 w-5" />
             </button>
           </div>

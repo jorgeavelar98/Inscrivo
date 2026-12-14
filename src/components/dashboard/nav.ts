@@ -32,3 +32,25 @@ export const DASHBOARD_NAV: NavEntry[] = [
   { path: '/website', icon: 'palette', label: (m) => m.nav.website, permission: 'website:write' },
   { path: '/settings', icon: 'settings', label: (m) => m.nav.settings, permission: 'team:manage' },
 ]
+
+/** Most bottom-bar tabs on phones; the rest of the sections go in the More sheet. */
+export const MOBILE_TAB_COUNT = 4
+
+/**
+ * Which sections earn a tab on phones, most important first: the day-to-day work (bookings and
+ * orders, which carry the pending badges), then what changes often. Paths not listed come last.
+ */
+export const MOBILE_TAB_PRIORITY = ['', '/bookings', '/orders', '/catalog', '/website', '/hours', '/staff', '/pickup', '/settings']
+
+/**
+ * Splits the sections a member can open (DASHBOARD_NAV paths, already filtered) into bottom-bar
+ * tabs and the More sheet. Both keep the sidebar's order, so tabs read like the sidebar's top.
+ */
+export function mobileNavSplit(paths: string[]): { tabs: string[]; more: string[] } {
+  const rank = (path: string) => {
+    const i = MOBILE_TAB_PRIORITY.indexOf(path)
+    return i === -1 ? MOBILE_TAB_PRIORITY.length : i
+  }
+  const chosen = new Set([...paths].sort((a, b) => rank(a) - rank(b)).slice(0, MOBILE_TAB_COUNT))
+  return { tabs: paths.filter((p) => chosen.has(p)), more: paths.filter((p) => !chosen.has(p)) }
+}

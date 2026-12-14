@@ -2,12 +2,15 @@
 
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { cx } from './cx'
+import { Icon } from './Icon'
+import { useCloseOnBack } from './useCloseOnBack'
 
 /**
  * A centered dialog over a dimmed backdrop, built on the native <dialog> element: the browser
- * handles focus trapping, Escape and keeping the page behind it inert. Closing by Escape or a
- * click on the backdrop calls `onClose` (not when the parent itself sets `open` to false); the parent owns `open`. Children and `footer` only render
- * while open, so any state inside them starts fresh each time.
+ * handles focus trapping, Escape and keeping the page behind it inert. The X in the header (which
+ * never scrolls away), Escape, a click on the backdrop and the browser's Back button all call
+ * `onClose` (not when the parent itself sets `open` to false); the parent owns `open`. Children
+ * and `footer` only render while open, so any state inside them starts fresh each time.
  */
 export function Modal({
   open,
@@ -15,6 +18,7 @@ export function Modal({
   title,
   description,
   footer,
+  closeLabel = 'Close',
   className,
   children,
 }: {
@@ -25,6 +29,8 @@ export function Modal({
   description?: ReactNode
   /** Buttons along the bottom */
   footer?: ReactNode
+  /** Name of the X button; pass m.common.close where messages are available */
+  closeLabel?: string
   className?: string
   children: ReactNode
 }) {
@@ -45,6 +51,8 @@ export function Modal({
       dialog.close()
     }
   }, [open])
+
+  useCloseOnBack(open, onClose)
 
   return (
     <dialog
@@ -67,11 +75,21 @@ export function Modal({
     >
       {open && (
         <>
-          <div className="shrink-0 px-6 pb-2 pt-6">
-            <h2 id={titleId} className="text-lg font-extrabold tracking-tight text-primary">
-              {title}
-            </h2>
-            {description && <p className="mt-0.5 text-sm text-muted">{description}</p>}
+          <div className="flex shrink-0 items-start gap-3 pb-2 pl-6 pr-3 pt-4">
+            <div className="min-w-0 flex-1 pt-2">
+              <h2 id={titleId} className="break-words text-lg font-extrabold tracking-tight text-primary">
+                {title}
+              </h2>
+              {description && <div className="mt-0.5 text-sm text-muted">{description}</div>}
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={closeLabel}
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-neutral-soft hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <Icon name="x" className="h-5 w-5" />
+            </button>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-3">{children}</div>
           {footer && (

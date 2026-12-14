@@ -63,6 +63,7 @@ export function OrderDetail({ order, businessId, timezone, depositRule, canManag
   return (
     <>
       <Modal
+        closeLabel={m.common.close}
         open={!pricing}
         onClose={onClose}
         title={order.customer.name}
@@ -169,6 +170,7 @@ function PriceDialog({ order, businessId, depositRule, onCancel, onDone }: {
 
   return (
     <Modal
+      closeLabel={m.common.close}
       open
       onClose={onCancel}
       title={o.priceTitle}

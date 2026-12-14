@@ -120,6 +120,7 @@ export const en = {
     addBusiness: 'Add a business',
     openMenu: 'Open menu',
     sections: 'Dashboard sections',
+    more: 'More',
   },
   bookingStatus: {
     awaiting_payment: 'Awaiting payment',
@@ -397,6 +398,7 @@ export const en = {
     heroHint: 'A wide photo of your work or space (at least 1600px wide).',
     removeImage: 'Remove image',
     livePreview: 'Live preview',
+    previewDesktopOnly: 'The live preview shows on a larger screen. To see your site as customers do, tap Preview site.',
     sectionIdentity: 'About your business',
     sectionIdentityHint: 'Shown on your home and about pages.',
     tagline: 'Tagline',

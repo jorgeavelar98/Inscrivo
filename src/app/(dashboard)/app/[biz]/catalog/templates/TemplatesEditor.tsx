@@ -100,6 +100,7 @@ export function TemplatesEditor({ businessId, templates, showDuration }: { busin
       )}
 
       <Modal
+        closeLabel={m.common.close}
         open={editing !== null}
         onClose={() => setEditing(null)}
         title={editing?.templateId ? c.editTemplate : c.newTemplate}

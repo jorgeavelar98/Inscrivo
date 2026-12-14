@@ -39,6 +39,7 @@ One Next.js app serves the marketing site, the owner dashboard, the operator con
 - **Email:** build with `renderEmail()` (`src/lib/email/render.ts`, business-branded layout) and send with `sendEmail()` (`src/lib/email/send.ts`, best effort, logs instead of sending without `RESEND_API_KEY`).
 - **Secret links:** `generateToken()` / `hashToken()` from `src/lib/tokens.ts`; store only the hash.
 - **Team:** invites, roles and removal live in `src/lib/team/` (rules in `rules.ts`, tested). Settings → Team is at `/[biz]/settings/team`; invite links open `app.<root>/invite/<token>`.
+- **Phones:** the dashboard's nav is a bottom tab bar (`AppShell`'s `bottomNav`; `mobileNavSplit` in `nav.ts` picks the 4 tabs, the rest go in More). Fixed or sticky bottom elements offset by `var(--bottom-nav)` (see `SaveBar`, `Toast`). `Modal` and `BottomSheet` always show an X and close on the browser's Back button (`useCloseOnBack`). Grid columns that hold long text need `grid-cols-1`/`min-w-0`, or the page scrolls sideways on phones.
 - **Dashboard nav:** add entries to `DASHBOARD_NAV` in `src/components/dashboard/nav.ts`, with a permission from `src/lib/rbac.ts`, an optional entitlement from `src/lib/entitlements.ts`, and an optional `needs` (`meetsNeed` in `src/lib/booking/offers.ts`) for pages that only apply to businesses offering something (Staff and Booking rules need an appointment service). Guard the page itself the same way, not just the nav.
 - **Server actions:**
   - Put them in `src/lib/<domain>/actions.ts` with `'use server'`.
@@ -80,6 +81,7 @@ Migrations are in `supabase/migrations/`. The local stack runs in Docker through
 - `npm run typecheck`: `next typegen` plus `tsc`.
 - `npm test`: Vitest unit tests.
 - `npm run test:db`
+- `npm run test:e2e`: Playwright on 360px and 390px phones and desktop, with the installed Chrome. Needs the local stack with seed data; reuses a running `npm run dev`.
 - `npm run db:start`
 - `npm run db:reset`: runs the migrations and `supabase/seed.sql`, which creates `owner@example.com` and the `test-nails` business. Sign-in codes show up in Mailpit at http://127.0.0.1:54324.
 - `npm run db:types`

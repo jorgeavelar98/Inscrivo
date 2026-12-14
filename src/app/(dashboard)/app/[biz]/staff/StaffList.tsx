@@ -75,7 +75,7 @@ export function StaffList({ businessId, slug, staff, limit }: { businessId: stri
           )
         })}
       </Card>
-      <Modal open={adding} onClose={() => setAdding(false)} title={s.newTitle}>
+      <Modal closeLabel={m.common.close} open={adding} onClose={() => setAdding(false)} title={s.newTitle}>
         <AddStaffForm businessId={businessId} slug={slug} onDone={() => setAdding(false)} />
       </Modal>
     </div>

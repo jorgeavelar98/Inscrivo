@@ -45,6 +45,49 @@
   --color-highlight-soft: #f6e7c2;
   --color-neutral: #586660;
   --color-neutral-soft: #eeede6;
+
+  /* Height of the dashboard's bottom tab bar on phones (0 without one); pages pad by it */
+  --bottom-nav: 0px;
+}
+
+/*
+ * The dashboard's bottom tab bar (AppShell's bottomNav) shows below lg. Its height includes the
+ * iPhone home indicator area; content, the Save bar and toasts sit above it through --bottom-nav.
+ */
+@media (width < 64rem) {
+  :root:has([data-bottom-nav]) {
+    --bottom-nav: calc(4rem + 1px + env(safe-area-inset-bottom));
+  }
+}
+/*
+ * Side padding of dashboard pages: 1rem on phones, 1.5rem from sm, 2.5rem from lg, and never
+ * less than the safe area, so a phone in landscape (viewport-fit=cover) keeps content clear of
+ * the notch and rounded corners. Use it for anything that spans the page under the app chrome.
+ */
+@utility px-gutter {
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
+  @variant sm {
+    padding-left: max(1.5rem, env(safe-area-inset-left));
+    padding-right: max(1.5rem, env(safe-area-inset-right));
+  }
+  @variant lg {
+    padding-left: 2.5rem;
+    padding-right: 2.5rem;
+  }
+}
+
+/*
+ * While typing on a touch screen the keyboard takes the bottom of the screen: hide the tab bar so
+ * it doesn't sit on top of the keyboard (Android) or cover the field being typed in.
+ */
+@media (width < 64rem) and (pointer: coarse) {
+  :root:has([data-bottom-nav]):has(:is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file'], [type='button'], [type='submit']), textarea, [contenteditable='true']):focus) {
+    --bottom-nav: 0px;
+  }
+  :root:has(:is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file'], [type='button'], [type='submit']), textarea, [contenteditable='true']):focus) [data-bottom-nav] {
+    display: none;
+  }
 }
 
 @theme inline {

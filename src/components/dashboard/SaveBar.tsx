@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/Button'
 export function SaveBar({ pending, disabled, onSave, onDiscard, children }: { pending: boolean; disabled?: boolean; onSave?: () => void; onDiscard?: () => void; children?: ReactNode }) {
   const m = useMessages()
   return (
-    <div className="sticky bottom-4 z-10 mt-6 flex justify-end gap-2">
+    <div className="sticky bottom-[calc(var(--bottom-nav)+1rem)] z-10 mt-6 flex justify-end gap-2">
       {children}
       {onDiscard && (
         <Button onClick={onDiscard} variant="secondary" size="lg" disabled={pending} className="shadow-xl">

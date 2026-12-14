@@ -68,6 +68,7 @@ export function InviteDialog({ open, onClose, businessId, businessName, roles }:
 
   return (
     <Modal
+      closeLabel={m.common.close}
       open={open}
       onClose={close}
       title={issued ? t.sentTitle : fmt(t.inviteTitle, { business: businessName })}

@@ -73,7 +73,7 @@ export function HoursEditor({ initial, timezone, title, hint, save: saveWeek, in
             const dayName = m.common.weekdays[weekday]
             const dayIssue = issues.get(weekday)?.get(-1)
             return (
-              <li key={weekday} className="grid gap-3 py-4 first:pt-0 last:pb-0 md:grid-cols-[11rem_1fr] md:gap-6">
+              <li key={weekday} className="grid grid-cols-1 gap-3 py-4 first:pt-0 last:pb-0 md:grid-cols-[11rem_minmax(0,1fr)] md:gap-6">
                 <div className="md:pt-2">
                   <Switch
                     checked={day.open}

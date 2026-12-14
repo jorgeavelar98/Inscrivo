@@ -90,7 +90,7 @@ export function ListEditor<T>({
           {items.map((item, index) => {
             const label = itemLabel(item, index)
             return (
-              <li key={rowKeys.keys[index]} aria-label={label} className="flex flex-col rounded-2xl border border-border bg-background p-4">
+              <li key={rowKeys.keys[index]} aria-label={label} className="flex min-w-0 flex-col rounded-2xl border border-border bg-background p-4">
                 <div className="mb-3 flex items-center gap-2">
                   <span className="min-w-0 flex-1 truncate text-sm font-semibold text-primary">{label}</span>
                   <MoveButtons

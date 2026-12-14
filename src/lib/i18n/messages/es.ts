@@ -118,6 +118,7 @@ export const es: Messages = {
     addBusiness: 'Agregar un negocio',
     openMenu: 'Abrir menú',
     sections: 'Secciones del panel',
+    more: 'Más',
   },
   bookingStatus: {
     awaiting_payment: 'Esperando pago',
@@ -395,6 +396,7 @@ export const es: Messages = {
     heroHint: 'Una foto amplia de tu trabajo o tu local (mínimo 1600 px de ancho).',
     removeImage: 'Quitar imagen',
     livePreview: 'Vista previa en vivo',
+    previewDesktopOnly: 'La vista previa en vivo se muestra en pantallas más grandes. Para ver tu sitio como lo ven tus clientes, toca Ver sitio.',
     sectionIdentity: 'Sobre tu negocio',
     sectionIdentityHint: 'Aparece en tus páginas de inicio y de información.',
     tagline: 'Eslogan',

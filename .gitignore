@@ -43,3 +43,8 @@ next-env.d.ts
 
 # Claude Code
 .claude/
+
+# Playwright (npm run test:e2e)
+/tests/e2e/.auth/
+/test-results/
+/playwright-report/

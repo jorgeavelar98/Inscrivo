@@ -17,8 +17,8 @@ export function PoliciesAgree({ policies, accepted, setAccepted }: { policies: P
       <div className="space-y-3">
         {policies.map((p) => (
           <div key={p.title} className="rounded-xl border border-site-border bg-site-surface px-4 py-3">
-            <p className="font-semibold">{p.title}</p>
-            <p className="mt-1 whitespace-pre-line text-sm text-site-muted">{p.body}</p>
+            <p className="font-semibold [overflow-wrap:anywhere]">{p.title}</p>
+            <p className="mt-1 whitespace-pre-line text-sm text-site-muted [overflow-wrap:anywhere]">{p.body}</p>
           </div>
         ))}
       </div>

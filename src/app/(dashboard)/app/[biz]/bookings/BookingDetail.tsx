@@ -60,6 +60,7 @@ export function BookingDetail({ booking, businessId, timezone, canManage, canCan
 
   return (
     <Modal
+      closeLabel={m.common.close}
       open
       onClose={onClose}
       title={booking.customer.name}

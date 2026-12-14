@@ -4,6 +4,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { brandCssVars } from '@/lib/branding/css'
 import { applySiteDraft, type PreviewMessage, type SiteDraft } from '@/lib/site/preview'
 import { useMessages } from '@/lib/i18n/provider'
+import { Icon } from '@/components/ui/Icon'
+import { useMediaQuery } from '@/components/ui/useMediaQuery'
 import type { SiteData } from '@/components/site/pages'
 
 type Message = PreviewMessage<SiteData>
@@ -22,9 +24,17 @@ export function usePreviewDraft(draft: SiteDraft, page: string) {
   useEffect(() => preview?.setPage(page), [preview, page])
 }
 
-/** The Website tabs' frame: the open tab beside a phone showing the site with its unsaved edits. */
+/** Wide enough for the phone to sit beside the editor (Tailwind's xl) */
+const SIDE_BY_SIDE = '(min-width: 80rem)'
+
+/**
+ * The Website tabs' frame: the open tab beside a phone showing the site with its unsaved edits.
+ * Desktop only: on smaller screens the phone (and its iframe) isn't mounted at all, and a note
+ * points to the Preview site button, which opens the real site.
+ */
 export function WebsitePreview({ site, children }: { site: SiteData; children: ReactNode }) {
   const m = useMessages()
+  const wide = useMediaQuery(SIDE_BY_SIDE)
   const [draft, setDraft] = useState<SiteDraft | null>(null)
   const [page, setPage] = useState('/')
   const api = useMemo(() => ({ setDraft, setPage }), [])
@@ -32,12 +42,19 @@ export function WebsitePreview({ site, children }: { site: SiteData; children: R
 
   return (
     <PreviewContext.Provider value={api}>
+      {/* CSS decides the note's visibility, so it doesn't flash on desktop before the query runs */}
+      <p className="mb-6 flex items-start gap-2 rounded-xl bg-neutral-soft px-4 py-3 text-sm text-muted xl:hidden">
+        <Icon name="external" className="mt-0.5 h-4 w-4 shrink-0" />
+        {m.website.previewDesktopOnly}
+      </p>
       <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="min-w-0">{children}</div>
-        <div className="xl:sticky xl:top-10 xl:self-start">
-          <p className="mb-2 text-center text-xs font-semibold uppercase tracking-wider text-muted xl:text-left">{m.website.livePreview}</p>
-          <Phone data={data} page={page} title={m.website.livePreview} />
-        </div>
+        {wide && (
+          <div className="sticky top-10 self-start">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">{m.website.livePreview}</p>
+            <Phone data={data} page={page} title={m.website.livePreview} />
+          </div>
+        )}
       </div>
     </PreviewContext.Provider>
   )
@@ -66,7 +83,7 @@ function Phone({ data, page, title }: { data: SiteData; page: string; title: str
 
   return (
     // Phone proportions (9:19.5) at the column's width, shrunk to fit the window when it is shorter
-    <div className="mx-auto aspect-[9/19.5] w-[min(100%,22.5rem,calc((100dvh_-_6rem)*9/19.5))] rounded-[2.75rem] bg-primary p-2.5 shadow-2xl ring-1 ring-primary-light xl:w-[min(100%,calc((100dvh_-_6rem)*9/19.5))]">
+    <div className="mx-auto aspect-[9/19.5] w-[min(100%,calc((100dvh_-_6rem)*9/19.5))] rounded-[2.75rem] bg-primary p-2.5 shadow-2xl ring-1 ring-primary-light">
       <div style={brandCssVars(data.business.brand) as CSSProperties} className="flex h-full flex-col overflow-hidden rounded-[2.25rem] bg-site-bg text-site-text">
         {/* Status bar and camera */}
         <div aria-hidden="true" className="relative flex h-9 shrink-0 items-center justify-between px-7 text-xs font-semibold">

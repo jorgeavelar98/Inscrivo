@@ -118,12 +118,14 @@ export function FormSection({
   className?: string
 }) {
   return (
-    <section className={cx('grid gap-6 border-b border-border py-8 first:pt-0 last:border-0 md:grid-cols-3', className)}>
-      <div>
+    // grid-cols-1 (minmax(0, 1fr)) and min-w-0: content that can't wrap (a long title in a
+    // truncated row) is clipped or wrapped inside the column instead of widening the page on phones
+    <section className={cx('grid grid-cols-1 gap-6 border-b border-border py-8 first:pt-0 last:border-0 md:grid-cols-3', className)}>
+      <div className="min-w-0">
         <h2 className="font-bold text-primary">{title}</h2>
         {description && <p className="mt-1 text-sm text-muted">{description}</p>}
       </div>
-      <div className="flex flex-col gap-5 md:col-span-2">{children}</div>
+      <div className="flex min-w-0 flex-col gap-5 md:col-span-2">{children}</div>
     </section>
   )
 }

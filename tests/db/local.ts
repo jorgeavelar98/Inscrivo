@@ -8,7 +8,7 @@ import type { Database } from '@/lib/db/types'
 
 let cached: Record<string, string> | null = null
 
-export function localEnv(): { url: string; publishableKey: string; secretKey: string; dbUrl: string } {
+export function localEnv(): { url: string; publishableKey: string; secretKey: string; dbUrl: string; mailpitUrl: string } {
   cached ??= Object.fromEntries(
     execSync('npx supabase status -o env', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
       .split('\n')
@@ -22,6 +22,7 @@ export function localEnv(): { url: string; publishableKey: string; secretKey: st
     publishableKey: cached.PUBLISHABLE_KEY || cached.ANON_KEY,
     secretKey: cached.SECRET_KEY || cached.SERVICE_ROLE_KEY,
     dbUrl: cached.DB_URL,
+    mailpitUrl: cached.MAILPIT_URL || 'http://127.0.0.1:54324',
   }
   if (!/^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(env.url ?? '') || !/@(127\.0\.0\.1|localhost):/.test(env.dbUrl ?? '')) {
     throw new Error('Database tests only run against the local Supabase stack (npm run db:start)')

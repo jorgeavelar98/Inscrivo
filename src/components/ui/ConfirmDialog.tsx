@@ -30,6 +30,7 @@ export function ConfirmDialog({
 }) {
   return (
     <Modal
+      closeLabel={cancelLabel}
       open={open}
       onClose={busy ? () => {} : onClose}
       title={title}

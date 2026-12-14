@@ -11,12 +11,13 @@ import { fmt } from '@/lib/i18n/locale'
 import { PLATFORM, marketingUrl } from '@/lib/brand'
 import { BusinessSwitcher, type SwitcherBusiness } from './BusinessSwitcher'
 import { LanguageSwitch } from './LanguageSwitch'
-import { DASHBOARD_NAV } from './nav'
+import { DASHBOARD_NAV, mobileNavSplit } from './nav'
 
 /**
  * The owner dashboard frame, presented as the business's own product: its logo, name and colors
  * in the chrome (see src/lib/branding/chrome.ts). Nav entries arrive pre-filtered (by permission
- * and entitlement) from the server.
+ * and entitlement) from the server. On phones the sections are a bottom tab bar (mobileNavSplit
+ * picks the tabs) with the rest, the site link, language and sign out in its More sheet.
  */
 export function DashboardShell({
   business,
@@ -55,7 +56,9 @@ export function DashboardShell({
   children: ReactNode
 }) {
   const m = useMessages()
-  const sections = DASHBOARD_NAV.filter((e) => allowedPaths.includes(e.path)).map((e) => ({
+  const entries = DASHBOARD_NAV.filter((e) => allowedPaths.includes(e.path))
+  const tabs = mobileNavSplit(entries.map((e) => e.path)).tabs.map((path) => `/${business.slug}${path}`)
+  const sections = entries.map((e) => ({
     href: `/${business.slug}${e.path}`,
     label: e.label(m, vertical),
     icon: e.icon,
@@ -65,6 +68,14 @@ export function DashboardShell({
       : e.path === '/orders' && pendingOrders ? { count: pendingOrders, label: fmt(m.orders.pendingCount, { n: pendingOrders }) }
       : undefined,
   }))
+
+  const credit = (hover: string) =>
+    showCredit && (
+      <a href={marketingUrl('/')} target="_blank" rel="noreferrer" className={hover}>
+        {m.common.poweredBy} <span className="font-semibold">{PLATFORM.name}</span>
+      </a>
+    )
+  const sheetRow = 'flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-base font-medium text-foreground transition-colors hover:bg-neutral-soft/60'
 
   return (
     <>
@@ -79,16 +90,48 @@ export function DashboardShell({
         sidebar: <BusinessSwitcher current={business} businesses={businesses} />,
         mobile: <BusinessSwitcher current={business} businesses={businesses} compact />,
       }}
-      credit={
-        showCredit && (
-          <a href={marketingUrl('/')} target="_blank" rel="noreferrer" className="hover:text-chrome-fg">
-            {m.common.poweredBy} <span className="font-semibold">{PLATFORM.name}</span>
+      credit={credit('hover:text-chrome-fg')}
+      bottomNav={{
+        tabs,
+        moreLabel: m.nav.more,
+        closeLabel: m.common.close,
+        topAction: (
+          <a
+            href={siteUrl}
+            target="_blank"
+            rel="noreferrer"
+            aria-label={m.nav.viewSite}
+            className="inline-flex h-11 w-11 items-center justify-center rounded-full text-chrome-fg/80 transition-colors hover:bg-chrome-fg/10 hover:text-chrome-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-chrome-accent"
+          >
+            <Icon name="external" className="h-5 w-5" />
           </a>
-        )
-      }
+        ),
+        sheetFooter: (
+          <div className="-mx-2 space-y-0.5">
+            <a href={siteUrl} target="_blank" rel="noreferrer" className={sheetRow}>
+              <Icon name="external" className="h-5 w-5 text-muted" />
+              {m.nav.viewSite}
+            </a>
+            <div className="flex min-h-12 items-center justify-between gap-3 px-3">
+              <span className="flex items-center gap-3 text-base font-medium">
+                <Icon name="globe" className="h-5 w-5 text-muted" />
+                {m.common.language}
+              </span>
+              <LanguageSwitch size="lg" />
+            </div>
+            <form action={signOut}>
+              <button type="submit" className={sheetRow}>
+                <Icon name="logout" className="h-5 w-5 text-muted" />
+                {m.auth.signOut}
+              </button>
+            </form>
+            {showCredit && <p className="px-3 pt-3 text-sm text-muted">{credit('hover:text-primary')}</p>}
+          </div>
+        ),
+      }}
       banner={
         via === 'operator' && (
-          <div role="status" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-warning/30 bg-warning-soft px-4 py-2.5 text-sm text-warning sm:px-6 lg:px-10">
+          <div role="status" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-warning/30 bg-warning-soft px-gutter py-2.5 text-sm text-warning">
             <span className="flex items-center gap-2">
               <Icon name="lock" className="h-4 w-4 shrink-0" />
               {fmt(m.support.banner, { business: business.name, platform: PLATFORM.name })}

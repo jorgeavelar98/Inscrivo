@@ -138,7 +138,7 @@ export function TeamManager({ businessId, businessName, actor, team }: { busines
 
       {roles.length > 0 && <InviteDialog open={inviting} onClose={() => setInviting(false)} businessId={businessId} businessName={businessName} roles={roles} />}
 
-      <Modal open={issued !== null} onClose={() => setIssued(null)} title={t.sentTitle} footer={<Button variant="dark" onClick={() => setIssued(null)}>{m.common.done}</Button>}>
+      <Modal closeLabel={m.common.close} open={issued !== null} onClose={() => setIssued(null)} title={t.sentTitle} footer={<Button variant="dark" onClick={() => setIssued(null)}>{m.common.done}</Button>}>
         {issued && <InviteLinkPanel invite={issued} />}
       </Modal>
 
