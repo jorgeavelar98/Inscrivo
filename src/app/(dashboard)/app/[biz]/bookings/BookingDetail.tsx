@@ -39,7 +39,7 @@ export function BookingDetail({ booking, businessId, timezone, canManage, canCan
 }) {
   const { m, locale } = useTranslation()
   const b = m.bookings
-  const { run, pending } = useActionRunner()
+  const { run, pending, running } = useActionRunner()
   const [message, setMessage] = useState('')
   const actions = ownerActions({ status: booking.status, type: 'appointment', payment: booking.payment }).filter((a) =>
     a === 'cancel' || a === 'reopen' ? canCancel : canManage,
@@ -48,6 +48,7 @@ export function BookingDetail({ booking, businessId, timezone, canManage, canCan
 
   function act(action: OwnerAction) {
     run(() => transitionBooking({ businessId, bookingId: booking.id, action, expectedStatus: booking.status, message: message.trim() || null }), {
+      key: action,
       onSuccess: (r) => {
         setMessage('')
         if (!['confirmed', 'pending'].includes(r.status)) onClose()
@@ -69,7 +70,7 @@ export function BookingDetail({ booking, businessId, timezone, canManage, canCan
         actions.length > 0 && (
           <div className="flex w-full flex-wrap justify-end gap-2">
             {actions.map((a) => (
-              <Button key={a} size="sm" variant={DANGER.includes(a) ? 'secondary' : 'dark'} disabled={pending} onClick={() => act(a)}>
+              <Button key={a} size="sm" variant={DANGER.includes(a) ? 'secondary' : 'dark'} loading={running === a} disabled={pending} onClick={() => act(a)}>
                 {b.actions[a]}
               </Button>
             ))}

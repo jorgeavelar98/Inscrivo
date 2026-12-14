@@ -1,7 +1,5 @@
 'use client'
 
-import Link from 'next/link'
-import { usePathname, useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
 import { useTranslation } from '@/lib/i18n/provider'
 import { fmt } from '@/lib/i18n/locale'
@@ -15,6 +13,10 @@ import { Card } from '@/components/ui/Card'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
 import { SegmentedControl } from '@/components/ui/SegmentedControl'
+import { Tabs } from '@/components/ui/Tabs'
+import { NavigationScope, NavLink, PendingContent } from '@/components/ui/navigation'
+import { ListSkeleton } from '@/components/ui/PageSkeleton'
+import { useSearchState } from '@/components/ui/useSearchState'
 import { buttonClasses } from '@/components/ui/Button'
 import { cx } from '@/components/ui/cx'
 import { BookingDetail } from './BookingDetail'
@@ -34,8 +36,7 @@ interface ScheduleInfo {
   end: string
 }
 
-/** Bookings → list (by filter), day (a column per staff member) or week (a column per day). */
-export function BookingsView(props: {
+type BookingsViewProps = {
   businessId: string
   timezone: string
   view: BookingsViewKind
@@ -50,53 +51,56 @@ export function BookingsView(props: {
   schedules: ScheduleInfo[]
   canManage: boolean
   canCancel: boolean
-}) {
+}
+
+const FILTERS = ['upcoming', 'pending', 'past', 'canceled'] as const
+
+/** The list keeps its filter, the calendars their date; each falls back to its default otherwise */
+const bookingsKeys = (next: { view: string }) => (next.view === 'list' ? (['view', 'filter'] as const) : (['view', 'date'] as const))
+
+/**
+ * Bookings → list (by filter), day (a column per staff member) or week (a column per day). Views,
+ * filters and dates switch at once; the bookings below show a skeleton until the server sends them.
+ */
+export function BookingsView(props: BookingsViewProps) {
+  return (
+    <NavigationScope>
+      <Bookings {...props} />
+    </NavigationScope>
+  )
+}
+
+function Bookings(props: BookingsViewProps) {
   const { m, locale } = useTranslation()
   const b = m.bookings
-  const router = useRouter()
-  const pathname = usePathname()
   const [openId, setOpenId] = useState<string | null>(null)
   const open = props.bookings.find((x) => x.id === openId) ?? null
-
-  const href = (params: Record<string, string>) => {
-    const sp = new URLSearchParams({ view: props.view, ...(props.view === 'list' ? { filter: props.filter } : { date: props.date }), ...params })
-    return `${pathname}?${sp}`
-  }
-  const step = props.view === 'week' ? 7 : 1
+  // The controls follow a tapped value at once; the content below follows the server (props)
+  const { state, set, hrefFor } = useSearchState({ view: props.view, filter: props.filter, date: props.date }, bookingsKeys)
+  const step = state.view === 'week' ? 7 : 1
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SegmentedControl
           label={b.title}
-          value={props.view}
-          onChange={(view) => router.push(href({ view, ...(view === 'list' ? { filter: props.filter } : { date: props.date }) }))}
+          value={state.view as BookingsViewKind}
+          onChange={(view) => set({ view })}
           options={(['list', 'day', 'week'] as const).map((v) => ({ value: v, label: b.views[v] }))}
         />
-        {props.view === 'list' ? (
-          <div className="flex flex-wrap gap-1.5">
-            {(['upcoming', 'pending', 'past', 'canceled'] as const).map((f) => (
-              <Link
-                key={f}
-                href={href({ filter: f })}
-                aria-current={props.filter === f ? 'page' : undefined}
-                className={cx(
-                  'inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold transition-colors',
-                  props.filter === f ? 'bg-primary text-white' : 'bg-white text-muted ring-1 ring-border hover:text-primary',
-                )}
-              >
-                {b.filters[f]}
-                {f === 'pending' && props.pending > 0 && (
-                  <span className={cx('rounded-full px-1.5 text-xs', props.filter === f ? 'bg-white/20' : 'bg-warning-soft text-warning')}>{props.pending}</span>
-                )}
-              </Link>
-            ))}
-          </div>
+        {state.view === 'list' ? (
+          <Tabs
+            variant="chips"
+            label={b.title}
+            value={state.filter as ListFilter}
+            hrefFor={(filter) => hrefFor({ filter })}
+            items={FILTERS.map((f) => ({ value: f, label: b.filters[f], ...(f === 'pending' && props.pending > 0 ? { count: props.pending, countTone: 'warning' as const } : {}) }))}
+          />
         ) : (
           <div className="flex items-center gap-2">
-            <Link href={href({ date: props.today })} className={buttonClasses({ variant: 'secondary', size: 'sm' })}>{b.today}</Link>
-            <IconButton label={b.previous} icon="chevronLeft" onClick={() => router.push(href({ date: addDays(props.date, -step) }))} />
-            <IconButton label={b.next} icon="chevronRight" onClick={() => router.push(href({ date: addDays(props.date, step) }))} />
+            <NavLink href={hrefFor({ date: props.today })} className={buttonClasses({ variant: 'secondary', size: 'sm' })}>{b.today}</NavLink>
+            <IconButton label={b.previous} icon="chevronLeft" onClick={() => set({ date: addDays(state.date as LocalDate, -step) })} />
+            <IconButton label={b.next} icon="chevronRight" onClick={() => set({ date: addDays(state.date as LocalDate, step) })} />
             <span className="ml-1 text-sm font-semibold text-primary">
               {props.from === props.to ? formatDay(props.from, locale) : `${formatDay(props.from, locale)} – ${formatDay(props.to, locale)}`}
             </span>
@@ -104,13 +108,15 @@ export function BookingsView(props: {
         )}
       </div>
 
-      {props.view === 'list' && <BookingList bookings={props.bookings} timezone={props.timezone} onOpen={setOpenId} />}
-      {props.view === 'day' && (
-        <DayCalendar date={props.date} timezone={props.timezone} bookings={props.bookings} staff={props.staff} schedules={props.schedules} onOpen={setOpenId} />
-      )}
-      {props.view === 'week' && (
-        <WeekCalendar from={props.from} to={props.to} today={props.today} timezone={props.timezone} bookings={props.bookings} schedules={props.schedules} onOpen={setOpenId} />
-      )}
+      <PendingContent fallback={<ListSkeleton />}>
+        {props.view === 'list' && <BookingList bookings={props.bookings} timezone={props.timezone} onOpen={setOpenId} />}
+        {props.view === 'day' && (
+          <DayCalendar date={props.date} timezone={props.timezone} bookings={props.bookings} staff={props.staff} schedules={props.schedules} onOpen={setOpenId} />
+        )}
+        {props.view === 'week' && (
+          <WeekCalendar from={props.from} to={props.to} today={props.today} timezone={props.timezone} bookings={props.bookings} schedules={props.schedules} onOpen={setOpenId} />
+        )}
+      </PendingContent>
 
       {open && (
         <BookingDetail

@@ -1,8 +1,7 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { NavLink, useNavigation } from '@/components/ui/navigation'
 import { createStaff, reorderStaff } from '@/lib/staff/actions'
 import type { StaffListEntry } from '@/lib/staff/data'
 import { STAFF_LIMITS } from '@/lib/staff/model'
@@ -60,9 +59,9 @@ export function StaffList({ businessId, slug, staff, limit }: { businessId: stri
                 </span>
               )}
               <div className="min-w-0 flex-1">
-                <Link href={`/${slug}/staff/${p.id}`} className="font-semibold text-foreground hover:underline" aria-label={fmt(s.edit, { name: p.name })}>
+                <NavLink href={`/${slug}/staff/${p.id}`} className="font-semibold text-foreground hover:underline" aria-label={fmt(s.edit, { name: p.name })}>
                   {p.name}
-                </Link>
+                </NavLink>
                 <div className="mt-1 flex flex-wrap gap-1.5">
                   {!p.isActive && <Badge tone="neutral">{s.inactive}</Badge>}
                   <Badge tone={p.services ? 'info' : 'warning'}>{p.services ? fmt(s.servicesCount, { n: p.services }) : s.noServices}</Badge>
@@ -84,7 +83,7 @@ export function StaffList({ businessId, slug, staff, limit }: { businessId: stri
 
 function AddStaffForm({ businessId, slug, onDone }: { businessId: string; slug: string; onDone: () => void }) {
   const m = useMessages()
-  const router = useRouter()
+  const { navigate } = useNavigation()
   const [name, setName] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [pending, start] = useTransition()
@@ -96,7 +95,7 @@ function AddStaffForm({ businessId, slug, onDone }: { businessId: string; slug: 
       const result = await createStaff({ businessId, name })
       if (!result.ok) return setError(m.errors[result.error])
       onDone()
-      router.push(`/${slug}/staff/${result.data.id}`)
+      navigate(`/${slug}/staff/${result.data.id}`)
     })
   }
 

@@ -1,8 +1,7 @@
 'use client'
 
-import Link from 'next/link'
+import { NavLink, useNavigation } from '@/components/ui/navigation'
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { useTranslation } from '@/lib/i18n/provider'
 import { fmt } from '@/lib/i18n/locale'
 import { mediaUrl } from '@/lib/media'
@@ -45,7 +44,7 @@ export function CatalogBoard({
 }) {
   const { m, locale } = useTranslation()
   const c = m.catalog
-  const router = useRouter()
+  const { navigate } = useNavigation()
   const runner = useActionRunner()
   const pending = runner.pending
 
@@ -132,7 +131,7 @@ export function CatalogBoard({
                         label={fmt(c.actionsFor, { name: cat.name })}
                         items={[
                           { label: m.common.edit, icon: 'edit', onSelect: () => setEditing(cat) },
-                          { label: c.addItem, icon: 'plus', onSelect: () => router.push(newItemHref(cat.id)) },
+                          { label: c.addItem, icon: 'plus', onSelect: () => navigate(newItemHref(cat.id)) },
                           { label: c.deleteCategory, icon: 'trash', danger: true, onSelect: () => setDeleting(cat) },
                         ]}
                       />
@@ -227,13 +226,13 @@ function ItemRow({
 }) {
   const { m } = useTranslation()
   const c = m.catalog
-  const router = useRouter()
+  const { navigate } = useNavigation()
   const cover = mediaUrl(item.photos[0]?.path)
   const duration = item.bookingMode === 'appointment' ? durationLabel(item.durationMin, m) : null
 
   return (
     <li className="flex items-center gap-3 px-4 py-3 sm:px-5">
-      <Link href={href} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+      <NavLink href={href} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
         <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-neutral-soft text-muted">
           {cover ? (
             // eslint-disable-next-line @next/next/no-img-element -- owner uploads; thumbnails
@@ -253,7 +252,7 @@ function ItemRow({
             {[priceLabel(item, m, locale), duration, c.bookingModes[item.bookingMode]].filter(Boolean).join(' · ')}
           </span>
         </span>
-      </Link>
+      </NavLink>
       <MoveButtons
         onMove={onMove}
         canUp={canUp}
@@ -266,7 +265,7 @@ function ItemRow({
       <ActionMenu
         label={fmt(c.actionsFor, { name: item.name })}
         items={[
-          { label: m.common.edit, icon: 'edit', onSelect: () => router.push(href) },
+          { label: m.common.edit, icon: 'edit', onSelect: () => navigate(href) },
           // On phones the move buttons live in this menu to keep rows roomy
           ...(canUp ? [{ label: c.moveUp, icon: 'arrowUp' as const, onSelect: () => onMove(-1) }] : []),
           ...(canDown ? [{ label: c.moveDown, icon: 'arrowDown' as const, onSelect: () => onMove(1) }] : []),

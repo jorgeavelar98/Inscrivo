@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import { NavLink } from '@/components/ui/navigation'
 import { getMessages } from '@/lib/i18n/server'
 import { marketingUrl } from '@/lib/brand'
 import { Wordmark } from '@/components/ui/Wordmark'
@@ -11,7 +11,7 @@ export default async function NotFound() {
       <Wordmark className="text-2xl" />
       <h1 className="mt-8 text-3xl font-extrabold tracking-tight text-primary">{m.errors.notFoundTitle}</h1>
       <p className="mt-2 max-w-md text-muted">{m.errors.notFoundBody}</p>
-      <Link href={marketingUrl('/')} className="mt-8 font-semibold text-accent-dark underline-offset-4 hover:underline">{marketingUrl('/').replace(/^https?:\/\//, '').replace(/\/$/, '')}</Link>
+      <NavLink href={marketingUrl('/')} className="mt-8 font-semibold text-accent-dark underline-offset-4 hover:underline">{marketingUrl('/').replace(/^https?:\/\//, '').replace(/\/$/, '')}</NavLink>
     </main>
   )
 }

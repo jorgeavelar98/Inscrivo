@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { NavLink } from "@/components/ui/navigation";
 import type { ReactNode } from "react";
 import { buttonClasses, type ButtonVariant } from "@/components/ui/Button";
 import { cx } from "@/components/ui/cx";
@@ -22,8 +22,8 @@ export function CtaButton({
   className?: string;
 }) {
   return (
-    <Link href={href} className={cx(buttonClasses({ variant, size: "lg" }), className)}>
+    <NavLink href={href} className={cx(buttonClasses({ variant, size: "lg" }), className)}>
       {children}
-    </Link>
+    </NavLink>
   );
 }

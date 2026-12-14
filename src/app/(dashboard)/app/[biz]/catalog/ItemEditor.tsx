@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import { NavLink } from '@/components/ui/navigation'
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { useMessages } from '@/lib/i18n/provider'
@@ -103,10 +103,10 @@ export function ItemEditor({
   return (
     <form onSubmit={save} noValidate>
       <div className="mb-6">
-        <Link href={back} className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted hover:text-primary">
+        <NavLink href={back} className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted hover:text-primary">
           <Icon name="arrowLeft" className="h-4 w-4" />
           {c.backToCatalog}
-        </Link>
+        </NavLink>
         <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-primary">{itemId ? c.editItem : c.newItem}</h1>
       </div>
 
@@ -264,7 +264,7 @@ export function ItemEditor({
       </Card>
 
       <SaveBar pending={pending}>
-        <Link href={back} className={buttonClasses({ variant: 'secondary', size: 'lg' }) + ' shadow-xl'}>{m.common.cancel}</Link>
+        <NavLink href={back} className={buttonClasses({ variant: 'secondary', size: 'lg' }) + ' shadow-xl'}>{m.common.cancel}</NavLink>
       </SaveBar>
     </form>
   )

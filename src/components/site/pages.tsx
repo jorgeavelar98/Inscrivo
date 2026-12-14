@@ -16,6 +16,8 @@ import { getPrimaryAction, getSiteNav } from '@/lib/site/nav'
 import { mediaUrl } from '@/lib/media'
 import { fmt } from '@/lib/i18n/locale'
 import { Icon } from '@/components/ui/Icon'
+import { NavigationScope, PendingContent } from '@/components/ui/navigation'
+import { SitePageSkeleton } from './PageSkeleton'
 import { AnnouncementBar } from './AnnouncementBar'
 import { SiteHeader } from './SiteHeader'
 import { SiteFooter } from './SiteFooter'
@@ -32,16 +34,24 @@ export interface SiteData {
   closures: Closure[]
 }
 
-/** The frame of every page: brand variables, announcement, header and footer. */
+/**
+ * The frame of every page: brand variables, announcement, header and footer. A tapped link shows
+ * as current at once and the page area shows a skeleton until the page arrives (client-side, so
+ * tenant routes keep real 404 and redirect status codes; they must not have a loading.tsx).
+ */
 export function SiteShell({ business, catalog, m, children }: { business: Business; catalog: PublicCatalogView; m: Messages; children: ReactNode }) {
   const links = getSiteNav(business, m, catalogNavOptions(catalog))
   const announcement = business.site.announcement
   return (
     <div style={brandCssVars(business.brand) as CSSProperties} className="flex min-h-full flex-1 flex-col bg-site-bg font-body text-site-text">
       {announcement && <AnnouncementBar text={announcement.text} tone={announcement.tone} storageKey={business.id} />}
-      <SiteHeader name={business.name} logoUrl={mediaUrl(business.brand.logo)} links={links} action={getPrimaryAction(business, m, { bookable: catalog.bookable, orderable: catalog.orderable })} />
-      <main className="flex-1">{children}</main>
-      <SiteFooter business={business} links={links} m={m} />
+      <NavigationScope>
+        <SiteHeader name={business.name} logoUrl={mediaUrl(business.brand.logo)} links={links} action={getPrimaryAction(business, m, { bookable: catalog.bookable, orderable: catalog.orderable })} />
+        <main className="flex-1">
+          <PendingContent fallback={<SitePageSkeleton />}>{children}</PendingContent>
+        </main>
+        <SiteFooter business={business} links={links} m={m} />
+      </NavigationScope>
     </div>
   )
 }

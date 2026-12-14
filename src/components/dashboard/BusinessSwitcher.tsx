@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import { NavLink } from '@/components/ui/navigation'
 import { useMessages } from '@/lib/i18n/provider'
 import { usePopover, popoverPanelClasses } from '@/components/ui/Popover'
 import { Icon } from '@/components/ui/Icon'
@@ -49,7 +49,7 @@ export function BusinessSwitcher({ current, businesses, compact = false }: { cur
           <ul className="overflow-y-auto p-1">
             {businesses.map((b) => (
               <li key={b.slug}>
-                <Link
+                <NavLink
                   href={`/${b.slug}`}
                   onClick={() => pop.closeMenu(false)}
                   aria-current={b.slug === current.slug ? 'page' : undefined}
@@ -57,13 +57,13 @@ export function BusinessSwitcher({ current, businesses, compact = false }: { cur
                 >
                   <BusinessMark name={b.name} logoUrl={b.logoUrl} color={b.color} size="sm" nameLines={1} className="flex-1 gap-2" nameClassName="font-medium" />
                   {b.slug === current.slug && <Icon name="check" className="h-4 w-4 shrink-0 text-success" />}
-                </Link>
+                </NavLink>
               </li>
             ))}
             <li className="mt-1 border-t border-border pt-1">
-              <Link href="/onboarding" className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted hover:bg-neutral-soft hover:text-primary">
+              <NavLink href="/onboarding" className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted hover:bg-neutral-soft hover:text-primary">
                 <Icon name="plus" className="h-4 w-4" /> {m.nav.addBusiness}
-              </Link>
+              </NavLink>
             </li>
           </ul>
         )}

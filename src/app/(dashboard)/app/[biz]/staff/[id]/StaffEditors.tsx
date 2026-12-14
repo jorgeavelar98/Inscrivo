@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import Link from 'next/link'
+import { NavLink } from '@/components/ui/navigation'
 import { useRouter } from 'next/navigation'
 import { addStaffTimeOff, removeStaffTimeOff, saveStaffHours, saveStaffServices, updateStaff } from '@/lib/staff/actions'
 import type { StaffDetail } from '@/lib/staff/data'
@@ -132,7 +132,7 @@ function ServicesForm({ businessId, slug, detail }: { businessId: string; slug: 
             </div>
           ) : (
             <Alert tone="info">
-              {s.servicesEmpty} <Link href={`/${slug}/catalog`} className="font-semibold underline">{s.openCatalog}</Link>
+              {s.servicesEmpty} <NavLink href={`/${slug}/catalog`} className="font-semibold underline">{s.openCatalog}</NavLink>
             </Alert>
           )}
         </FormSection>

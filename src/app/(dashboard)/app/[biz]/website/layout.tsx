@@ -6,6 +6,8 @@ import { getSiteUrl } from '@/lib/tenant/resolve'
 import PageHeader from '@/components/ui/PageHeader'
 import { buttonClasses } from '@/components/ui/Button'
 import { Icon } from '@/components/ui/Icon'
+import { NavigationScope } from '@/components/ui/navigation'
+import { SectionContent } from '@/components/dashboard/SectionTabs'
 import { WebsiteTabs } from './WebsiteTabs'
 import { WebsitePreview } from './WebsitePreview'
 
@@ -32,8 +34,16 @@ export default async function WebsiteLayout({ children, params }: LayoutProps<'/
           </a>
         }
       />
-      <WebsiteTabs slug={business.slug} />
-      {site ? <WebsitePreview site={site}>{children}</WebsitePreview> : children}
+      <NavigationScope>
+        <WebsiteTabs slug={business.slug} />
+        {site ? (
+          <WebsitePreview site={site}>
+            <SectionContent>{children}</SectionContent>
+          </WebsitePreview>
+        ) : (
+          <SectionContent>{children}</SectionContent>
+        )}
+      </NavigationScope>
     </>
   )
 }

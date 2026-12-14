@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import { NavLink } from '@/components/ui/navigation'
 import { notFound } from 'next/navigation'
 import { z } from 'zod'
 import { getBusinessContext } from '@/lib/auth/access'
@@ -28,10 +28,10 @@ export default async function StaffMemberPage({ params }: PageProps<'/app/[biz]/
   if (!detail) notFound()
   return (
     <>
-      <Link href={`/${business.slug}/staff`} className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-primary">
+      <NavLink href={`/${business.slug}/staff`} className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-primary">
         <Icon name="arrowLeft" className="h-4 w-4" />
         {m.staff.back}
-      </Link>
+      </NavLink>
       <PageHeader title={detail.staff.name} />
       <StaffEditors businessId={business.id} slug={business.slug} detail={detail} timezone={tz} today={today} />
     </>

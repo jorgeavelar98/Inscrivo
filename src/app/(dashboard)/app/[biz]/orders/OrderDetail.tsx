@@ -37,7 +37,7 @@ export function OrderDetail({ order, businessId, timezone, depositRule, canManag
   const { m, locale } = useTranslation()
   const b = m.bookings
   const o = m.orders
-  const { run, pending } = useActionRunner()
+  const { run, pending, running } = useActionRunner()
   const [message, setMessage] = useState('')
   const [pricing, setPricing] = useState(false)
   const estimate = order.isEstimate
@@ -50,6 +50,7 @@ export function OrderDetail({ order, businessId, timezone, depositRule, canManag
 
   function act(action: OwnerAction) {
     run(() => transitionBooking({ businessId, bookingId: order.id, action, expectedStatus: order.status, message: message.trim() || null }), {
+      key: action,
       onSuccess: (r) => {
         setMessage('')
         if (!['confirmed', 'pending', 'ready'].includes(r.status)) onClose()
@@ -77,7 +78,7 @@ export function OrderDetail({ order, businessId, timezone, depositRule, canManag
                 </Button>
               )}
               {actions.map((a) => (
-                <Button key={a} size="sm" variant={DANGER.includes(a) ? 'secondary' : 'dark'} disabled={pending} onClick={() => act(a)}>
+                <Button key={a} size="sm" variant={DANGER.includes(a) ? 'secondary' : 'dark'} loading={running === a} disabled={pending} onClick={() => act(a)}>
                   {a === 'cancel' ? o.cancelOrder : b.actions[a]}
                 </Button>
               ))}
@@ -178,7 +179,7 @@ function PriceDialog({ order, businessId, depositRule, onCancel, onDone }: {
       footer={
         <div className="flex w-full justify-end gap-2">
           <Button size="sm" variant="secondary" onClick={onCancel} disabled={pending}>{m.common.cancel}</Button>
-          <Button size="sm" variant="dark" onClick={save} disabled={pending || cents === null}>{confirming ? o.confirmWithPrice : o.setPrice}</Button>
+          <Button size="sm" variant="dark" onClick={save} loading={pending} disabled={cents === null}>{confirming ? o.confirmWithPrice : o.setPrice}</Button>
         </div>
       }
     >

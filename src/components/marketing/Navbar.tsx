@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import { NavLink } from "@/components/ui/navigation";
 import { useTranslation } from "@/lib/i18n/provider";
 import { LanguageToggle } from "@/components/marketing/LanguageToggle";
 import { CtaButton } from "@/components/marketing/CtaButton";
@@ -14,20 +14,20 @@ export function Navbar() {
   return (
     <header className="fixed inset-x-0 top-0 z-50 border-b border-border/70 bg-background/85 backdrop-blur-md">
       <nav className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-        <Link href="#top">
+        <NavLink href="#top">
           <Wordmark />
-        </Link>
+        </NavLink>
 
         {/* Desktop links */}
         <ul className="hidden items-center gap-7 lg:flex">
           {t.nav.links.map((link) => (
             <li key={link.href}>
-              <Link
+              <NavLink
                 href={link.href}
                 className="text-sm font-medium text-muted transition-colors hover:text-foreground"
               >
                 {link.label}
-              </Link>
+              </NavLink>
             </li>
           ))}
         </ul>
@@ -82,13 +82,13 @@ export function Navbar() {
           <ul className="space-y-1 px-4 py-4">
             {t.nav.links.map((link) => (
               <li key={link.href}>
-                <Link
+                <NavLink
                   href={link.href}
                   onClick={() => setOpen(false)}
                   className="block rounded-lg px-3 py-3 text-base font-medium text-foreground hover:bg-surface"
                 >
                   {link.label}
-                </Link>
+                </NavLink>
               </li>
             ))}
             <li className="flex items-center justify-between gap-3 px-3 pt-3">

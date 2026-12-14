@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { NavLink } from "@/components/ui/navigation";
 import { useTranslation } from "@/lib/i18n/provider";
 import { LanguageToggle } from "@/components/marketing/LanguageToggle";
 import { Wordmark } from "@/components/ui/Wordmark";
@@ -26,12 +26,12 @@ export function Footer() {
             <ul className="flex flex-wrap gap-x-6 gap-y-2">
               {t.footer.links.map((link) => (
                 <li key={link.href}>
-                  <Link
+                  <NavLink
                     href={link.href}
                     className="text-sm text-white/70 transition-colors hover:text-white"
                   >
                     {link.label}
-                  </Link>
+                  </NavLink>
                 </li>
               ))}
             </ul>

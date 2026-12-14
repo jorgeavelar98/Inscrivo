@@ -1,19 +1,19 @@
 'use client'
 
-import { usePathname } from 'next/navigation'
 import { useState } from 'react'
-import { visiblePath } from '@/lib/routing'
 import { actionLinkProps, type SiteAction, type SiteNavLink } from '@/lib/site/nav'
 import { useMessages } from '@/lib/i18n/provider'
 import { Icon } from '@/components/ui/Icon'
 import { cx } from '@/components/ui/cx'
+import { useCurrentPath } from '@/components/ui/navigation'
 import { siteButtonClasses } from './primitives'
 import { SiteLink, useSitePreview } from './SiteLink'
 
 export function SiteHeader({ name, logoUrl, links, action }: { name: string; logoUrl: string | null; links: SiteNavLink[]; action: SiteAction }) {
   const m = useMessages()
-  const pathname = usePathname()
-  const path = useSitePreview()?.path ?? visiblePath(pathname)
+  // The tapped page shows as current at once, while it loads
+  const current = useCurrentPath()
+  const path = useSitePreview()?.path ?? current
   const [open, setOpen] = useState(false)
   const isActive = (href: string) => (href === '/' ? path === '/' : path.startsWith(href))
 

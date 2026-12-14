@@ -1,6 +1,7 @@
-import Link from 'next/link'
+import { NavLink } from './navigation'
 import type { ComponentProps } from 'react'
 import { cx } from './cx'
+import { Spinner } from './Spinner'
 
 export type ButtonVariant = 'primary' | 'secondary' | 'subtle' | 'ghost' | 'dark' | 'danger'
 export type ButtonSize = 'xs' | 'sm' | 'md' | 'lg'
@@ -41,10 +42,19 @@ export function buttonClasses({
 
 type StyleProps = { variant?: ButtonVariant; size?: ButtonSize }
 
-export function Button({ variant, size, className, type = 'button', ...props }: StyleProps & ComponentProps<'button'>) {
-  return <button type={type} className={cx(buttonClasses({ variant, size }), className)} {...props} />
+/**
+ * `loading` shows a spinner on this button and disables it: give it to the button that started
+ * the work (useActionRunner's `running`), and plain `disabled` to its siblings.
+ */
+export function Button({ variant, size, className, type = 'button', loading = false, disabled, children, ...props }: StyleProps & ComponentProps<'button'> & { loading?: boolean }) {
+  return (
+    <button type={type} className={cx(buttonClasses({ variant, size }), loading && 'disabled:opacity-70', className)} disabled={disabled || loading} aria-busy={loading || undefined} {...props}>
+      {loading && <Spinner className="h-4 w-4" label="" />}
+      {children}
+    </button>
+  )
 }
 
-export function ButtonLink({ variant, size, className, ...props }: StyleProps & ComponentProps<typeof Link>) {
-  return <Link className={cx(buttonClasses({ variant, size }), className)} {...props} />
+export function ButtonLink({ variant, size, className, ...props }: StyleProps & ComponentProps<typeof NavLink>) {
+  return <NavLink className={cx(buttonClasses({ variant, size }), className)} {...props} />
 }

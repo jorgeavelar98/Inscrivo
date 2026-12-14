@@ -4,6 +4,8 @@ import { meetsNeed } from '@/lib/booking/offers'
 import { getMessages } from '@/lib/i18n/server'
 import { fmt } from '@/lib/i18n/locale'
 import PageHeader from '@/components/ui/PageHeader'
+import { NavigationScope } from '@/components/ui/navigation'
+import { SectionContent } from '@/components/dashboard/SectionTabs'
 import { SettingsTabs } from './SettingsTabs'
 
 export default async function SettingsLayout({ children, params }: LayoutProps<'/app/[biz]/settings'>) {
@@ -13,8 +15,10 @@ export default async function SettingsLayout({ children, params }: LayoutProps<'
   return (
     <>
       <PageHeader title={m.settings.title} description={fmt(meetsNeed('bookingRules', offers) ? m.settings.description : m.settings.descriptionTeam, { business: business.name })} />
-      <SettingsTabs slug={business.slug} showBooking={meetsNeed('bookingRules', offers)} />
-      {children}
+      <NavigationScope>
+        <SettingsTabs slug={business.slug} showBooking={meetsNeed('bookingRules', offers)} />
+        <SectionContent>{children}</SectionContent>
+      </NavigationScope>
     </>
   )
 }

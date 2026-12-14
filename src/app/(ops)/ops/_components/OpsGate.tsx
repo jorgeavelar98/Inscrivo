@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import { NavLink } from '@/components/ui/navigation'
 import type { ReactNode } from 'react'
 import { Icon, type IconName } from '@/components/ui/Icon'
 import { Wordmark } from '@/components/ui/Wordmark'
@@ -23,9 +23,9 @@ export default function OpsGate({ icon, title, children }: { icon: IconName; tit
         </span>
         <h1 className="mt-5 text-xl font-bold">{title}</h1>
         {children}
-        <Link href="/" className="mt-8 inline-flex items-center gap-2 text-sm font-medium text-white/80 underline-offset-4 hover:text-white hover:underline">
+        <NavLink href="/" className="mt-8 inline-flex items-center gap-2 text-sm font-medium text-white/80 underline-offset-4 hover:text-white hover:underline">
           Back to {PLATFORM.name}
-        </Link>
+        </NavLink>
       </div>
     </div>
   )

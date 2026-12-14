@@ -90,3 +90,11 @@ export function useTranslation(): I18nContextValue {
 export function useMessages(): Messages {
   return useTranslation().m
 }
+
+/**
+ * For shared UI kit pieces that also render outside an I18nProvider (the operator console, which
+ * has none): the default locale's strings there.
+ */
+export function useMessagesOrDefault(): Messages {
+  return useContext(I18nContext)?.m ?? messages[defaultLocale]
+}

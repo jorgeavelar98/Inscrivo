@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import { NavLink } from './navigation'
 import type { ReactNode } from 'react'
 import { cardClasses } from '@/components/ui/Card'
 import { cx } from '@/components/ui/cx'
@@ -57,9 +57,9 @@ export function StatCard({
 
   if (href) {
     return (
-      <Link href={href} className={className} aria-current={active ? 'true' : undefined}>
+      <NavLink href={href} className={className} aria-current={active ? 'true' : undefined}>
         {body}
-      </Link>
+      </NavLink>
     )
   }
   if (onClick) {

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState, useSyncExternalStore, useTransition } from 'react'
-import Link from 'next/link'
+import { NavLink } from '@/components/ui/navigation'
 import { checkSlugAvailability, createBusiness, type SlugStatus } from '@/lib/businesses/actions'
 import { VERTICALS, type Vertical } from '@/lib/businesses/model'
 import { DEFAULT_PRESET_BY_VERTICAL, THEME_PRESETS } from '@/lib/branding/schema'
@@ -268,7 +268,7 @@ export function OnboardingWizard({ locale, hasBusinesses }: { locale: Locale; ha
               <Icon name="arrowLeft" className="h-4 w-4" /> {m.common.back}
             </Button>
           ) : hasBusinesses ? (
-            <Link href="/" className="text-sm text-muted hover:text-primary">{m.common.cancel}</Link>
+            <NavLink href="/" className="text-sm text-muted hover:text-primary">{m.common.cancel}</NavLink>
           ) : (
             <span />
           )}

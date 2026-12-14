@@ -1,12 +1,13 @@
 'use client'
 
-import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { visiblePath } from '@/lib/routing'
 import { BottomSheet } from './BottomSheet'
 import { cx } from './cx'
 import { Icon, type IconName } from './Icon'
+import { NavigationScope, NavLink, PendingContent, useCurrentPath } from './navigation'
+import { PageSkeleton } from './PageSkeleton'
 import { Wordmark } from './Wordmark'
 
 export interface ShellSection {
@@ -50,25 +51,7 @@ function isActive(pathname: string, s: ShellSection): boolean {
   return path === s.href || path.startsWith(`${s.href}/`)
 }
 
-/**
- * The app frame shared by the owner dashboard and the operator pages: a fixed sidebar on large
- * screens; on small ones, a bottom tab bar when `bottomNav` is given (the dashboard), else a top
- * bar with scrollable section links (the operator console). Its colors are the `chrome`
- * tokens: the platform's forest and gold by default, the business's brand in the dashboard.
- */
-export function AppShell({
-  homeHref,
-  subtitle,
-  sections,
-  navLabel,
-  identity,
-  footer,
-  credit,
-  banner,
-  style,
-  bottomNav,
-  children,
-}: {
+type AppShellProps = {
   homeHref: string
   subtitle: ReactNode
   sections: ShellSection[]
@@ -86,8 +69,41 @@ export function AppShell({
   /** A bottom tab bar on phones (the dashboard); without it, the top bar lists every section */
   bottomNav?: BottomNav
   children: ReactNode
-}) {
+}
+
+/**
+ * The app frame shared by the owner dashboard and the operator pages: a fixed sidebar on large
+ * screens; on small ones, a bottom tab bar when `bottomNav` is given (the dashboard), else a top
+ * bar with scrollable section links (the operator console). Its colors are the `chrome`
+ * tokens: the platform's forest and gold by default, the business's brand in the dashboard.
+ *
+ * It is the outermost NavigationScope: a tapped nav item shows as current at once and the page
+ * area shows a skeleton until the page arrives.
+ */
+export function AppShell(props: AppShellProps) {
+  return (
+    <NavigationScope>
+      <ShellFrame {...props} />
+    </NavigationScope>
+  )
+}
+
+function ShellFrame({
+  homeHref,
+  subtitle,
+  sections,
+  navLabel,
+  identity,
+  footer,
+  credit,
+  banner,
+  style,
+  bottomNav,
+  children,
+}: AppShellProps) {
+  // The real path closes the More sheet; the optimistic one highlights the tapped item at once
   const pathname = usePathname()
+  const current = useCurrentPath()
 
   return (
     <div style={style} className="min-h-screen flex-1 bg-surface">
@@ -99,9 +115,9 @@ export function AppShell({
           {identity ? (
             identity.sidebar
           ) : (
-            <Link href={homeHref} className="ml-2 inline-block rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-chrome-accent">
+            <NavLink href={homeHref} className="ml-2 inline-block rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-chrome-accent">
               <Wordmark tone="light" className="text-2xl" />
-            </Link>
+            </NavLink>
           )}
           <p className="ml-2 mt-2 text-xs font-semibold uppercase tracking-widest text-chrome-fg/65">{subtitle}</p>
         </div>
@@ -109,10 +125,10 @@ export function AppShell({
         <nav aria-label={navLabel} className="relative flex-1 overflow-y-auto px-3">
           <ul className="space-y-1">
             {sections.map((s) => {
-              const active = isActive(pathname, s)
+              const active = isActive(current, s)
               return (
                 <li key={s.href}>
-                  <Link
+                  <NavLink
                     href={s.href}
                     aria-current={active ? 'page' : undefined}
                     className={cx(
@@ -124,7 +140,7 @@ export function AppShell({
                     <Icon name={s.icon} className={cx('h-5 w-5', active ? 'text-chrome-accent' : 'text-chrome-fg/60')} />
                     {s.label}
                     <NavBadge badge={s.badge} />
-                  </Link>
+                  </NavLink>
                 </li>
               )
             })}
@@ -140,25 +156,25 @@ export function AppShell({
       </aside>
 
       {bottomNav ? (
-        <MobileBottomNav pathname={pathname} sections={sections} navLabel={navLabel} identity={identity?.mobile} nav={bottomNav} />
+        <MobileBottomNav pathname={pathname} current={current} sections={sections} navLabel={navLabel} identity={identity?.mobile} nav={bottomNav} />
       ) : (
         <header className="sticky top-0 z-40 bg-chrome text-chrome-fg shadow-lg shadow-black/10 lg:hidden print:hidden">
           <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
             {identity ? (
               <div className="min-w-0 flex-1">{identity.mobile}</div>
             ) : (
-              <Link href={homeHref} className="flex min-w-0 items-baseline gap-2">
+              <NavLink href={homeHref} className="flex min-w-0 items-baseline gap-2">
                 <Wordmark tone="light" />
                 <span className="truncate text-xs font-semibold uppercase tracking-widest text-chrome-fg/65">{subtitle}</span>
-              </Link>
+              </NavLink>
             )}
             {footer && <div className="flex shrink-0 items-center gap-2">{footer}</div>}
           </div>
           <nav aria-label={navLabel} className="scrollbar-hide flex gap-1 overflow-x-auto px-3 pb-3 sm:px-5">
             {sections.map((s) => {
-              const active = isActive(pathname, s)
+              const active = isActive(current, s)
               return (
-                <Link
+                <NavLink
                   key={s.href}
                   href={s.href}
                   aria-current={active ? 'page' : undefined}
@@ -170,7 +186,7 @@ export function AppShell({
                   <Icon name={s.icon} className="h-4 w-4" />
                   {s.label}
                   {!active && <NavBadge badge={s.badge} />}
-                </Link>
+                </NavLink>
               )
             })}
           </nav>
@@ -181,7 +197,9 @@ export function AppShell({
       <div className="lg:pl-64 print:pl-0">
         {banner}
         {/* --bottom-nav (globals.css) is the bottom bar's height on phones, 0 elsewhere */}
-        <main className="mx-auto max-w-7xl px-gutter pb-[calc(2rem+var(--bottom-nav))] pt-8 lg:py-10 print:p-0">{children}</main>
+        <main className="mx-auto max-w-7xl px-gutter pb-[calc(2rem+var(--bottom-nav))] pt-8 lg:py-10 print:p-0">
+          <PendingContent fallback={<PageSkeleton />}>{children}</PendingContent>
+        </main>
       </div>
     </div>
   )
@@ -200,8 +218,10 @@ function TabBadge({ badge }: { badge?: ShellSection['badge'] }) {
  * Phones: a slim top bar (identity, one action) and a tab bar fixed to the bottom, clear of the
  * iPhone home indicator, with a More sheet for the remaining sections.
  */
-function MobileBottomNav({ pathname, sections, navLabel, identity, nav }: {
+function MobileBottomNav({ pathname, current, sections, navLabel, identity, nav }: {
   pathname: string
+  /** The path to highlight: the page being opened while one is pending */
+  current: string
   sections: ShellSection[]
   navLabel: string
   identity?: ReactNode
@@ -210,7 +230,7 @@ function MobileBottomNav({ pathname, sections, navLabel, identity, nav }: {
   const [moreOpen, setMoreOpen] = useState(false)
   const tabs = nav.tabs.flatMap((href) => sections.find((s) => s.href === href) ?? [])
   const more = sections.filter((s) => !nav.tabs.includes(s.href))
-  const moreActive = more.some((s) => isActive(pathname, s))
+  const moreActive = more.some((s) => isActive(current, s))
   const moreBadge = more.some((s) => s.badge?.count)
 
   // Sheet links replace the sheet's history entry (see below); close it once the new page is in
@@ -255,13 +275,13 @@ function MobileBottomNav({ pathname, sections, navLabel, identity, nav }: {
       >
         <ul className="flex">
           {tabs.map((s) => {
-            const active = isActive(pathname, s)
+            const active = isActive(current, s)
             return (
               <li key={s.href} className="flex min-w-0 flex-1">
-                <Link href={s.href} aria-current={active ? 'page' : undefined} className={tabClasses(active)}>
+                <NavLink href={s.href} aria-current={active ? 'page' : undefined} className={tabClasses(active)}>
                   {tabIcon(s.icon, active, <TabBadge badge={s.badge} />)}
                   <span className="max-w-full truncate px-1">{s.label}</span>
-                </Link>
+                </NavLink>
               </li>
             )
           })}
@@ -279,12 +299,12 @@ function MobileBottomNav({ pathname, sections, navLabel, identity, nav }: {
         {more.length > 0 && (
           <ul className="-mx-2 mb-2 space-y-0.5">
             {more.map((s) => {
-              const active = isActive(pathname, s)
+              const active = isActive(current, s)
               return (
                 <li key={s.href}>
                   {/* replace: the sheet's own history entry becomes the new page, so Back from it
                       returns to where the sheet was opened (see useCloseOnBack) */}
-                  <Link
+                  <NavLink
                     href={s.href}
                     replace
                     aria-current={active ? 'page' : undefined}
@@ -305,7 +325,7 @@ function MobileBottomNav({ pathname, sections, navLabel, identity, nav }: {
                         {s.badge.count > 99 ? '99+' : s.badge.count}
                       </span>
                     ) : null}
-                  </Link>
+                  </NavLink>
                 </li>
               )
             })}
