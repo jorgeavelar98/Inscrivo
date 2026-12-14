@@ -1,13 +1,14 @@
 /**
- * The "trust" sections of a site (reviews, ratings, gallery, before/after, highlights,
- * credentials), edited on their own Website tabs and saved through `saveSiteSections`. Pure: the
+ * The site sections edited on their own Website tabs and saved through `saveSiteSections`: the
+ * trust content (reviews, ratings, gallery, before/after, highlights, credentials) and the Home
+ * tab's hero text, main button and ordering links. Pure: the
  * merge, image-ownership and cleanup rules are unit-tested (sections.test.ts).
  */
 import { z } from 'zod'
 import { siteSchema, type SiteContent } from './schema'
 import { isOwnMediaPath } from '@/lib/media/paths'
 
-export const SITE_SECTION_KEYS = ['reviews', 'ratings', 'gallery', 'galleryShowsCatalogPhotos', 'beforeAfter', 'highlights', 'credentials'] as const
+export const SITE_SECTION_KEYS = ['reviews', 'ratings', 'gallery', 'galleryShowsCatalogPhotos', 'beforeAfter', 'highlights', 'credentials', 'hero', 'cta', 'orderLinks'] as const
 export type SiteSectionKey = (typeof SITE_SECTION_KEYS)[number]
 export type SiteSections = Partial<Pick<SiteContent, SiteSectionKey>>
 
@@ -30,6 +31,9 @@ export const siteSectionsSchema = z
     beforeAfter: shape.beforeAfter.unwrap().optional(),
     highlights: shape.highlights.unwrap().optional(),
     credentials: shape.credentials.unwrap().optional(),
+    hero: shape.hero.unwrap().optional(),
+    cta: shape.cta.unwrap().optional(),
+    orderLinks: shape.orderLinks.unwrap().optional(),
   })
   .strict()
 

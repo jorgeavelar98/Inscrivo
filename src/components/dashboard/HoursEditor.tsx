@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { saveBusinessHours } from '@/lib/hours/actions'
+import type { ActionResult } from '@/lib/actions'
 import { DEFAULT_RANGE, MAX_RANGES_PER_DAY, WEEK_ORDER, copyToWeekdays, hoursIssues, normalizeWeek, type DayHours, type WeekHours } from '@/lib/hours/model'
 import { fmt } from '@/lib/i18n/locale'
 import { useMessages } from '@/lib/i18n/provider'
@@ -15,23 +15,36 @@ import { IconButton } from '@/components/ui/IconButton'
 import { useToast } from '@/components/ui/Toast'
 import { SaveBar } from '@/components/dashboard/SaveBar'
 
-/** The weekly opening hours: each day open or closed, with up to 4 ranges (gaps are breaks). */
-export function HoursEditor({ businessId, initial, timezone }: { businessId: string; initial: WeekHours; timezone: string }) {
+export interface HoursEditorProps {
+  initial: WeekHours
+  timezone: string
+  title: string
+  hint: string
+  /** Saves the week, or null for "same as the business's hours" (only with `inherit`) */
+  save: (week: WeekHours | null) => Promise<ActionResult<unknown>>
+  /** Offer "same as the business's hours" (staff); `initial` is then the week to start editing from */
+  inherit?: { initial: boolean; label: string; hint: string }
+}
+
+/** A weekly schedule: each day open or closed, with up to 4 ranges (gaps are breaks). */
+export function HoursEditor({ initial, timezone, title, hint, save: saveWeek, inherit }: HoursEditorProps) {
   const m = useMessages()
   const toast = useToast()
   const router = useRouter()
   const [week, setWeek] = useState(initial)
+  const [inheriting, setInheriting] = useState(inherit?.initial ?? false)
   const [pending, start] = useTransition()
-  const issues = hoursIssues(week)
+  const issues = inheriting ? new Map<number, Map<number, never>>() : hoursIssues(week)
   // Compared as saved: range order and a closed day's hidden ranges don't count as changes
-  const dirty = JSON.stringify(normalizeWeek(week)) !== JSON.stringify(normalizeWeek(initial))
+  const dirty =
+    inheriting !== (inherit?.initial ?? false) || (!inheriting && JSON.stringify(normalizeWeek(week)) !== JSON.stringify(normalizeWeek(initial)))
 
   const setDay = (weekday: number, update: (day: DayHours) => DayHours) => setWeek((w) => w.map((d, i) => (i === weekday ? update(d) : d)))
 
   function save(e: React.FormEvent) {
     e.preventDefault()
     start(async () => {
-      const result = await saveBusinessHours({ businessId, week: normalizeWeek(week) })
+      const result = await saveWeek(inheriting ? null : normalizeWeek(week))
       if (result.ok) {
         toast(m.common.saved)
         router.refresh()
@@ -45,11 +58,16 @@ export function HoursEditor({ businessId, initial, timezone }: { businessId: str
     <Card className="p-6 sm:p-8">
       <form onSubmit={save} noValidate>
         <div className="mb-6">
-          <h2 className="font-bold text-primary">{m.hours.weeklyTitle}</h2>
-          <p className="mt-1 text-sm text-muted">{m.hours.weeklyHint}</p>
+          <h2 className="font-bold text-primary">{title}</h2>
+          <p className="mt-1 text-sm text-muted">{hint}</p>
           <p className="mt-1 text-xs text-muted">{fmt(m.hours.timezone, { tz: timezone.replace(/_/g, ' ') })}</p>
         </div>
-        <ul className="divide-y divide-border">
+        {inherit && (
+          <div className="mb-6 rounded-xl border border-border p-4">
+            <Switch checked={inheriting} onCheckedChange={setInheriting} label={inherit.label} description={inherit.hint} />
+          </div>
+        )}
+        {!inheriting && <ul className="divide-y divide-border">
           {WEEK_ORDER.map((weekday) => {
             const day = week[weekday]
             const dayName = m.common.weekdays[weekday]
@@ -124,8 +142,8 @@ export function HoursEditor({ businessId, initial, timezone }: { businessId: str
               </li>
             )
           })}
-        </ul>
-        <SaveBar pending={pending} disabled={!dirty || issues.size > 0} onDiscard={dirty ? () => setWeek(initial) : undefined} />
+        </ul>}
+        <SaveBar pending={pending} disabled={!dirty || issues.size > 0} onDiscard={dirty ? () => { setWeek(initial); setInheriting(inherit?.initial ?? false) } : undefined} />
       </form>
     </Card>
   )

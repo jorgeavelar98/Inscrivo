@@ -25,7 +25,7 @@ export type PreviewPage =
   | { page: 'notFound' }
 
 /**
- * The site page at a visible path such as `/services/gel-manicure` or `/book?item=x`. /services and
+ * The site page at a visible path such as `/services/gel-manicure` or `/book/x`. /services and
  * /menu both open the catalog: the real site redirects the one the business doesn't use.
  */
 export function previewPage(href: string): PreviewPage {
@@ -35,14 +35,13 @@ export function previewPage(href: string): PreviewPage {
   if (more.length) return { page: 'notFound' }
   if (!first) return { page: 'home' }
   if (first === 'services' || first === 'menu') return second ? { page: 'item', slug: second } : { page: 'catalog' }
+  if (first === 'book') return { page: 'book', item: second ?? url.searchParams.get('item') }
   if (second) return { page: 'notFound' }
   switch (first) {
     case 'about':
     case 'gallery':
     case 'contact':
       return { page: first }
-    case 'book':
-      return { page: 'book', item: url.searchParams.get('item') }
     default:
       return { page: 'notFound' }
   }

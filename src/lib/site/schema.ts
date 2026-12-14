@@ -4,11 +4,42 @@
  */
 import { z } from 'zod'
 
-const url = z.string().url().max(500)
+/** Web links only: these become hrefs on the tenant site, so `javascript:` and other schemes are refused */
+const url = z.url({ protocol: /^https?$/ }).max(500)
 const optionalText = (max: number) => z.string().max(max).nullable().default(null)
 
-export const SOCIAL_PLATFORMS = ['instagram', 'facebook', 'tiktok', 'yelp', 'google', 'whatsapp', 'website'] as const
+export const SOCIAL_PLATFORMS = ['instagram', 'facebook', 'tiktok', 'yelp', 'google', 'whatsapp', 'linktree', 'website'] as const
 export type SocialPlatform = (typeof SOCIAL_PLATFORMS)[number]
+/** Brand names, not translated ('website' is the one generic entry) */
+export const SOCIAL_LABELS: Record<SocialPlatform, string> = {
+  instagram: 'Instagram', facebook: 'Facebook', tiktok: 'TikTok', yelp: 'Yelp', google: 'Google', whatsapp: 'WhatsApp', linktree: 'Linktree', website: 'Website',
+}
+
+/** Where customers can order online. `online` is the business's own ordering page. */
+export const ORDER_PLATFORMS = ['doordash', 'ubereats', 'toast', 'online'] as const
+export type OrderPlatform = (typeof ORDER_PLATFORMS)[number]
+/** Display names; `online` has no brand and is translated (m.site.orderOnline) */
+export const ORDER_PLATFORM_LABELS: Record<Exclude<OrderPlatform, 'online'>, string> = { doordash: 'DoorDash', ubereats: 'Uber Eats', toast: 'Toast' }
+
+/** The main button of the site (header and hero). null = automatic (see getPrimaryAction). */
+export const CTA_KINDS = ['book', 'call', 'contact', 'link'] as const
+export type CtaKind = (typeof CTA_KINDS)[number]
+export const ctaSchema = z
+  .object({
+    kind: z.enum(CTA_KINDS),
+    url: url.nullable().default(null),
+    /** Overrides the button's default text */
+    label: z.string().trim().max(40).nullable().default(null),
+  })
+  .refine((c) => c.kind !== 'link' || c.url !== null, { message: 'url', path: ['url'] })
+export type SiteCta = z.infer<typeof ctaSchema>
+
+export const heroSchema = z.object({
+  /** Replaces the business name as the hero's big text */
+  headline: optionalText(120),
+  /** Replaces the tagline under it */
+  subheading: optionalText(240),
+})
 
 /** How many entries each list section holds; the editors cap their Add buttons with the same numbers. */
 export const SITE_LIMITS = { highlights: 12, credentials: 20, gallery: 60, beforeAfter: 20, reviews: 30, ratings: 3, serviceArea: 50 } as const
@@ -58,6 +89,9 @@ export const siteSchema = z.object({
   ratings: z.array(ratingSchema).max(SITE_LIMITS.ratings).default([]),
   serviceArea: z.array(z.string().min(1).max(80)).max(SITE_LIMITS.serviceArea).default([]),
   social: z.partialRecord(z.enum(SOCIAL_PLATFORMS), url).default({}),
+  hero: heroSchema.default({ headline: null, subheading: null }),
+  cta: ctaSchema.nullable().default(null),
+  orderLinks: z.partialRecord(z.enum(ORDER_PLATFORMS), url).default({}),
   announcement: z
     .object({ text: z.string().min(1).max(200), tone: z.enum(['info', 'warning', 'promo']).default('info') })
     .nullable()

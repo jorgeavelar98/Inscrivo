@@ -2,7 +2,10 @@ import { getBusinessContext } from '@/lib/auth/access'
 import { getCatalogView } from '@/lib/catalog/data'
 import { getBusinessHours, getUpcomingClosures } from '@/lib/site/data'
 import { getMessages } from '@/lib/i18n/server'
+import { tenantUrl } from '@/lib/brand'
 import PageHeader from '@/components/ui/PageHeader'
+import { buttonClasses } from '@/components/ui/Button'
+import { Icon } from '@/components/ui/Icon'
 import { WebsiteTabs } from './WebsiteTabs'
 import { WebsitePreview } from './WebsitePreview'
 
@@ -16,7 +19,16 @@ export default async function WebsiteLayout({ children, params }: LayoutProps<'/
     : null
   return (
     <>
-      <PageHeader title={m.website.title} description={m.website.description} />
+      <PageHeader
+        title={m.website.title}
+        description={m.website.description}
+        actions={
+          <a href={tenantUrl(business.slug)} target="_blank" rel="noreferrer" className={buttonClasses({ variant: 'secondary', size: 'sm' })}>
+            {m.website.previewSite}
+            <Icon name="external" className="h-3.5 w-3.5" />
+          </a>
+        }
+      />
       <WebsiteTabs slug={business.slug} />
       {site ? <WebsitePreview site={site}>{children}</WebsitePreview> : children}
     </>

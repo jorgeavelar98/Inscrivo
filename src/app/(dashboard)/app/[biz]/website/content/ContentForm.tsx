@@ -4,7 +4,7 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { saveSiteContent } from '@/lib/site/actions'
 import { orNull } from '@/lib/strings'
-import { SOCIAL_PLATFORMS, type Address, type Contact, type SiteContent, type SocialPlatform } from '@/lib/site/schema'
+import { SOCIAL_LABELS, SOCIAL_PLATFORMS, type Address, type Contact, type SiteContent } from '@/lib/site/schema'
 import { useMessages } from '@/lib/i18n/provider'
 import { Card } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Field'
@@ -23,10 +23,6 @@ interface Values {
   contact: Contact
   address: Address
   site: SiteFields
-}
-
-const SOCIAL_LABELS: Record<SocialPlatform, string> = {
-  instagram: 'Instagram', facebook: 'Facebook', tiktok: 'TikTok', yelp: 'Yelp', google: 'Google', whatsapp: 'WhatsApp', website: 'Website',
 }
 
 /** Empty inputs are stored as null so optional sections disappear from the site. */

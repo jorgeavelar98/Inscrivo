@@ -94,7 +94,27 @@ isOneToOne: false
           }
         },"public": {
           Tables: {
-            "bookings": {
+            "booking_verifications": {
+                  Row: {
+                    "attempts": number,"business_id": string,"channel": string,"code_hash": string,"created_at": string,"destination": string,"expires_at": string,"id": string,"requester_hash": string | null,"session_expires_at": string | null,"session_hash": string | null,"verified_at": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "attempts"?: number,"business_id": string,"channel": string,"code_hash": string,"created_at"?: string,"destination": string,"expires_at": string,"id"?: string,"requester_hash"?: string | null,"session_expires_at"?: string | null,"session_hash"?: string | null,"verified_at"?: string | null
+                  }
+                  Update: {
+                    "attempts"?: number,"business_id"?: string,"channel"?: string,"code_hash"?: string,"created_at"?: string,"destination"?: string,"expires_at"?: string,"id"?: string,"requester_hash"?: string | null,"session_expires_at"?: string | null,"session_hash"?: string | null,"verified_at"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "booking_verifications_business_id_fkey"
+      columns: ["business_id"]
+isOneToOne: false
+      referencedRelation: "businesses"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"bookings": {
                   Row: {
                     "adjustment_note": string | null,"answers": NonNullable<Json>,"audit": NonNullable<Json>,"blocked_range": unknown,"business_id": string,"canceled_at": string | null,"confirmed_at": string | null,"created_at": string,"customer_id": string,"customer_notes": string | null,"ends_at": string | null,"hold_expires_at": string | null,"id": string,"internal_notes": string | null,"item_id": string | null,"items_snapshot": NonNullable<Json>,"local_date": string | null,"manage_token_hash": string | null,"payment_snapshot": NonNullable<Json>,"pickup_window_id": string | null,"policies_accepted_at": string | null,"price_adjustment_cents": number | null,"pricing_snapshot": NonNullable<Json>,"quantity": number,"reference": string,"staff_id": string | null,"starts_at": string | null,"status": string,"type": string,"updated_at": string
                   }
@@ -600,8 +620,17 @@ isOneToOne: false
 "reorder_catalog_items":
 { Args: { "p_business_id": string,"p_ids": (string)[] }; Returns: number
                            },
+"reorder_staff":
+{ Args: { "p_business_id": string,"p_ids": (string)[] }; Returns: number
+                           },
 "save_business_hours":
 { Args: { "p_business_id": string,"p_rows": Json }; Returns: number
+                           },
+"save_staff_hours":
+{ Args: { "p_business_id": string,"p_rows": Json,"p_staff_id": string }; Returns: number
+                           },
+"transition_booking":
+{ Args: { "p_audit": Json,"p_booking_id": string,"p_expected_status": string,"p_payment"?: Json,"p_to_status": string }; Returns: undefined
                            },
 "update_team_member":
 { Args: { "p_business_id": string,"p_role": string,"p_user_id": string }; Returns: string

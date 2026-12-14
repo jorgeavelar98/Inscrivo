@@ -1,6 +1,6 @@
 /**
  * Which pages a tenant site shows and what its main call to action is. Pages without content stay
- * out of the nav. Phase 3 switches the CTA to /book.
+ * out of the nav.
  */
 import type { Business } from '@/lib/businesses/model'
 import type { Messages } from '@/lib/i18n/messages'
@@ -46,7 +46,37 @@ export interface SiteAction {
   external?: boolean
 }
 
-export function getPrimaryAction(b: Business, m: Messages): SiteAction {
-  if (b.contact.phone) return { href: `tel:${b.contact.phone.replace(/[^\d+]/g, '')}`, label: m.site.callUs, external: true }
-  return { href: '/contact', label: m.site.contact }
+/** Anchor attributes for an action: web links open in a new tab (tel: and site paths don't). */
+export function actionLinkProps(action: SiteAction): { href: string; target?: '_blank'; rel?: string } {
+  return /^https?:\/\//i.test(action.href) ? { href: action.href, target: '_blank', rel: 'noreferrer' } : { href: action.href }
+}
+
+export function telHref(phone: string): string {
+  return `tel:${phone.replace(/[^\d+]/g, '')}`
+}
+
+/**
+ * The site's main button (header and hero).
+ * - Automatic (no `site.cta`): "Book now" when the business has the booking entitlement and a
+ *   publicly listed appointment item someone can take (`bookable`); otherwise "Call us" when there
+ *   is a phone, else "Contact". So food and quote-only businesses keep call/contact.
+ * - Chosen by the owner (`site.cta`): used when it can work, with the owner's label; a choice that
+ *   can't work right now (book with nothing bookable, call without a phone) falls back to automatic.
+ */
+export function getPrimaryAction(b: Pick<Business, 'contact' | 'site' | 'entitlements'>, m: Messages, { bookable }: { bookable: boolean }): SiteAction {
+  const canBook = bookable && b.entitlements.booking
+  const phone = b.contact.phone
+  const book: SiteAction = { href: '/book', label: m.site.book }
+  const call: SiteAction | null = phone ? { href: telHref(phone), label: m.site.callUs, external: true } : null
+  const contact: SiteAction = { href: '/contact', label: m.site.contact }
+
+  const cta = b.site.cta
+  const chosen: SiteAction | null =
+    cta?.kind === 'book' ? (canBook ? book : null)
+    : cta?.kind === 'call' ? call
+    : cta?.kind === 'contact' ? contact
+    : cta?.kind === 'link' && cta.url ? { href: cta.url, label: m.site.learnMore, external: true }
+    : null
+  if (chosen) return cta?.label ? { ...chosen, label: cta.label } : chosen
+  return canBook ? book : (call ?? contact)
 }

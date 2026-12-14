@@ -188,7 +188,14 @@ As built: tenant `/robots.txt` and `/sitemap.xml` are route handlers in `(tenant
 - **i18n:** ~8 keys.
 - **Tests:** pure `src/lib/site/structured-data.ts` and `sitemap.ts` builders.
 
-### W7. Hero and CTA, links, preview — with Phase 3 — M
+### W7. Hero and CTA, links, preview — with Phase 3 — M — ✅ built 2026-12-13
+
+As built: `siteSchema` has `hero`, `cta`, `orderLinks` and `linktree` (a social platform). `getPrimaryAction(business, m, { bookable })` in `src/lib/site/nav.ts` is data-driven:
+- Automatic: `/book` only with the booking entitlement and at least one publicly listed, active appointment item that an active provider offers; else call (with a phone), else contact.
+- Explicit `book` with nothing bookable, `call` without a phone, and `link` without a URL fall back to automatic. A custom label replaces the default label.
+- Every branch is tested.
+
+Website → Home (the first tab) edits the headline, subheading, main button and order links, with the live phone preview showing unsaved edits; "Preview site" sits in the Website header and opens the tenant in a new tab. Hero and order links render with tenant tokens only. Checked in the browser on test-nails: draft preview, save, link CTA on the live site, back to automatic. lemon-bakery and long-name-roofing (no bookable items) still show Contact.
 - **Data:** in the `site` jsonb (a zod change, no migration):
   - `hero { headline, subheading }`
   - `cta { kind: 'book' | 'call' | 'contact' | 'link', url?, label? }`

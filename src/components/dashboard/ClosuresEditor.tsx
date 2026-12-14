@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { addClosure, removeClosure } from '@/lib/hours/actions'
+import type { ActionResult } from '@/lib/actions'
 import { MAX_REASON_LENGTH, type Closure } from '@/lib/hours/model'
 import { fmt } from '@/lib/i18n/locale'
 import { useTranslation } from '@/lib/i18n/provider'
@@ -14,8 +14,17 @@ import { FormField, FormSection } from '@/components/ui/Form'
 import { Icon } from '@/components/ui/Icon'
 import { IconButton } from '@/components/ui/IconButton'
 
-/** Upcoming whole-business closures: a list with remove, and a form to add one. */
-export function ClosuresEditor({ businessId, closures, today }: { businessId: string; closures: Closure[]; today: string }) {
+export interface ClosuresEditorProps {
+  closures: Closure[]
+  today: string
+  add: (closure: { from: string; to: string; reason: string }) => Promise<ActionResult<unknown>>
+  remove: (id: string) => Promise<ActionResult<unknown>>
+  /** Title, hint and empty text; the business's closures by default */
+  labels?: { title: string; hint: string; empty: string }
+}
+
+/** Upcoming whole days off (a business closure, or a staff member's time off): a list with remove, and a form to add one. */
+export function ClosuresEditor({ closures, today, add: addOne, remove, labels }: ClosuresEditorProps) {
   const { m, locale } = useTranslation()
   const { run, pending } = useActionRunner()
   const [from, setFrom] = useState('')
@@ -29,7 +38,7 @@ export function ClosuresEditor({ businessId, closures, today }: { businessId: st
     if (!from) return
     if (lastDay < from) return setError('order')
     setError(null)
-    run(() => addClosure({ businessId, closure: { from, to: lastDay, reason } }), {
+    run(() => addOne({ from, to: lastDay, reason }), {
       success: m.hours.closureAdded,
       onSuccess: () => {
         setFrom('')
@@ -41,7 +50,7 @@ export function ClosuresEditor({ businessId, closures, today }: { businessId: st
 
   return (
     <Card className="p-6 sm:p-8">
-      <FormSection title={m.hours.closuresTitle} description={m.hours.closuresHint}>
+      <FormSection title={labels?.title ?? m.hours.closuresTitle} description={labels?.hint ?? m.hours.closuresHint}>
         {closures.length ? (
           <ul className="divide-y divide-border rounded-xl border border-border">
             {closures.map((c) => {
@@ -57,14 +66,14 @@ export function ClosuresEditor({ businessId, closures, today }: { businessId: st
                     tone="danger"
                     disabled={pending}
                     label={fmt(m.hours.removeClosure, { dates })}
-                    onClick={() => run(() => removeClosure({ businessId, id: c.id }), { success: m.hours.closureRemoved })}
+                    onClick={() => run(() => remove(c.id), { success: m.hours.closureRemoved })}
                   />
                 </li>
               )
             })}
           </ul>
         ) : (
-          <p className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted">{m.hours.closuresEmpty}</p>
+          <p className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted">{labels?.empty ?? m.hours.closuresEmpty}</p>
         )}
         <form onSubmit={add} noValidate className="grid gap-4 sm:grid-cols-2">
           <FormField label={m.hours.closureFrom} required>

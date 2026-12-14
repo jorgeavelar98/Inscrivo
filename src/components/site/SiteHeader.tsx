@@ -3,7 +3,7 @@
 import { usePathname } from 'next/navigation'
 import { useState } from 'react'
 import { visiblePath } from '@/lib/routing'
-import type { SiteAction, SiteNavLink } from '@/lib/site/nav'
+import { actionLinkProps, type SiteAction, type SiteNavLink } from '@/lib/site/nav'
 import { useMessages } from '@/lib/i18n/provider'
 import { Icon } from '@/components/ui/Icon'
 import { cx } from '@/components/ui/cx'
@@ -35,7 +35,7 @@ export function SiteHeader({ name, logoUrl, links, action }: { name: string; log
               {l.label}
             </SiteLink>
           ))}
-          <a href={action.href} className={siteButtonClasses('solid')}>{action.label}</a>
+          <a {...actionLinkProps(action)} className={siteButtonClasses('solid')}>{action.label}</a>
         </nav>
         <button type="button" className="-mr-2 p-2 md:hidden" aria-expanded={open} aria-label={m.site.menu} onClick={() => setOpen(!open)}>
           <Icon name={open ? 'x' : 'menu'} className="h-6 w-6" />
@@ -48,7 +48,7 @@ export function SiteHeader({ name, logoUrl, links, action }: { name: string; log
               {l.label}
             </SiteLink>
           ))}
-          <a href={action.href} className={cx(siteButtonClasses('solid'), 'mt-2 w-full')}>{action.label}</a>
+          <a {...actionLinkProps(action)} className={cx(siteButtonClasses('solid'), 'mt-2 w-full')}>{action.label}</a>
         </nav>
       )}
     </header>

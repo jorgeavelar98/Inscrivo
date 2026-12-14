@@ -11,6 +11,7 @@ export function WebsiteTabs({ slug }: { slug: string }) {
       base={`/${slug}/website`}
       label={m.website.title}
       tabs={[
+        { path: '/home', label: m.website.tabHome },
         { path: '', label: m.website.tabBrand },
         { path: '/content', label: m.website.tabContent },
         { path: '/reviews', label: m.website.tabReviews },

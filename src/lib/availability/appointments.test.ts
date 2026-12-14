@@ -164,6 +164,82 @@ describe('computeAppointmentSlots', () => {
       }))
       expect(days[0].slots).toHaveLength(4)
     })
+
+    it('fall back: a visit spanning the repeated hour still needs its full real duration', () => {
+      // 00:00–03:00 local on 2027-11-07 is 4 real hours; a 2-hour visit fits 3 hourly starts
+      const now = new Date('2027-11-05T16:00:00Z')
+      const days = computeAppointmentSlots(input({
+        now,
+        from: '2027-11-07',
+        to: '2027-11-07',
+        rules: { slotIntervalMin: 60, minNoticeMin: 0, maxDaysAhead: 30, dailyCap: null },
+        businessHours: [{ weekday: 0, start: '00:00', end: '03:00' }],
+        staff: [{ id: 'a', hours: [], durationMin: 120 }],
+      }))
+      expect(days[0].slots).toHaveLength(3)
+      expect(days[0].slots[0].end).toBe('2027-11-07T09:00:00.000Z')
+    })
+
+    it('a closure stored by the hours editor covers the whole DST day', () => {
+      // closureInterval('2027-03-14') = [08:00Z, 07:00Z next day): the short day is 23 hours
+      const now = new Date('2027-03-12T16:00:00Z')
+      const busy = [{ staffId: null, start: new Date('2027-03-14T08:00:00Z'), end: new Date('2027-03-15T07:00:00Z') }]
+      const days = computeAppointmentSlots(input({
+        now,
+        from: '2027-03-14',
+        to: '2027-03-15',
+        businessHours: [0, 1].map((weekday) => ({ weekday, start: '00:00', end: '24:00' })),
+        busy,
+      }))
+      expect(days[0].slots).toEqual([])
+      expect(wallTimes([days[1]])[0]).toBe('00:00')
+    })
+  })
+
+  it('blocks only the staff member who is off', () => {
+    const staff = [
+      { id: 'a', hours: [], durationMin: 60 },
+      { id: 'b', hours: [], durationMin: 60 },
+    ]
+    // a is off all of Tuesday
+    const busy = [{ staffId: 'a', start: new Date('2027-03-09T08:00:00Z'), end: new Date('2027-03-10T08:00:00Z') }]
+    const slots = computeAppointmentSlots(input({ staff, busy }))[0].slots
+    expect(slots).toHaveLength(15)
+    expect(slots.every((s) => s.staffIds.length === 1 && s.staffIds[0] === 'b')).toBe(true)
+  })
+
+  it('gives each staff member their own visit end under "any"', () => {
+    const staff = [
+      { id: 'fast', hours: [], durationMin: 45 },
+      { id: 'slow', hours: [], durationMin: 75 },
+    ]
+    const days = computeAppointmentSlots(input({ staff }))
+    const first = days[0].slots[0]
+    expect(first.staffIds).toEqual(['fast', 'slow'])
+    expect(first.endsByStaff).toEqual({ fast: '2027-03-09T17:45:00.000Z', slow: '2027-03-09T18:15:00.000Z' })
+    // 16:00 fits only the 45-minute visit before 17:00
+    const last = days[0].slots.at(-1)!
+    expect(wallTimeOf(new Date(last.start), TZ)).toBe('16:00')
+    expect(last.staffIds).toEqual(['fast'])
+  })
+
+  it('treats a 24:00 close as midnight', () => {
+    const businessHours = [{ weekday: 2, start: '22:00', end: '24:00' }]
+    const times = wallTimes(computeAppointmentSlots(input({ businessHours })))
+    expect(times).toEqual(['22:00', '22:30', '23:00'])
+  })
+
+  it('combines business hours (W4 rows) with a staff break', () => {
+    const businessHours = [{ weekday: 2, start: '09:00', end: '18:00' }]
+    const staff = [{ id: 'a', hours: [{ weekday: 2, start: '08:00', end: '12:00' }, { weekday: 2, start: '13:00', end: '15:00' }], durationMin: 60 }]
+    const times = wallTimes(computeAppointmentSlots(input({ businessHours, staff })))
+    expect(times).toEqual(['09:00', '09:30', '10:00', '10:30', '11:00', '13:00', '13:30', '14:00'])
+  })
+
+  it('offers nothing on a day the business is closed by its weekly hours, even with staff hours', () => {
+    const staff = [{ id: 'a', hours: [{ weekday: 0, start: '09:00', end: '17:00' }], durationMin: 60 }]
+    const days = computeAppointmentSlots(input({ staff, from: '2027-03-14', to: '2027-03-14', now: new Date('2027-03-12T16:00:00Z') }))
+    expect(days[0].slots).toEqual([])
   })
 
   it('isSlotAvailable re-checks a specific start and staff member', () => {

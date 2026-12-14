@@ -8,10 +8,13 @@ import type { Business } from '@/lib/businesses/model'
 import { CATEGORY_COLUMNS, ITEM_COLUMNS, TEMPLATE_COLUMNS, toCatalogItem, toCategory, toTemplate } from './model'
 import { catalogPageKind, groupCatalog, isPubliclyListed, type CatalogPageKind, type CatalogSection } from './present'
 import type { CatalogCategory, CatalogItem, OptionGroupTemplate } from './schema'
+import { isBookableAppointment } from '@/lib/booking/plan'
 
 export interface CatalogData {
   categories: CatalogCategory[]
   items: CatalogItem[]
+  /** Items at least one active staff member offers (appointments need a provider) */
+  itemsWithProvider: string[]
 }
 
 /**
@@ -23,7 +26,7 @@ export const getPublicCatalog = cache((businessId: string): Promise<CatalogData>
   unstable_cache(
     async () => {
       const supabase = createAdminClient()
-      const [categories, items] = await Promise.all([
+      const [categories, items, offered] = await Promise.all([
         supabase.from('catalog_categories').select(CATEGORY_COLUMNS).eq('business_id', businessId).eq('is_active', true),
         supabase
           .from('catalog_items')
@@ -31,10 +34,16 @@ export const getPublicCatalog = cache((businessId: string): Promise<CatalogData>
           .eq('business_id', businessId)
           .eq('is_active', true)
           .is('archived_at', null),
+        supabase.from('staff_services').select('item_id, staff!inner(is_active)').eq('business_id', businessId).eq('staff.is_active', true),
       ])
       if (categories.error) throw new Error(`catalog categories: ${categories.error.message}`)
       if (items.error) throw new Error(`catalog items: ${items.error.message}`)
-      return { categories: categories.data.map(toCategory), items: items.data.map(toCatalogItem) }
+      if (offered.error) throw new Error(`catalog providers: ${offered.error.message}`)
+      return {
+        categories: categories.data.map(toCategory),
+        items: items.data.map(toCatalogItem),
+        itemsWithProvider: [...new Set(offered.data.map((r) => r.item_id))],
+      }
     },
     ['public-catalog', businessId],
     { tags: [tags.business(businessId)], revalidate: 3600 },
@@ -46,13 +55,17 @@ export interface PublicCatalogView {
   sections: CatalogSection[]
   /** Every item a visitor may open, listed or not */
   items: CatalogItem[]
+  /** A publicly listed appointment item can be booked online (the site's main button may go to /book) */
+  bookable: boolean
 }
 
 /** The public catalog grouped for the services/menu pages, and which of the two it is. */
 export async function getCatalogView(business: Pick<Business, 'id' | 'vertical'>): Promise<PublicCatalogView> {
   const data = await getPublicCatalog(business.id)
   const sections = groupCatalog(data.categories, data.items, 'public')
-  return { kind: catalogPageKind(business.vertical, data.items.filter(isPubliclyListed)), sections, items: data.items }
+  const withProvider = new Set(data.itemsWithProvider)
+  const bookable = data.items.some((i) => isPubliclyListed(i) && isBookableAppointment(i, withProvider.has(i.id)))
+  return { kind: catalogPageKind(business.vertical, data.items.filter(isPubliclyListed)), sections, items: data.items, bookable }
 }
 
 export interface StaffOption {
@@ -61,7 +74,7 @@ export interface StaffOption {
   isActive: boolean
 }
 
-export interface EditorCatalog extends CatalogData {
+export interface EditorCatalog extends Omit<CatalogData, 'itemsWithProvider'> {
   templates: OptionGroupTemplate[]
   staff: StaffOption[]
   /** item id -> staff ids that offer it */

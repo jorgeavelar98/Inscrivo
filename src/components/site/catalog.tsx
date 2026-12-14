@@ -23,9 +23,9 @@ import { Icon } from '@/components/ui/Icon'
 import { Container, Section, SectionHeading, siteButtonClasses } from './primitives'
 import { SiteLink } from './SiteLink'
 
-/** Phase 3 builds /book; until then it explains how to book and keeps the chosen item. */
+/** The booking flow, starting from this item. */
 export function bookHref(item: Pick<CatalogItem, 'slug'>): string {
-  return `/book?item=${encodeURIComponent(item.slug)}`
+  return `/book/${encodeURIComponent(item.slug)}`
 }
 
 function Meta({ item, m, locale }: { item: CatalogItem; m: Messages; locale: string }) {

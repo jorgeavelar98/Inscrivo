@@ -4,8 +4,7 @@ import { getMessages } from '@/lib/i18n/server'
 import { closureFromRow, upcomingClosures, weekFromRows } from '@/lib/hours/model'
 import { localDateOf } from '@/lib/time'
 import PageHeader from '@/components/ui/PageHeader'
-import { HoursEditor } from './HoursEditor'
-import { ClosuresEditor } from './ClosuresEditor'
+import { BusinessHoursEditors } from './BusinessHoursEditors'
 
 export async function generateMetadata() {
   const m = await getMessages()
@@ -35,10 +34,7 @@ export default async function HoursPage({ params }: PageProps<'/app/[biz]/hours'
   return (
     <>
       <PageHeader title={m.nav.hours} description={m.hours.description} />
-      <div className="space-y-8">
-        <HoursEditor businessId={business.id} initial={week} timezone={tz} />
-        <ClosuresEditor businessId={business.id} closures={closures} today={today} />
-      </div>
+      <BusinessHoursEditors businessId={business.id} week={week} timezone={tz} closures={closures} today={today} />
     </>
   )
 }

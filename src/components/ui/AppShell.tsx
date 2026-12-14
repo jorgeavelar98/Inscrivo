@@ -14,6 +14,17 @@ export interface ShellSection {
   icon: IconName
   /** Match only this exact path (for a section whose href prefixes the others) */
   exact?: boolean
+  /** A count that needs attention (e.g. bookings waiting for an answer) */
+  badge?: { count: number; label: string }
+}
+
+function NavBadge({ badge }: { badge?: ShellSection['badge'] }) {
+  if (!badge?.count) return null
+  return (
+    <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-chrome-accent px-1.5 text-xs font-bold text-chrome-accent-fg" aria-label={badge.label}>
+      {badge.count > 99 ? '99+' : badge.count}
+    </span>
+  )
 }
 
 function isActive(pathname: string, s: ShellSection): boolean {
@@ -91,6 +102,7 @@ export function AppShell({
                     {active && <span aria-hidden="true" className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-chrome-accent" />}
                     <Icon name={s.icon} className={cx('h-5 w-5', active ? 'text-chrome-accent' : 'text-chrome-fg/60')} />
                     {s.label}
+                    <NavBadge badge={s.badge} />
                   </Link>
                 </li>
               )
@@ -133,6 +145,7 @@ export function AppShell({
               >
                 <Icon name={s.icon} className="h-4 w-4" />
                 {s.label}
+                {!active && <NavBadge badge={s.badge} />}
               </Link>
             )
           })}

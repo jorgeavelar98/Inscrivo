@@ -1,0 +1,188 @@
+'use client'
+
+import { useState, useTransition } from 'react'
+import { useRouter } from 'next/navigation'
+import { saveBookingRules } from '@/lib/booking/actions'
+import { MANUAL_METHODS, METHOD_LABELS, METHODS_WITH_HANDLE, POLICY_PRESETS, SLOT_INTERVALS, type BookingRules, type ManualMethod, type Policy } from '@/lib/booking/settings'
+import { fieldErrorsUnder } from '@/lib/actions'
+import { fmt } from '@/lib/i18n/locale'
+import { useMessages } from '@/lib/i18n/provider'
+import { Alert } from '@/components/ui/Alert'
+import { Card } from '@/components/ui/Card'
+import { Input } from '@/components/ui/Field'
+import { FormField, FormSection, Switch, Textarea } from '@/components/ui/Form'
+import { MoneyInput } from '@/components/ui/MoneyInput'
+import { SegmentedControl } from '@/components/ui/SegmentedControl'
+import { Select } from '@/components/ui/Select'
+import { useToast } from '@/components/ui/Toast'
+import { SaveBar } from '@/components/dashboard/SaveBar'
+import { ListEditor } from '@/components/dashboard/ListEditor'
+
+const DEPOSIT_TYPES = ['none', 'fixed', 'percent', 'full'] as const
+
+/** Whole numbers from a number input; empty stays null so "no limit" can be expressed. */
+const intOrNull = (value: string) => (value.trim() === '' ? null : Math.max(0, Math.round(Number(value))))
+
+/** Settings → Booking rules: when customers can book, confirmation, deposit, ways to pay, policies. */
+export function BookingRulesForm({ businessId, initial, businessEmail }: { businessId: string; initial: BookingRules; businessEmail: string | null }) {
+  const m = useMessages()
+  const r = m.bookingRules
+  const toast = useToast()
+  const router = useRouter()
+  const [v, setV] = useState(initial)
+  const [errors, setErrors] = useState<Record<string, string[]>>({})
+  const [pending, start] = useTransition()
+  const dirty = JSON.stringify(v) !== JSON.stringify(initial)
+  const set = (patch: Partial<BookingRules>) => setV((p) => ({ ...p, ...patch }))
+  const setMethod = (method: ManualMethod, patch: Partial<BookingRules['payments'][ManualMethod]>) =>
+    set({ payments: { ...v.payments, [method]: { ...v.payments[method], ...patch } } })
+  const err = (path: string) => errors[path]?.[0]
+  const anyMethod = MANUAL_METHODS.some((k) => v.payments[k].enabled)
+  const unusedPresets = POLICY_PRESETS.filter((p) => !v.policies.some((x) => x.key === p.key || x.title === p.title))
+
+  function save(e: React.FormEvent) {
+    e.preventDefault()
+    setErrors({})
+    start(async () => {
+      const result = await saveBookingRules({ businessId, rules: v })
+      if (result.ok) {
+        toast(m.common.saved)
+        router.refresh()
+      } else {
+        setErrors(fieldErrorsUnder(result.fieldErrors, 'rules'))
+        toast(m.errors[result.error], 'danger')
+      }
+    })
+  }
+
+  const depositError = err('deposit.value')
+  return (
+    <Card className="p-6 sm:p-8">
+      <form onSubmit={save} noValidate>
+        {Object.keys(errors).length > 0 && <Alert tone="danger" className="mb-6">{m.errors.invalid}</Alert>}
+
+        <FormSection title={r.schedulingTitle} description={r.schedulingHint}>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FormField label={r.slotInterval}>
+              {() => (
+                <Select aria-label={r.slotInterval} value={String(v.slotIntervalMin)}
+                  options={SLOT_INTERVALS.map((n) => ({ value: String(n), label: fmt(r.minutes, { n }) }))}
+                  onChange={(n) => set({ slotIntervalMin: Number(n) })} />
+              )}
+            </FormField>
+            <FormField label={r.minNotice} hint={r.minNoticeHint} error={err('minNoticeMin') && m.common.checkField}>
+              {(p) => <Input {...p} type="number" min={0} step={0.5} inputMode="decimal" value={v.minNoticeMin / 60}
+                onChange={(e) => set({ minNoticeMin: Math.max(0, Math.round(Number(e.target.value || 0) * 60)) })} />}
+            </FormField>
+            <FormField label={r.maxDaysAhead} error={err('maxDaysAhead') && m.common.checkField}>
+              {(p) => <Input {...p} type="number" min={1} max={365} value={v.maxDaysAhead} onChange={(e) => set({ maxDaysAhead: intOrNull(e.target.value) ?? 1 })} />}
+            </FormField>
+            <FormField label={r.dailyCap} hint={r.dailyCapHint} error={err('dailyCap') && m.common.checkField}>
+              {(p) => <Input {...p} type="number" min={1} value={v.dailyCap ?? ''} onChange={(e) => set({ dailyCap: intOrNull(e.target.value) || null })} />}
+            </FormField>
+          </div>
+        </FormSection>
+
+        <FormSection title={r.approvalTitle} description={r.approvalHint}>
+          <SegmentedControl label={r.approvalTitle} value={v.approval} onChange={(approval) => set({ approval })}
+            options={(['auto', 'manual'] as const).map((a) => ({ value: a, label: r.approval[a] }))} />
+        </FormSection>
+
+        <FormSection title={r.changesTitle} description={r.changesHint}>
+          <div className="flex flex-col gap-4">
+            <FormField label={r.cancellationWindow} error={err('cancellationWindowHours') && m.common.checkField}>
+              {(p) => <Input {...p} type="number" min={0} className="sm:w-40" value={v.cancellationWindowHours} onChange={(e) => set({ cancellationWindowHours: intOrNull(e.target.value) ?? 0 })} />}
+            </FormField>
+            <Switch checked={v.allowCustomerReschedule} onCheckedChange={(allowCustomerReschedule) => set({ allowCustomerReschedule })} label={r.allowReschedule} />
+          </div>
+        </FormSection>
+
+        <FormSection title={r.depositTitle} description={r.depositHint}>
+          <div className="flex flex-col gap-4">
+            <Select aria-label={r.depositTitle} value={v.deposit.type}
+              options={DEPOSIT_TYPES.map((t) => ({ value: t, label: r.depositType[t] }))}
+              onChange={(type) => set({ deposit: { type, value: type === v.deposit.type ? v.deposit.value : type === 'percent' ? 25 : type === 'fixed' ? 2000 : 0 } })} />
+            {v.deposit.type === 'fixed' && (
+              <FormField label={r.depositAmount} error={depositError && r.depositIssues.depositFixed}>
+                {(p) => <MoneyInput {...p} className="sm:w-40" value={v.deposit.value} invalid={Boolean(depositError)} onChange={(cents) => set({ deposit: { type: 'fixed', value: cents ?? 0 } })} />}
+              </FormField>
+            )}
+            {v.deposit.type === 'percent' && (
+              <FormField label={r.depositPercent} error={depositError && r.depositIssues.depositPercent}>
+                {(p) => <Input {...p} type="number" min={1} max={100} className="sm:w-40" value={v.deposit.value} onChange={(e) => set({ deposit: { type: 'percent', value: intOrNull(e.target.value) ?? 0 } })} />}
+              </FormField>
+            )}
+            {v.deposit.type !== 'none' && !anyMethod && <Alert tone="warning">{r.depositNoMethod}</Alert>}
+          </div>
+        </FormSection>
+
+        <FormSection title={r.paymentsTitle} description={r.paymentsHint}>
+          <div className="flex flex-col gap-4">
+            <p className="text-sm text-muted">{r.cardSoon}</p>
+            {MANUAL_METHODS.map((method) => {
+              const pm = v.payments[method]
+              return (
+                <div key={method} className="rounded-xl border border-border p-4">
+                  <Switch checked={pm.enabled} onCheckedChange={(enabled) => setMethod(method, { enabled })} label={METHOD_LABELS[method]} />
+                  {pm.enabled && (
+                    <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                      {METHODS_WITH_HANDLE.includes(method) && (
+                        <FormField label={r.methodHandle} required error={err(`payments.${method}.handle`) && r.handleRequired}>
+                          {(p) => <Input {...p} maxLength={120} placeholder={r.methodHandlePlaceholder[method]} value={pm.handle} onChange={(e) => setMethod(method, { handle: e.target.value })} />}
+                        </FormField>
+                      )}
+                      <FormField label={r.methodInstructions} className={METHODS_WITH_HANDLE.includes(method) ? '' : 'sm:col-span-2'}>
+                        {(p) => <Textarea {...p} rows={2} maxLength={500} placeholder={r.methodInstructionsPlaceholder} value={pm.instructions} onChange={(e) => setMethod(method, { instructions: e.target.value })} />}
+                      </FormField>
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </FormSection>
+
+        <FormSection title={r.policiesTitle} description={r.policiesHint}>
+          <div className="flex flex-col gap-3">
+            {err('policies') && <Alert tone="danger">{r.duplicatePolicy}</Alert>}
+            <ListEditor<Policy>
+              items={v.policies}
+              onChange={(update) => setV((p) => ({ ...p, policies: update(p.policies) }))}
+              itemLabel={(p, i) => p.title.trim() || fmt(r.policyN, { n: i + 1 })}
+              newItem={() => ({ key: `custom-${Date.now().toString(36)}`, title: '', body: '' })}
+              addLabel={r.addPolicy}
+              max={20}
+              empty={r.noPolicies}
+              footer={unusedPresets.length > 0 && (
+                <Select<string> aria-label={r.addPreset} size="sm" value=""
+                  options={[{ value: '', label: r.addPreset }, ...unusedPresets.map((p) => ({ value: p.key, label: p.title }))]}
+                  onChange={(key) => {
+                    const preset = POLICY_PRESETS.find((p) => p.key === key)
+                    if (preset) setV((p) => ({ ...p, policies: [...p.policies, { ...preset }] }))
+                  }} />
+              )}
+              renderItem={(p, update, i) => (
+                <div className="flex flex-col gap-3">
+                  <FormField label={r.policyTitle} required error={err(`policies.${i}.title`) && m.common.required}>
+                    {(fp) => <Input {...fp} maxLength={100} value={p.title} onChange={(e) => update({ title: e.target.value })} />}
+                  </FormField>
+                  <FormField label={r.policyBody} required error={err(`policies.${i}.body`) && m.common.required}>
+                    {(fp) => <Textarea {...fp} rows={2} maxLength={2000} value={p.body} onChange={(e) => update({ body: e.target.value })} />}
+                  </FormField>
+                </div>
+              )}
+            />
+          </div>
+        </FormSection>
+
+        <FormSection title={r.notifyTitle} description={r.notifyHint}>
+          <FormField label={r.notifyEmail} hint={r.notifyEmailHint} error={err('notifyOwnerEmail') && m.common.checkField}>
+            {(p) => <Input {...p} type="email" placeholder={businessEmail ?? ''} value={v.notifyOwnerEmail ?? ''} onChange={(e) => set({ notifyOwnerEmail: e.target.value.trim() || null })} />}
+          </FormField>
+        </FormSection>
+
+        <SaveBar pending={pending} disabled={!dirty} onDiscard={dirty ? () => { setV(initial); setErrors({}) } : undefined} />
+      </form>
+    </Card>
+  )
+}

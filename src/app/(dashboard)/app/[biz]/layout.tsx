@@ -8,6 +8,7 @@ import { googleFontsHref } from '@/lib/branding/css'
 import { mediaUrl } from '@/lib/media'
 import { OPS_HOME } from '@/lib/operator-access'
 import { hasPermission } from '@/lib/rbac'
+import { countPendingBookings } from '@/lib/booking/dashboard'
 
 /** Tabs read "Catalog · <business>", with the business's logo as the icon. */
 export async function generateMetadata({ params }: LayoutProps<'/app/[biz]'>): Promise<Metadata> {
@@ -26,11 +27,12 @@ export async function generateMetadata({ params }: LayoutProps<'/app/[biz]'>): P
  */
 export default async function BusinessLayout({ children, params }: LayoutProps<'/app/[biz]'>) {
   const { biz } = await params
-  const { user, business, role, via } = await getBusinessContext(biz)
+  const { user, business, role, via, db } = await getBusinessContext(biz)
   const memberships = await getMemberships(user.id)
   const allowedPaths = DASHBOARD_NAV.filter(
     (e) => (!e.permission || hasPermission(role, e.permission)) && (!e.entitlement || business.entitlements[e.entitlement]),
   ).map((e) => e.path)
+  const pendingBookings = allowedPaths.includes('/bookings') ? await countPendingBookings(db, business.id) : 0
   const current = { slug: business.slug, name: business.name, logoUrl: mediaUrl(business.brand.logo), color: business.brand.palette.primary }
   const businesses = memberships.map((mb) => ({ slug: mb.slug, name: mb.name, logoUrl: mb.logoUrl, color: mb.color }))
   // An operator in support mode isn't a member, so the current business joins their list
@@ -45,6 +47,7 @@ export default async function BusinessLayout({ children, params }: LayoutProps<'
       fontsHref={googleFontsHref([chromeFont(business.brand)])}
       showCredit={!business.entitlements.removeBadge}
       allowedPaths={allowedPaths}
+      pendingBookings={pendingBookings}
       siteUrl={tenantUrl(business.slug)}
       via={via}
       opsUrl={marketingUrl(OPS_HOME)}

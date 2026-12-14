@@ -40,6 +40,7 @@ describe('previewPage', () => {
   it('keeps the item picked for booking', () => {
     expect(previewPage('/book?item=gel')).toEqual({ page: 'book', item: 'gel' })
     expect(previewPage('/book')).toEqual({ page: 'book', item: null })
+    expect(previewPage('/book/gel')).toEqual({ page: 'book', item: 'gel' })
   })
 
   it('ignores the hash and reports unknown paths', () => {

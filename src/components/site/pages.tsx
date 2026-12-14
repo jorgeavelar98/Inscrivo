@@ -22,7 +22,7 @@ import { SiteFooter } from './SiteFooter'
 import { CatalogPreview, CatalogSections } from './catalog'
 import { Gallery } from './Gallery'
 import { PageHero, Section, SectionStack, SiteButtonLink, siteButtonClasses } from './primitives'
-import { AboutSection, BeforeAfter, ContactSection, Credentials, Hero, Highlights, HoursSection, Reviews } from './sections'
+import { AboutSection, BeforeAfter, ContactSection, Credentials, Hero, Highlights, HoursSection, OrderLinks, Reviews } from './sections'
 
 /** Everything needed to draw any page of a site. */
 export interface SiteData {
@@ -39,7 +39,7 @@ export function SiteShell({ business, catalog, m, children }: { business: Busine
   return (
     <div style={brandCssVars(business.brand) as CSSProperties} className="flex min-h-full flex-1 flex-col bg-site-bg font-body text-site-text">
       {announcement && <AnnouncementBar text={announcement.text} tone={announcement.tone} storageKey={business.id} />}
-      <SiteHeader name={business.name} logoUrl={mediaUrl(business.brand.logo)} links={links} action={getPrimaryAction(business, m)} />
+      <SiteHeader name={business.name} logoUrl={mediaUrl(business.brand.logo)} links={links} action={getPrimaryAction(business, m, { bookable: catalog.bookable })} />
       <main className="flex-1">{children}</main>
       <SiteFooter business={business} links={links} m={m} />
     </div>
@@ -47,10 +47,10 @@ export function SiteShell({ business, catalog, m, children }: { business: Busine
 }
 
 export function HomeView({ business, catalog, hours, closures, m, locale }: SiteData & { m: Messages; locale: string }) {
-  const action = getPrimaryAction(business, m)
+  const action = getPrimaryAction(business, m, { bookable: catalog.bookable })
   return (
     <>
-      <Hero business={business} action={action} secondary={action.href !== '/contact' ? { href: '/contact', label: m.site.contact } : null} />
+      <Hero business={business} m={m} action={action} secondary={action.href !== '/contact' ? { href: '/contact', label: m.site.contact } : null} />
       <SectionStack>
         <CatalogPreview view={catalog} m={m} locale={locale} />
         <AboutSection business={business} m={m} />
@@ -69,6 +69,7 @@ export function CatalogListView({ business, catalog, m, locale }: { business: Bu
   return (
     <>
       <PageHero title={catalog.kind === 'menu' ? m.site.ourMenu : m.site.ourServices} subtitle={business.site.tagline} />
+      <OrderLinks links={business.site.orderLinks} m={m} className="mx-auto mt-8 max-w-5xl justify-center px-4" />
       <CatalogSections view={catalog} m={m} locale={locale} />
     </>
   )
@@ -120,8 +121,9 @@ export function ContactView({ business, hours, closures, m, locale }: { business
 }
 
 /**
- * Placeholder until Phase 3 builds the booking flow at /book. Catalog "Book" buttons already point
- * at /book?item=<slug>, so this keeps the chosen item and offers the ways to reach the business.
+ * /book when the business can't take this booking online (no booking plan, no bookable
+ * appointment, or an item booked another way): keeps the chosen item and offers the ways to reach
+ * the business. Also what the dashboard's phone preview shows for /book.
  */
 export function BookView({ business, item, m, locale }: { business: Business; item: CatalogItem | undefined; m: Messages; locale: string }) {
   const { phone, email } = business.contact

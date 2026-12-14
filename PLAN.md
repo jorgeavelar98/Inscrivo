@@ -200,10 +200,31 @@ Work happens in this repo (`/Users/jorge/Documents/Repos/Inscrivo`), which becom
 - New dev dependency: `postgres` (postgres.js), which the migration script uses to read the legacy schemas, since they aren't exposed over the API.
 
 **Phase 3: Appointment booking (core)**
-- [ ] Staff, schedules and time off.
-- [ ] `lib/availability/` as a pure function (rules, bookings) → slots, with thorough Vitest coverage of DST, buffers, add-on durations, multi-window days, "any provider", notice, horizon and cap.
+- [x] Staff, schedules and time off (2026-12-13). `/[biz]/staff` (nav permission `staff:write`, limit `entitlements.staffCount`): add, edit, photo, color, active, reorder; per-person weekly hours (empty = business hours) through `save_staff_hours` (migration `20261213000100`); time off; services offered. A business with one provider for a service never sees the provider step.
+- [x] `lib/availability/` as a pure function (rules, bookings) → slots, with thorough Vitest coverage of DST, buffers, add-on durations, multi-window days, "any provider", notice, horizon and cap (2026-12-13).
+  - Slots carry each provider's own visit end (`endsByStaff`), so "any" works when providers' durations differ. New cases: staff time off, `24:00` closing, W4 hours combined with staff breaks, DST fall-back visit length, and a DST-day closure.
+  - `src/lib/booking/plan.ts` turns DB rows into the engine's input. It covers: live vs expired holds, the daily cap counted the way `create_booking` counts it, providers (`providersFor`, `shouldAskProvider`, `pickStaffForAny` = least busy that day), pricing and first status (`planBooking`: approval from the item over the business, deposit collected by card (Phase 5), manual methods, or later), and booking references. 25 tests.
 - [x] `create_booking` SQL function plus the exclusion constraint. (Done early, in migration `20261212000400_bookings.sql`.)
-- [ ] The `/book` flow UI, email and phone OTP, confirmation emails (port `email-templates.ts`), and the dashboard calendar and booking management.
+- [x] Booking rules editor: Settings → Booking (interval, notice, horizon, daily cap, approval, cancellation window, policies, deposit rule, manual payment methods).
+- [x] Customer verification (2026-12-13): own OTP table `booking_verifications` (migration `20261213000200`, service role only, hashes only). A 6-digit code by branded email; 10-minute expiry, 5 attempts, 45-second resend cooldown, 5 codes per address and 10 per visitor IP per hour. Each try claims an attempt with a compare-and-swap before it is compared, so parallel guesses still get 5 answers; a code that fails to send is deleted. Success sets the httpOnly `inscrivo-booker` cookie (7 days) on the tenant host. Phone OTP (`src/lib/notifications/sms.ts`, Twilio REST) is behind `NEXT_PUBLIC_PHONE_OTP_ENABLED` plus `TWILIO_*` and has **not** been run against Twilio.
+- [x] The `/book` flow (2026-12-13): `/book`, `/book/<service>`, `?item=` → `/book/<slug>`. Steps: service, add-ons, provider (only with more than one), date and time, details and verify, intake and policies, deposit (only with a deposit). Submit re-checks the cookie, prices and the slot on the server, then calls `create_booking`; a taken slot or full day sends the customer back to the same day. Intake files upload to `booking-uploads/<biz>/intake/` through a signed URL for verified customers only. Deposit seam: `src/lib/payments/deposit.ts` (card off until Phase 5); a manual deposit leaves the booking pending. Confirmation page, read-only `/booking/<token>` and `/booking/<token>/calendar` (ICS; no `.ics` suffix because the proxy skips paths with extensions).
+- [x] Booking emails (2026-12-13): `src/lib/booking/emails.ts`, ported from Preordy (customer confirmed or requested, owner new booking, confirmed, declined, canceled), snapshot-tested; sent once per kind through `notification_log`. In development without `RESEND_API_KEY`, `MAILPIT_URL` delivers to Mailpit.
+- [x] Dashboard bookings (2026-12-13): `/[biz]/bookings` with list filters (upcoming, needs answer, past, canceled), day view (a column per staff member) and week view, a detail dialog with history, answers and file links, and actions (confirm, decline, cancel, complete, no-show, deposit received, reopen) through `transition_booking` (migration `20261213000300`: compare-and-swap on status). It is server-only (migration `20261213000400`): the action checks the member's permission and the allowed transition, then calls it with the service role. Status emails go out on confirm, decline and cancel. A pending-count badge sits on the nav entry.
+
+**Status at the end of Phase 3 (2026-12-13):**
+- Verified locally: lint, typecheck, unit tests and DB tests (`tests/db/bookings.test.ts`: RLS red team, concurrent double booking, buffer, daily cap race, `transition_booking` membership and stale status).
+- Browser checks (headless Chrome against a dev server on test-nails), covering:
+  - a full booking with options and an emailed code
+  - a double-booking race (the loser is told and kept on the same day)
+  - DST Sundays 2027-03-14 and 2027-11-07, with times right on both
+  - wrong code ×5 → locked, and the resend cooldown
+  - an intake upload, the ICS file and the manage page
+  - a manual deposit → pending → "Deposit received" → confirmed with an email
+  - a cancel with a message, plus the day and week views
+  - a second provider with "anyone available"
+  - the Home tab
+- Hosted (2026-12-13): migrations `20261213000100`–`000400` are applied, with their versions fixed to match the files. The verification codes table has RLS on and no grants for anon or members.
+- Not done: phone OTP has never been run against Twilio.
 
 **Phase 4: Food preorders**
 - [ ] Pickup windows, cart, options, quantity constraints and custom fields on `bookings` (`type='preorder'`).

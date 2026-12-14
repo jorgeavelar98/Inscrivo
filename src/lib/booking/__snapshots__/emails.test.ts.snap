@@ -1,0 +1,42 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`booking emails > confirms to the customer with the details and a manage link 1`] = `
+"Your appointment is confirmed
+
+Hi Ana, your appointment with Test Nails is confirmed. See you soon!
+
+Service: Gel manicure (Long, Chrome)
+When: Sun, Mar 14, 10:00 AM
+With: Tina
+Total: $65
+Booking code: K7P2QX
+
+View your booking: https://test-nails.example.com/booking/tok
+
+Questions? Reply to this email or contact Test Nails at (555) 010-2030.
+
+Sent by Inscrivo for Test Nails."
+`;
+
+exports[`booking emails > writes the owner email with contact, notes and answers; pending asks for an answer 1`] = `
+"New request: needs your answer
+
+Ana (ana@example.com) booked Gel manicure (Long, Chrome).
+
+A $20 deposit is due, but no payment method is turned on. Contact the customer to collect it.
+
+Customer notes: Short nails please
+
+Inspiration: beach
+
+Service: Gel manicure (Long, Chrome)
+When: Sun, Mar 14, 10:00 AM
+With: Tina
+Total: $65
+Deposit: $20
+Booking code: K7P2QX
+
+Open bookings: https://app.example.com/test-nails/bookings
+
+Sent by Inscrivo for Test Nails."
+`;

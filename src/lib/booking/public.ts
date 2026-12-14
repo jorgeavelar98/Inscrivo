@@ -1,0 +1,183 @@
+import 'server-only'
+import { cookies, headers } from 'next/headers'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { BUSINESS_COLUMNS, toBusiness, type Business, type BusinessRow } from '@/lib/businesses/model'
+import { hashToken, isWellFormedToken } from '@/lib/tokens'
+import { env } from '@/lib/env'
+import type { CatalogCategory, CatalogItem } from '@/lib/catalog/schema'
+import { isPubliclyListed } from '@/lib/catalog/present'
+import { horizonEnd } from '@/lib/availability/appointments'
+import { localDateOf } from '@/lib/time'
+import { cardDepositsAvailable } from '@/lib/payments/deposit'
+import { SESSION_COOKIE, type Channel } from './verification'
+import { getBookingSetup, providersForItem } from './data'
+import type { BookingSettings } from './settings'
+import type { BookingStatus, PaymentSnapshot } from './status'
+import type { PricingSnapshot } from './pricing'
+
+/**
+ * Server helpers for the public booking flow. It runs without a member session, so it reads and
+ * writes with the admin client, and every input is checked here: the business must exist, not be
+ * suspended, and have the booking entitlement.
+ */
+export async function loadBookableBusiness(businessId: string): Promise<Business | null> {
+  const { data: row } = await createAdminClient().from('businesses').select(BUSINESS_COLUMNS).eq('id', businessId).maybeSingle<BusinessRow>()
+  if (!row || row.status === 'suspended') return null
+  const business = toBusiness(row)
+  return business.entitlements.booking ? business : null
+}
+
+/** The business's verified primary custom domain, for links in emails. */
+export async function primaryDomainOf(businessId: string): Promise<string | null> {
+  const { data } = await createAdminClient()
+    .from('domains')
+    .select('hostname')
+    .eq('business_id', businessId)
+    .eq('is_primary', true)
+    .not('verified_at', 'is', null)
+    .maybeSingle()
+  return data?.hostname ?? null
+}
+
+export interface VerifiedBooker {
+  channel: Channel
+  destination: string
+}
+
+/** The customer this device verified for this business, if the session is still valid. */
+export async function getVerifiedBooker(businessId: string): Promise<VerifiedBooker | null> {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value
+  if (!isWellFormedToken(token)) return null
+  const { data } = await createAdminClient()
+    .from('booking_verifications')
+    .select('channel, destination')
+    .eq('business_id', businessId)
+    .eq('session_hash', hashToken(token))
+    .gt('session_expires_at', new Date().toISOString())
+    .maybeSingle()
+  return data ? { channel: data.channel as Channel, destination: data.destination } : null
+}
+
+/** A hash of the caller's IP (never stored raw), for per-visitor limits. */
+export async function requesterHash(): Promise<string> {
+  const h = await headers()
+  const ip = h.get('x-forwarded-for')?.split(',')[0]?.trim() || h.get('x-real-ip') || 'unknown'
+  return hashToken(`ip:${ip}`)
+}
+
+/** A provider as the browser sees it (no internal fields). */
+export interface PublicProvider {
+  id: string
+  name: string
+  photo: string | null
+  bio: string | null
+  color: string
+  override: { priceCents: number | null; durationMin: number | null } | null
+}
+
+/** Booking rules the browser needs; the owner's notification address stays on the server. */
+export type PublicBookingSettings = Omit<BookingSettings, 'notifyOwnerEmail'>
+
+export interface BookingFlowData {
+  businessId: string
+  businessName: string
+  timezone: string
+  items: CatalogItem[]
+  categories: CatalogCategory[]
+  providers: Record<string, PublicProvider[]>
+  settings: PublicBookingSettings
+  cardAvailable: boolean
+  phoneEnabled: boolean
+  today: string
+  lastDay: string
+  initialItemId: string | null
+  booker: (VerifiedBooker & { name: string | null; phone: string | null }) | null
+}
+
+/**
+ * Everything /book needs, or null when the business can't take online bookings. Hidden items
+ * stay out of the list but can be booked through their own link (/book/<slug>).
+ */
+export async function loadBookingFlow(business: Business, slug: string | null): Promise<BookingFlowData | null> {
+  if (!business.entitlements.booking) return null
+  const setup = await getBookingSetup(business.id)
+  const linked = slug ? setup.items.find((i) => i.slug === slug) ?? null : null
+  const items = setup.items.filter((i) => isPubliclyListed(i) || i.id === linked?.id)
+  if (!items.length) return null
+  const providers = Object.fromEntries(
+    items.map((i) => [i.id, providersForItem(setup, i.id).map(({ id, name, photo, bio, color, override }) => ({ id, name, photo, bio, color, override }))]),
+  )
+  const booker = await getVerifiedBooker(business.id)
+  let profile: { name: string | null; phone: string | null } = { name: null, phone: null }
+  if (booker) {
+    const { data } = await createAdminClient()
+      .from('customers')
+      .select('name, phone')
+      .eq('business_id', business.id)
+      .eq(booker.channel === 'email' ? 'email' : 'phone', booker.destination)
+      .maybeSingle()
+    if (data) profile = { name: data.name, phone: data.phone }
+  }
+  const { notifyOwnerEmail: _owner, ...settings } = business.bookingSettings
+  void _owner
+  const now = new Date()
+  return {
+    businessId: business.id,
+    businessName: business.name,
+    timezone: business.timezone,
+    items,
+    categories: setup.categories,
+    providers,
+    settings,
+    cardAvailable: cardDepositsAvailable(business),
+    phoneEnabled: env.phoneOtpEnabled(),
+    today: localDateOf(now, business.timezone),
+    lastDay: horizonEnd(now, business.timezone, business.bookingSettings.maxDaysAhead),
+    initialItemId: linked?.id ?? null,
+    booker: booker ? { ...booker, ...profile } : null,
+  }
+}
+
+export interface ManagedBooking {
+  id: string
+  reference: string
+  status: BookingStatus
+  startsAt: string
+  endsAt: string
+  staffName: string | null
+  serviceName: string
+  options: string[]
+  pricing: PricingSnapshot
+  payment: PaymentSnapshot
+  updatedAt: string
+}
+
+/** The booking behind a manage link (/booking/<token>), only within its own business. */
+export async function loadBookingByToken(businessId: string, token: string): Promise<ManagedBooking | null> {
+  if (!isWellFormedToken(token)) return null
+  const db = createAdminClient()
+  const { data } = await db
+    .from('bookings')
+    .select('id, reference, status, starts_at, ends_at, staff_id, items_snapshot, pricing_snapshot, payment_snapshot, updated_at')
+    .eq('business_id', businessId)
+    .eq('manage_token_hash', hashToken(token))
+    .eq('type', 'appointment')
+    .maybeSingle()
+  if (!data || !data.starts_at || !data.ends_at) return null
+  // Several providers are only named when the business has a choice of them
+  const { data: staff } = await db.from('staff').select('id, name').eq('business_id', businessId).eq('is_active', true)
+  const items = (data.items_snapshot ?? []) as { name?: string; options?: string[] }[]
+  return {
+    id: data.id,
+    reference: data.reference,
+    status: data.status as BookingStatus,
+    startsAt: data.starts_at,
+    endsAt: data.ends_at,
+    staffName: (staff?.length ?? 0) > 1 ? staff?.find((s) => s.id === data.staff_id)?.name ?? null : null,
+    serviceName: items[0]?.name ?? '',
+    options: items[0]?.options ?? [],
+    pricing: data.pricing_snapshot as unknown as PricingSnapshot,
+    payment: data.payment_snapshot as unknown as PaymentSnapshot,
+    updatedAt: data.updated_at,
+  }
+}

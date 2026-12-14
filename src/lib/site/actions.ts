@@ -1,62 +1,14 @@
 'use server'
 
 import { z } from 'zod'
-import { requireBusinessAccess, type BusinessContext } from '@/lib/auth/access'
+import { requireBusinessAccess } from '@/lib/auth/access'
 import { ActionError, parseInput, runAction } from '@/lib/actions'
-import { expireBusiness } from '@/lib/cache'
-import { createAdminClient } from '@/lib/supabase/admin'
-import type { TablesUpdate } from '@/lib/db/types'
+import { updateBusiness } from '@/lib/businesses/update'
 import { brandSchema, type Brand } from '@/lib/branding/schema'
-import { MEDIA_BUCKET } from '@/lib/media'
 import { actorOf, recordActivity } from '@/lib/activity'
 import { addressSchema, contactSchema, isGoogleMapsEmbed, siteSchema, type SiteContent } from './schema'
-import { foreignImages, mergeSections, orphanedImages, sectionImagePaths, siteImagePaths, siteSectionsSchema } from './sections'
-
-/** Every address a business answers on, for cache expiry. */
-async function businessAddresses(businessId: string, slug: string): Promise<string[]> {
-  const { data } = await createAdminClient().from('domains').select('hostname').eq('business_id', businessId)
-  return [slug, ...(data ?? []).map((d) => d.hostname)]
-}
-
-/**
- * Writes through `ctx.db` (the member's own session, so RLS's is_business_editor applies on top of
- * the permission check; the service role for an operator), then expires the tenant site's cache.
- */
-async function updateBusiness(ctx: BusinessContext, values: TablesUpdate<'businesses'>) {
-  const { id, slug } = ctx.business
-  const { error, count } = await ctx.db.from('businesses').update(values, { count: 'exact' }).eq('id', id)
-  if (error) throw new Error(`update business: ${error.message}`)
-  if (!count) throw new ActionError('forbidden')
-  expireBusiness(id, await businessAddresses(id, slug))
-}
-
-/** Every image the business still references: site, brand, catalog and staff photos. */
-async function mediaInUse(ctx: BusinessContext, site: SiteContent, brand: Brand): Promise<string[]> {
-  const [items, staff] = await Promise.all([
-    ctx.db.from('catalog_items').select('photos').eq('business_id', ctx.business.id),
-    ctx.db.from('staff').select('photo').eq('business_id', ctx.business.id),
-  ])
-  if (items.error || staff.error) throw new Error(`media in use: ${(items.error ?? staff.error)?.message}`)
-  const catalog = items.data.flatMap((row) => (Array.isArray(row.photos) ? row.photos : []).map((p) => (p as { path?: unknown })?.path))
-  return [...siteImagePaths(site), brand.logo, brand.heroImage, ...catalog, ...staff.data.map((row) => row.photo)].filter(
-    (p): p is string => typeof p === 'string' && p.length > 0,
-  )
-}
-
-/**
- * Best effort, after a save: deletes the files in `before` that nothing references any more, so
- * replaced and removed images don't pile up in Storage. A failure only logs; the save stands.
- */
-async function removeOrphanedMedia(ctx: BusinessContext, before: (string | null)[], site: SiteContent, brand: Brand) {
-  try {
-    const orphans = orphanedImages(ctx.business.id, before.filter((p): p is string => !!p), await mediaInUse(ctx, site, brand))
-    if (!orphans.length) return
-    const { error } = await ctx.db.storage.from(MEDIA_BUCKET).remove(orphans)
-    if (error) console.error('[media] cleanup', error.message)
-  } catch (error) {
-    console.error('[media] cleanup', error)
-  }
-}
+import { removeOrphanedMedia } from '@/lib/media/cleanup'
+import { foreignImages, mergeSections, sectionImagePaths, siteSectionsSchema } from './sections'
 
 const saveBrandSchema = z.object({ businessId: z.string().uuid(), brand: brandSchema })
 

@@ -5,21 +5,24 @@
  */
 import type { Business } from '@/lib/businesses/model'
 import type { Messages } from '@/lib/i18n/messages'
-import type { SiteAction } from '@/lib/site/nav'
+import { actionLinkProps, type SiteAction } from '@/lib/site/nav'
 import type { WeeklyHoursRow } from '@/lib/availability/appointments'
 import { WEEK_ORDER, type Closure } from '@/lib/hours/model'
 import { formatDayRange } from '@/lib/time'
-import { RATING_PLATFORM_LABELS, formatAddress, isGoogleMapsEmbed } from '@/lib/site/schema'
+import { ORDER_PLATFORMS, ORDER_PLATFORM_LABELS, RATING_PLATFORM_LABELS, formatAddress, isGoogleMapsEmbed, type SiteContent } from '@/lib/site/schema'
 import { completePairs } from '@/lib/site/sections'
 import { mediaUrl } from '@/lib/media'
 import { fmt } from '@/lib/i18n/locale'
 import { Icon } from '@/components/ui/Icon'
+import { cx } from '@/components/ui/cx'
 import { Section, SectionHeading, siteButtonClasses } from './primitives'
 import { SocialIcons } from './SocialLinks'
 
-export function Hero({ business, action, secondary }: { business: Business; action: SiteAction; secondary?: SiteAction | null }) {
+export function Hero({ business, m, action, secondary }: { business: Business; m: Messages; action: SiteAction; secondary?: SiteAction | null }) {
   const hero = mediaUrl(business.brand.heroImage)
   const logo = business.brand.showLogoInHero ? mediaUrl(business.brand.logo) : null
+  const { headline, subheading } = business.site.hero
+  const sub = subheading ?? business.site.tagline
   return (
     <section className="relative flex min-h-[70vh] items-center justify-center overflow-hidden">
       {hero ? (
@@ -29,20 +32,45 @@ export function Hero({ business, action, secondary }: { business: Business; acti
         <div className="absolute inset-0 bg-brand" />
       )}
       <div className="absolute inset-0 bg-black/40" />
-      <div className="relative z-10 mx-auto max-w-4xl px-4 text-center text-white">
-        {logo ? (
+      <div className="relative z-10 mx-auto max-w-4xl px-4 py-16 text-center text-white">
+        {logo && (
           // eslint-disable-next-line @next/next/no-img-element -- owner uploads
-          <img src={logo} alt={business.name} className="mx-auto mb-6 h-32 w-auto max-w-[18rem] object-contain drop-shadow-lg sm:h-44" />
-        ) : (
-          <h1 className="mb-5 font-brand text-4xl font-bold leading-tight sm:text-6xl">{business.name}</h1>
+          <img src={logo} alt={headline ? business.name : ''} className="mx-auto mb-6 h-32 w-auto max-w-[18rem] object-contain drop-shadow-lg sm:h-44" />
         )}
-        {business.site.tagline && <p className="mx-auto mb-9 max-w-2xl text-lg text-white/90 sm:text-xl">{business.site.tagline}</p>}
+        {(!logo || headline) && (
+          <h1 className={cx('mb-5 font-brand font-bold leading-tight', logo ? 'text-3xl sm:text-5xl' : 'text-4xl sm:text-6xl')}>
+            {headline ?? business.name}
+          </h1>
+        )}
+        {logo && !headline && <h1 className="sr-only">{business.name}</h1>}
+        {sub && <p className="mx-auto mb-9 max-w-2xl text-lg text-white/90 sm:text-xl">{sub}</p>}
         <div className="flex flex-col justify-center gap-3 sm:flex-row">
-          <a href={action.href} className={siteButtonClasses('solid', 'lg')}>{action.label}</a>
+          <a {...actionLinkProps(action)} className={siteButtonClasses('solid', 'lg')}>{action.label}</a>
           {secondary && <a href={secondary.href} className={siteButtonClasses('outline', 'lg')}>{secondary.label}</a>}
         </div>
+        <OrderLinks links={business.site.orderLinks} m={m} className="mt-6 justify-center" onImage />
       </div>
     </section>
+  )
+}
+
+/** "Order on DoorDash" and friends. `onImage`: drawn over the hero photo, so white on dark. */
+export function OrderLinks({ links, m, className, onImage = false }: { links: SiteContent['orderLinks']; m: Messages; className?: string; onImage?: boolean }) {
+  const entries = ORDER_PLATFORMS.flatMap((p) => (links[p] ? [{ platform: p, url: links[p] }] : []))
+  if (!entries.length) return null
+  return (
+    <ul className={cx('flex flex-wrap gap-2', className)}>
+      {entries.map(({ platform, url }) => (
+        <li key={platform}>
+          <a href={url} target="_blank" rel="noreferrer"
+            className={cx('inline-flex items-center gap-1.5 rounded-site px-4 py-2 text-sm font-semibold ring-1 transition',
+              onImage ? 'bg-black/30 text-white ring-white/60 hover:bg-white hover:text-site-text' : 'bg-site-surface text-site-text ring-site-border hover:bg-brand hover:text-brand-contrast')}>
+            {platform === 'online' ? m.site.orderOnline : fmt(m.site.orderOn, { platform: ORDER_PLATFORM_LABELS[platform] })}
+            <Icon name="external" className="h-3.5 w-3.5" />
+          </a>
+        </li>
+      ))}
+    </ul>
   )
 }
 

@@ -22,7 +22,9 @@ export const env = {
   vercelTeamId: () => process.env.VERCEL_TEAM_ID ?? null,
   /** Comma-separated emails allowed into /ops; unset means nobody (see src/lib/operator-access.ts) */
   operatorEmails: () => process.env.OPERATOR_EMAILS ?? '',
-  /** Phone OTP needs Twilio configured in Supabase Auth; off until then */
-  phoneOtpEnabled: () => process.env.NEXT_PUBLIC_PHONE_OTP_ENABLED === 'true',
+  /** Phone codes for booking verification (Twilio); off until the switch and all Twilio variables are set */
+  phoneOtpEnabled: () =>
+    process.env.NEXT_PUBLIC_PHONE_OTP_ENABLED === 'true' && Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM),
+  twilio: () => ({ accountSid: process.env.TWILIO_ACCOUNT_SID ?? '', authToken: process.env.TWILIO_AUTH_TOKEN ?? '', from: process.env.TWILIO_FROM ?? '' }),
   googleAuthEnabled: () => process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === 'true',
 }

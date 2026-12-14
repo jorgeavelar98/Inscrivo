@@ -38,7 +38,7 @@ export interface StaffAvailability {
 }
 
 export interface BusyInterval {
-  /** null blocks every staff member (business closure) */
+  /** null blocks every staff member (business closure); a staff id blocks only them (their bookings, time off) */
   staffId: string | null
   start: Date
   /** Exclusive; for bookings this already includes their buffer */
@@ -71,6 +71,8 @@ export interface Slot {
   end: string
   /** Staff members free for this start, in the order given */
   staffIds: string[]
+  /** staff id -> ISO end of the visit with them (durations can differ per staff member) */
+  endsByStaff: Record<string, string>
 }
 
 export interface DaySlots {
@@ -170,9 +172,14 @@ export function computeAppointmentSlots(input: AppointmentAvailabilityInput): Da
         for (let start = interval.start; start + visit + buffer <= interval.end; start += step) {
           if (start < earliest) continue
           if (overlaps(start, start + visit + buffer, busy)) continue
+          const end = new Date(start + visit).toISOString()
           const existing = byStart.get(start)
-          if (existing) existing.staffIds.push(staff.id)
-          else byStart.set(start, { start: new Date(start).toISOString(), end: new Date(start + visit).toISOString(), staffIds: [staff.id] })
+          if (existing) {
+            existing.staffIds.push(staff.id)
+            existing.endsByStaff[staff.id] = end
+          } else {
+            byStart.set(start, { start: new Date(start).toISOString(), end, staffIds: [staff.id], endsByStaff: { [staff.id]: end } })
+          }
         }
       }
     }

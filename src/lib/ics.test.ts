@@ -11,7 +11,7 @@ describe('buildIcs', () => {
       updatedAt: new Date('2027-03-01T00:00:00Z'),
     }], { name: 'Test Nails' })
     expect(ics).toContain('DTSTART:20270309T170000Z')
-    expect(ics).toContain('SUMMARY:Gel manicure\\, coffin\; with art')
+    expect(ics).toContain('SUMMARY:Gel manicure\\, coffin\\; with art')
     expect(ics).toContain('X-WR-CALNAME:Test Nails')
     expect(ics.split('\r\n').every((l) => l.length <= 75)).toBe(true)
     expect(ics.endsWith('END:VCALENDAR\r\n')).toBe(true)

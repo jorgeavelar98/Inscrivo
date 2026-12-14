@@ -18,7 +18,7 @@ function stamp(d: Date): string {
 }
 
 function escape(text: string): string {
-  return text.replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n')
+  return text.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n')
 }
 
 /** Lines longer than 75 octets are folded with CRLF + space. */

@@ -93,3 +93,31 @@ export const POLICY_PRESETS: Policy[] = [
   { key: 'social_media', title: 'Photos & social media', body: 'We may photograph our work and share it on social media. Let us know if you prefer we do not.' },
   { key: 'right_to_refuse', title: 'Right to refuse service', body: 'We reserve the right to refuse or cancel service at our discretion.' },
 ]
+
+/** The fields the dashboard's Booking rules tab edits (hold time and reminders wait for Phases 5 and 6). */
+export const BOOKING_RULE_KEYS = [
+  'slotIntervalMin', 'minNoticeMin', 'maxDaysAhead', 'dailyCap', 'approval', 'cancellationWindowHours',
+  'allowCustomerReschedule', 'policies', 'deposit', 'payments', 'notifyOwnerEmail',
+] as const
+export type BookingRules = Pick<BookingSettings, (typeof BOOKING_RULE_KEYS)[number]>
+
+/** Methods whose instructions need a handle (where customers send the money) */
+export const METHODS_WITH_HANDLE: ManualMethod[] = ['zelle', 'venmo', 'cashapp']
+
+export const SLOT_INTERVALS = [5, 10, 15, 20, 30, 45, 60, 90, 120] as const
+
+export const bookingRulesSchema = bookingSettingsSchema
+  .pick(Object.fromEntries(BOOKING_RULE_KEYS.map((k) => [k, true])) as { [K in (typeof BOOKING_RULE_KEYS)[number]]: true })
+  .superRefine((r, ctx) => {
+    if (r.deposit.type === 'fixed' && r.deposit.value < 100) ctx.addIssue({ code: 'custom', message: 'depositFixed', path: ['deposit', 'value'] })
+    if (r.deposit.type === 'percent' && (r.deposit.value < 1 || r.deposit.value > 100)) ctx.addIssue({ code: 'custom', message: 'depositPercent', path: ['deposit', 'value'] })
+    for (const method of METHODS_WITH_HANDLE) {
+      if (r.payments[method].enabled && !r.payments[method].handle.trim()) ctx.addIssue({ code: 'custom', message: 'handle', path: ['payments', method, 'handle'] })
+    }
+    if (new Set(r.policies.map((p) => p.title.trim().toLowerCase())).size !== r.policies.length) ctx.addIssue({ code: 'custom', message: 'duplicate', path: ['policies'] })
+  })
+
+/** The rules tab's values merged into the stored settings, keeping what the tab doesn't edit. */
+export function mergeBookingRules(stored: BookingSettings, rules: BookingRules): BookingSettings {
+  return { ...stored, ...rules }
+}
