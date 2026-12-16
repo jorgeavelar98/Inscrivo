@@ -6,17 +6,20 @@ import { ActionError, parseInput, runAction } from '@/lib/actions'
 import { actorOf, recordActivity } from '@/lib/activity'
 import { updateBusiness } from '@/lib/businesses/update'
 import { expireBusiness } from '@/lib/cache'
-import type { Json } from '@/lib/db/types'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { bookingRulesSchema, enabledManualMethods, mergeBookingRules, type BookingRules, type BookingSettings } from './settings'
-import { BOOKING_STATUSES, TRANSITIONS, auditEntry, type BookingStatus, type PaymentSnapshot } from './status'
-import { OWNER_ACTIONS, planOwnerAction } from './manage'
-import { getBooking, type DashboardBooking } from './dashboard'
+import { bookingRulesSchema, mergeBookingRules, type BookingRules } from './settings'
+import { BOOKING_STATUSES, TRANSITIONS, auditEntry, type BookingStatus } from './status'
+import { OWNER_ACTIONS, managedRow, planOwnerAction } from './manage'
+import { getBooking } from './dashboard'
 import { notifyStatusChange } from './notify'
 import { ADJUSTABLE_STATUSES, MAX_ADJUSTED_CENTS, adjustPricing } from './prep'
 import type { PricingSnapshot } from './pricing'
-import type { BookingEmailFacts, StatusEmailKind } from './emails'
-import type { Business } from '@/lib/businesses/model'
+import type { StatusEmailKind } from './emails'
+import { cardSetup } from '@/lib/payments/accounts'
+import { stripeMode } from '@/lib/payments/stripe'
+import { refundOutcome, type RefundOutcome } from '@/lib/payments/refunds'
+import { changeBookingPrice, changeBookingStatus } from './change'
+import { assertRefundable, refundBookingDeposit, refundTarget, type RefundTarget } from '@/lib/payments/owner-refund'
 
 const saveRulesSchema = z.object({ businessId: z.string().uuid(), rules: bookingRulesSchema })
 
@@ -26,6 +29,10 @@ export async function saveBookingRules(input: unknown) {
     const { businessId, rules } = parseInput(saveRulesSchema, input)
     const ctx = await requireBusinessAccess(businessId, 'settings:write')
     const before = ctx.business.bookingSettings
+    // Card deposits need the business's Stripe account to be able to charge cards
+    if (rules.payments.card && !before.payments.card && (await cardSetup(ctx.db, businessId, stripeMode())) !== 'ready') {
+      throw new ActionError('payments_unavailable')
+    }
     await updateBusiness(ctx, { booking_settings: mergeBookingRules(before, rules) })
     const changed = (Object.keys(rules) as (keyof BookingRules)[]).filter((k) => JSON.stringify(rules[k]) !== JSON.stringify(before[k]))
     await recordActivity(businessId, actorOf(ctx), 'booking.rules', { fields: changed })
@@ -37,94 +44,83 @@ const transitionSchema = z.object({
   businessId: z.string().uuid(),
   bookingId: z.string().uuid(),
   action: z.enum(OWNER_ACTIONS),
-  /** The status the dashboard showed; the change applies only if it is still that */
+  /** The status and version the dashboard showed; the change applies only if the booking is still that */
   expectedStatus: z.enum(BOOKING_STATUSES),
+  expectedVersion: z.number().int(),
   message: z.string().trim().max(500).nullable().default(null),
+  /** Decline or cancel: also refund this much of the card deposit (payments:manage) */
+  refundCents: z.number().int().min(0).nullable().default(null),
 })
 
 /**
  * Bookings and Orders → confirm, decline, cancel, mark ready, complete, no-show, reopen, deposit received. Planned from
  * the row as it is now, swapped in the database only if nobody changed it meanwhile, then the
- * customer gets the matching email.
+ * customer gets the matching email. A decline or cancel can refund the card deposit too: checked
+ * first, refunded after the status changed; a refund Stripe refuses leaves the booking canceled
+ * and is reported, so it can be retried from the booking.
  */
-export async function transitionBooking(input: unknown) {
-  return runAction<{ status: BookingStatus; emailed: boolean }>(async () => {
-    const { businessId, bookingId, action, expectedStatus, message } = parseInput(transitionSchema, input)
+export async function transitionBooking(input: z.input<typeof transitionSchema>) {
+  return runAction<{ status: BookingStatus; emailed: boolean; refund: RefundOutcome | null }>(async () => {
+    const { businessId, bookingId, action, expectedStatus, expectedVersion, message, refundCents } = parseInput(transitionSchema, input)
     const permission = action === 'deposit_received' ? 'bookings:manage' : (TRANSITIONS[action].permission ?? 'bookings:manage')
     const ctx = await requireBusinessAccess(businessId, permission)
     const booking = await getBooking(ctx.db, businessId, bookingId)
     if (!booking) throw new ActionError('not_found')
-    if (booking.status !== expectedStatus) throw new ActionError('conflict')
-    const planned = planOwnerAction({ status: booking.status, type: booking.type, payment: booking.payment }, action)
-    if (!planned.ok) throw new ActionError('conflict')
+    // Decided on the booking as the owner saw it: anything since (a card payment, another member) refuses
+    if (booking.status !== expectedStatus || booking.version !== expectedVersion) throw new ActionError('changed')
+    const planned = planOwnerAction(managedRow(booking), action)
+    if (!planned.ok) throw new ActionError('changed')
     const { plan } = planned
-    // An estimate is confirmed with its final price (adjustOrderPrice), never as it stands
-    if (booking.isEstimate && booking.type === 'preorder' && plan.to === 'confirmed') throw new ActionError('conflict')
+    // Closing a booking that holds card money is a refund decision (planOwnerAction's permissions)
+    if (!plan.permissions.every(ctx.can)) throw new ActionError(ctx.can('payments:manage') ? 'forbidden' : 'refund_permission')
+    const refunding = refundCents !== null && refundCents > 0
+    let target: RefundTarget | null = null
+    if (refunding) {
+      if (action !== 'decline' && action !== 'cancel') throw new ActionError('invalid')
+      if (!ctx.can('payments:manage')) throw new ActionError('forbidden')
+      target = await refundTarget(ctx, bookingId)
+      assertRefundable(target, refundCents)
+    }
 
     const audit = auditEntry({ actor: 'owner', actorId: ctx.user.id, action: action === 'deposit_received' ? 'payment_received' : action, from: booking.status, to: plan.to, note: message })
-    // Server-only function (migration 20261213000400): the checks above are what authorize it
-    const { error } = await createAdminClient().rpc('transition_booking', {
-      p_booking_id: bookingId,
-      p_expected_status: expectedStatus,
-      p_to_status: plan.to,
-      p_audit: audit as unknown as Json,
-      ...(plan.payment ? { p_payment: plan.payment as unknown as Json } : {}),
-    })
-    if (error) {
-      if (error.message.includes('WRONG_STATUS')) throw new ActionError('conflict')
-      if (error.message.includes('SLOT_TAKEN')) throw new ActionError('slot_taken')
-      // Reopening an order into a pickup window that has filled up since
-      if (error.message.includes('WINDOW_FULL')) throw new ActionError('window_full')
-      if (error.code === 'P0002') throw new ActionError('not_found')
-      throw new Error(`transition booking: ${error.message}`)
+    // The checks above are what authorize it; the booking must still be the one the owner saw
+    // (a card payment since would be overwritten by plan.payment, or change the refund decision)
+    const changed = await changeBookingStatus(ctx.business, { bookingId, expectedStatus, expectedVersion, to: plan.to, audit, payment: plan.payment })
+    if (!changed.ok) throw new ActionError(changed.refusal)
+    // Money first: the refund the owner asked for, right after the change it goes with
+    let refund: RefundOutcome | null = null
+    if (refunding && target) {
+      try {
+        refund = refundOutcome(await refundBookingDeposit(ctx, bookingId, booking.reference, target, refundCents, message))
+      } catch (error) {
+        console.error('[booking] refund after', action, 'failed:', error instanceof Error ? error.message : error)
+        refund = 'refund_failed'
+      }
     }
-
-    let emailed = false
-    if (plan.email) {
-      emailed = await notifyStatusChange({
-        business: ctx.business,
-        bookingId,
-        // The audit entry just appended is number audit.length + 1
-        transition: booking.audit.length + 1,
-        kind: plan.email,
-        message,
-        facts: statusFacts(ctx.business, booking, plan.to, plan.payment ?? booking.payment),
-      })
-    }
-    await recordActivity(businessId, actorOf(ctx), `booking.${action}`, { booking: booking.reference, from: booking.status, to: plan.to, emailed })
+    // Follow-ups, none of which can fail the change (open payment pages were closed with it)
+    const emailed = plan.email
+      ? await notifyStatusChange({
+          business: ctx.business,
+          booking,
+          kind: plan.email,
+          // The audit entry just appended is number audit.length + 1
+          occurrence: booking.audit.length + 1,
+          status: plan.to,
+          message,
+        })
+      : false
+    await recordActivity(businessId, actorOf(ctx), `booking.${action}`, { booking: booking.reference, from: booking.status, to: plan.to, emailed, ...(refund ? { refund } : {}) })
     expireBusiness(businessId)
-    return { status: plan.to, emailed }
+    return { status: plan.to, emailed, refund }
   })
-}
-
-/** What a status email says about a booking or order (the manage link is only in the first email). */
-function statusFacts(business: Business, booking: DashboardBooking, status: BookingStatus, payment: PaymentSnapshot, pricing?: { totalCents: number; isEstimate: boolean; adjustment: PricingSnapshot['adjustment'] | null }): Omit<BookingEmailFacts, 'platformName'> {
-  const price = pricing ?? booking
-  return {
-    business: { name: business.name, phone: business.contact.phone, timezone: business.timezone },
-    customer: booking.customer,
-    reference: booking.reference,
-    status,
-    startsAt: booking.startsAt,
-    serviceName: booking.serviceName,
-    options: booking.options,
-    staffName: null,
-    totalCents: price.totalCents,
-    isEstimate: price.isEstimate,
-    deposit: depositFacts(business.bookingSettings, payment),
-    notes: null,
-    answers: [],
-    manageUrl: null,
-    ...(booking.type === 'preorder'
-      ? { order: { lines: booking.lines.map((l) => ({ name: l.name, quantity: l.quantity, options: l.options })), endsAt: booking.endsAt, finalPrice: price.adjustment ? { note: price.adjustment.note } : null } }
-      : {}),
-  }
 }
 
 const adjustSchema = z.object({
   businessId: z.string().uuid(),
   bookingId: z.string().uuid(),
   expectedStatus: z.enum(BOOKING_STATUSES),
+  /** The version the dashboard showed: the new deposit is computed from that booking */
+  expectedVersion: z.number().int(),
   finalCents: z.number().int().min(0).max(MAX_ADJUSTED_CENTS),
   note: z.string().trim().max(300).nullable().default(null),
   message: z.string().trim().max(500).nullable().default(null),
@@ -138,50 +134,39 @@ const adjustSchema = z.object({
  * the customer is emailed: confirmed with the price, or told the price changed. With `confirm`, a
  * pending order is then confirmed; both steps check the status the dashboard showed.
  */
-export async function adjustOrderPrice(input: unknown) {
+export async function adjustOrderPrice(input: z.input<typeof adjustSchema>) {
   return runAction<{ status: BookingStatus; emailed: boolean }>(async () => {
-    const { businessId, bookingId, expectedStatus, finalCents, note, message, confirm } = parseInput(adjustSchema, input)
+    const { businessId, bookingId, expectedStatus, expectedVersion, finalCents, note, message, confirm } = parseInput(adjustSchema, input)
     const ctx = await requireBusinessAccess(businessId, 'bookings:manage')
     const booking = await getBooking(ctx.db, businessId, bookingId)
     if (!booking || booking.type !== 'preorder') throw new ActionError('not_found')
-    if (booking.status !== expectedStatus || !ADJUSTABLE_STATUSES.includes(booking.status)) throw new ActionError('conflict')
-    if (confirm && booking.status !== 'pending') throw new ActionError('conflict')
+    if (booking.status !== expectedStatus || booking.version !== expectedVersion || !ADJUSTABLE_STATUSES.includes(booking.status)) throw new ActionError('changed')
+    if (confirm && booking.status !== 'pending') throw new ActionError('changed')
 
     const admin = createAdminClient()
     const { data: row } = await admin.from('bookings').select('pricing_snapshot').eq('id', bookingId).eq('business_id', businessId).single()
     const before = row?.pricing_snapshot as unknown as PricingSnapshot
     const next = adjustPricing(before, booking.payment, finalCents, note || null, ctx.business.bookingSettings.deposit)
     const priceAudit = auditEntry({ actor: 'owner', actorId: ctx.user.id, action: 'price_adjusted', from: booking.status, to: booking.status, note: note || null })
-    const { error } = await admin.rpc('adjust_booking_price', {
-      p_booking_id: bookingId,
-      p_expected_status: booking.status,
-      p_pricing: next.pricing as unknown as Json,
-      p_payment: next.payment as unknown as Json,
-      p_adjust_cents: finalCents - (before.adjustment?.fromCents ?? before.totalCents),
-      p_note: note || '',
-      p_audit: priceAudit as unknown as Json,
+    // The new deposit was computed from the booking as read: a payment recorded since refuses it
+    const priced = await changeBookingPrice(ctx.business, {
+      bookingId,
+      expectedStatus: booking.status,
+      expectedVersion,
+      pricing: next.pricing,
+      payment: next.payment,
+      adjustCents: finalCents - (before.adjustment?.fromCents ?? before.totalCents),
+      note: note || null,
+      audit: priceAudit,
     })
-    if (error) {
-      if (error.message.includes('WRONG_STATUS')) throw new ActionError('conflict')
-      if (error.code === 'P0002') throw new ActionError('not_found')
-      throw new Error(`adjust price: ${error.message}`)
-    }
+    if (!priced.ok) throw new ActionError(priced.refusal)
     let status = booking.status
     let transitions = 1
     if (confirm) {
       const audit = auditEntry({ actor: 'owner', actorId: ctx.user.id, action: 'confirm', from: 'pending', to: 'confirmed', note: message })
-      const { error: confirmError } = await admin.rpc('transition_booking', {
-        p_booking_id: bookingId,
-        p_expected_status: 'pending',
-        p_to_status: 'confirmed',
-        p_audit: audit as unknown as Json,
-      })
-      if (confirmError) {
-        // The price is saved; the order stays pending for another try
-        if (confirmError.message.includes('WRONG_STATUS')) throw new ActionError('conflict')
-        if (confirmError.message.includes('WINDOW_FULL')) throw new ActionError('window_full')
-        throw new Error(`confirm order: ${confirmError.message}`)
-      }
+      // On the booking as the price change left it: anything in between refuses, and the price stays saved for another try
+      const confirmed = await changeBookingStatus(ctx.business, { bookingId, expectedStatus: 'pending', expectedVersion: priced.version, to: 'confirmed', audit })
+      if (!confirmed.ok) throw new ActionError(confirmed.refusal)
       status = 'confirmed'
       transitions = 2
     }
@@ -191,22 +176,15 @@ export async function adjustOrderPrice(input: unknown) {
     const emailed = confirm || status !== 'pending'
       ? await notifyStatusChange({
           business: ctx.business,
-          bookingId,
-          transition: booking.audit.length + transitions,
+          booking,
           kind,
+          occurrence: booking.audit.length + transitions,
+          status,
           message,
-          facts: statusFacts(ctx.business, booking, status, next.payment, next.pricing.adjustment ? { totalCents: finalCents, isEstimate: false, adjustment: next.pricing.adjustment } : undefined),
         })
       : false
     await recordActivity(businessId, actorOf(ctx), 'booking.price_adjusted', { booking: booking.reference, from: before.totalCents, to: finalCents, confirmed: confirm, emailed })
     expireBusiness(businessId)
     return { status, emailed }
   })
-}
-
-/** Deposit lines for status emails: still owed by manual methods, or nothing once received. */
-function depositFacts(settings: BookingSettings, payment: PaymentSnapshot) {
-  const owed = payment.depositCents > 0 && payment.depositStatus === 'awaiting'
-  const methods = enabledManualMethods(settings).map((method) => ({ method, handle: settings.payments[method].handle, instructions: settings.payments[method].instructions }))
-  return { cents: owed ? payment.depositCents : 0, collection: owed ? (methods.length ? ('manual' as const) : ('later' as const)) : ('none' as const), methods: owed ? methods : [] }
 }

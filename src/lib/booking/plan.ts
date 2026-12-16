@@ -9,6 +9,7 @@ import { localDateOf, type LocalDate } from '@/lib/time'
 import { priceBooking, priceLine, validateSelections, type PricingSnapshot, type SelectionProblem, type Selections } from './pricing'
 import { enabledManualMethods, type BookingSettings, type ManualMethod } from './settings'
 import { initialStatus, type BookingStatus, type PaymentSnapshot } from './status'
+import { cardChargeable } from '@/lib/payments/owed'
 
 export interface StaffRow {
   id: string
@@ -98,7 +99,10 @@ export function isHoldingTime(b: Pick<BookingBusyRow, 'status' | 'holdExpiresAt'
   return b.status === 'pending' || b.status === 'confirmed'
 }
 
-/** Counted toward the daily cap: what create_booking counts (completed visits included). */
+/**
+ * Counted toward the daily cap (completed visits included). Mirrors private.place_conflict, which
+ * is what holds: the cap counts appointments only.
+ */
 function countsTowardCap(b: BookingBusyRow, now: Date): boolean {
   return b.type === 'appointment' && (isHoldingTime(b, now) || b.status === 'ready' || b.status === 'completed')
 }
@@ -181,12 +185,20 @@ export function pickStaffForAny(freeStaffIds: string[], bookings: BookingBusyRow
 
 /** How the deposit is collected. `card` is Phase 5 (Stripe); until then it is never available. */
 export type DepositCollection = 'none' | 'card' | 'manual' | 'later'
+/** What a customer may pick when a deposit is due now */
+export type DepositChoice = 'card' | 'manual'
 
 export interface BookingPlan {
   pricing: PricingSnapshot
   requiresApproval: boolean
   status: BookingStatus
-  deposit: { cents: number; collection: DepositCollection; methods: ManualMethod[] }
+  deposit: {
+    cents: number
+    collection: DepositCollection
+    methods: ManualMethod[]
+    /** The ways the customer could pay now; two means the deposit step asks */
+    options: DepositChoice[]
+  }
   payment: PaymentSnapshot
 }
 
@@ -197,39 +209,62 @@ export interface PlanInput {
   selections: Selections
   provider: Pick<Provider, 'override'> | null
   settings: BookingSettings
-  /** Card deposits work for this business (Stripe Connect ready); always false before Phase 5 */
+  /** Card deposits work for this business (Stripe Connect ready and the account can take charges) */
   cardAvailable: boolean
+  /** The customer's pick when both card and manual are offered */
+  choice?: DepositChoice | null
 }
 
 /**
  * Prices the booking and decides its first status and how the deposit is collected:
  * - no deposit: confirmed, or pending when the item or business approves bookings by hand;
- * - card (Phase 5): awaiting_payment, holding the slot for `holdMinutes`;
+ * - card: awaiting_payment, holding the slot while the customer pays (src/lib/payments/hold.ts);
  * - manual methods (Zelle, Venmo, …): pending until the owner sees the deposit arrive;
  * - a deposit but no way to pay it online: pending, and the business collects it ("later").
  */
-export function planBooking({ item, selections, provider, settings, cardAvailable }: PlanInput): PlanResult {
+export function planBooking({ item, selections, provider, settings, cardAvailable, choice = null }: PlanInput): PlanResult {
   const problems = validateSelections(item.optionGroups, selections)
   if (problems.length > 0) return { ok: false, problems }
 
   const pricing = priceBooking([{ item, selections, quantity: 1, staffOverride: provider?.override ?? null }], item.deposit ?? settings.deposit)
   const approval = (item.approvalMode ?? settings.approval) === 'manual'
-  return { ok: true, plan: { pricing, ...decideCollection({ depositCents: pricing.depositCents, approval, settings, cardAvailable }) } }
+  return { ok: true, plan: { pricing, ...decideCollection({ depositCents: pricing.depositCents, approval, settings, cardAvailable, choice }) } }
+}
+
+/**
+ * How a customer can pay a deposit of `depositCents` now: by card (Stripe ready, switched on, and
+ * an amount Stripe can charge: cardChargeable) and/or manually.
+ */
+export function depositOptions(settings: BookingSettings, cardAvailable: boolean, depositCents: number): DepositChoice[] {
+  const options: DepositChoice[] = []
+  if (cardAvailable && settings.payments.card && cardChargeable(depositCents)) options.push('card')
+  if (enabledManualMethods(settings).length > 0) options.push('manual')
+  return options
 }
 
 /**
  * The first status and how the deposit is collected, shared by appointments and preorders.
+ * `choice`: what the customer picked when both card and manual are offered; anything not offered
+ * falls back to card first, then manual (the submit actions refuse a choice that isn't offered).
  * `afterQuote`: the price isn't final yet (an estimate order), so the deposit is asked for once
  * the business sets the final price ("later"), and the booking waits for the business.
  */
 export function decideCollection({
-  depositCents, approval, settings, cardAvailable, afterQuote = false,
-}: { depositCents: number; approval: boolean; settings: BookingSettings; cardAvailable: boolean; afterQuote?: boolean }): Omit<BookingPlan, 'pricing'> {
+  depositCents, approval, settings, cardAvailable, afterQuote = false, choice = null,
+}: {
+  depositCents: number
+  approval: boolean
+  settings: BookingSettings
+  cardAvailable: boolean
+  afterQuote?: boolean
+  choice?: DepositChoice | null
+}): Omit<BookingPlan, 'pricing'> {
   const methods = enabledManualMethods(settings)
+  const options = depositOptions(settings, cardAvailable, depositCents)
 
   let collection: DepositCollection = 'none'
   if (afterQuote) collection = depositCents > 0 ? 'later' : 'none'
-  else if (depositCents > 0) collection = cardAvailable && settings.payments.card ? 'card' : methods.length > 0 ? 'manual' : 'later'
+  else if (depositCents > 0) collection = choice && options.includes(choice) ? choice : (options[0] ?? 'later')
 
   const status: BookingStatus =
     afterQuote ? 'pending'
@@ -240,12 +275,20 @@ export function decideCollection({
   return {
     requiresApproval: approval || afterQuote || collection === 'manual' || collection === 'later',
     status,
-    deposit: { cents: depositCents, collection, methods: collection === 'manual' ? methods : [] },
+    deposit: {
+      cents: depositCents,
+      collection,
+      methods: collection === 'manual' ? methods : [],
+      options: depositCents > 0 && !afterQuote ? options : [],
+    },
     payment: {
       method: collection === 'card' ? 'card' : null,
       depositCents,
       depositStatus: depositCents > 0 ? 'awaiting' : 'not_required',
       paidCents: 0,
+      // Where a paid deposit takes the booking: a card hold right away, a deposit paid later by card
+      // (record_card_payment). Estimates have no answer yet: the business confirms them with the price.
+      ...(depositCents > 0 && !afterQuote ? { statusAfterPayment: approval ? 'pending' : 'confirmed' } : {}),
     },
   }
 }

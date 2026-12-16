@@ -11,16 +11,15 @@ import { horizonEnd } from '@/lib/availability/appointments'
 import { addDays } from '@/lib/time'
 import { getLocale } from '@/lib/i18n/server'
 import { cardDepositsAvailable } from '@/lib/payments/deposit'
-import { getVerifiedBooker, loadBookableBusiness, primaryDomainOf } from './public'
-import { toE164 } from './verification'
+import { checkoutForHold, holdUntil, refuseUnofferedChoice } from '@/lib/payments/submit'
+import { getVerifiedBooker, loadBookableBusiness } from './public'
 import { getOrderSetup, getPickupBusy } from './data'
 import { bookingReference, type DepositCollection } from './plan'
 import { cartSchema, planOrder, problemKey } from './order'
 import { auditEntry, type BookingStatus } from './status'
 import type { PricingSnapshot } from './pricing'
 import type { ManualMethod } from './settings'
-import { manageUrl, notifyBookingPlaced } from './notify'
-import { emailAnswer } from './emails'
+import { notifyBookingPlaced } from './notify'
 import { upsertCustomer } from './customers'
 
 /**
@@ -85,6 +84,8 @@ const submitSchema = z.object({
   phone: z.string().trim().max(40).nullable().default(null),
   notes: z.string().trim().max(1000).nullable().default(null),
   acceptPolicies: z.boolean(),
+  /** Card or the business's manual methods, when both are offered */
+  choice: z.enum(['card', 'manual']).nullable().default(null),
 })
 
 export interface OrderResult {
@@ -96,6 +97,8 @@ export interface OrderResult {
   email: string | null
   pricing: PricingSnapshot
   deposit: { cents: number; collection: DepositCollection; methods: { method: ManualMethod; handle: string; instructions: string }[] }
+  /** A card deposit: Stripe Checkout, where the customer goes next */
+  checkoutUrl: string | null
 }
 
 /**
@@ -113,12 +116,13 @@ export async function submitOrder(input: unknown) {
     if (settings.policies.length && !data.acceptPolicies) throw new ActionError('invalid', 'Policies not accepted', { acceptPolicies: ['required'] })
 
     const setup = await getOrderSetup(business.id)
-    const planned = planOrder({ businessId: business.id, items: setup.items, cart: data.cart, settings, cardAvailable: cardDepositsAvailable(business) })
+    const planned = planOrder({ businessId: business.id, items: setup.items, cart: data.cart, settings, cardAvailable: await cardDepositsAvailable(business), choice: data.choice })
     if (!planned.ok) {
       const unavailable = planned.problems.some((p) => p.field === 'item')
       throw new ActionError(unavailable ? 'not_available' : 'invalid', 'Cart', Object.fromEntries(planned.problems.map((p) => [problemKey(p), [p.code]])))
     }
     const { plan } = planned
+    refuseUnofferedChoice(plan.deposit, data.choice)
     // Never the client's number: a mismatch only tells the customer to look again
     if (plan.pricing.totalCents !== data.expectedTotalCents) throw new ActionError('price_changed')
 
@@ -135,7 +139,7 @@ export async function submitOrder(input: unknown) {
     if (!option) throw new ActionError(offered({}) ? 'window_full' : 'not_available')
 
     const admin = createAdminClient()
-    const customerId = await upsertCustomer(admin, business.id, booker, data.name, data.phone)
+    const customerId = await upsertCustomer(admin, business.id, booker, data.name, data.phone, await getLocale())
     const manageToken = generateToken()
     const payload = {
       business_id: business.id,
@@ -156,6 +160,7 @@ export async function submitOrder(input: unknown) {
       manage_token_hash: hashToken(manageToken),
       policies_accepted_at: settings.policies.length ? now.toISOString() : null,
       audit: [auditEntry({ actor: 'customer', actorId: customerId, action: 'created', to: plan.status }, now)],
+      hold_expires_at: holdUntil(plan.status, settings.holdMinutes, now),
     }
 
     let reference = ''
@@ -183,29 +188,14 @@ export async function submitOrder(input: unknown) {
       email: booker.channel === 'email' ? booker.destination : null,
       pricing: plan.pricing,
       deposit: { cents: plan.deposit.cents, collection: plan.deposit.collection, methods },
+      checkoutUrl: null,
     }
-    await notifyBookingPlaced({
-      business,
-      bookingId,
-      customerLocale: await getLocale(),
-      facts: {
-        business: { name: business.name, phone: business.contact.phone, timezone: tz },
-        customer: { name: data.name, email: result.email, phone: booker.channel === 'sms' ? booker.destination : data.phone ? toE164(data.phone) : null },
-        reference,
-        status: plan.status,
-        startsAt: option.start,
-        serviceName: plan.lines.map((l) => l.name).join(', '),
-        options: [],
-        staffName: null,
-        totalCents: plan.pricing.totalCents,
-        isEstimate: plan.isEstimate,
-        deposit: result.deposit,
-        notes: data.notes || null,
-        answers: plan.answers.map((a) => emailAnswer(a, `${plan.lines[a.line ?? 0]?.name ?? ''} · ${a.label}`)),
-        manageUrl: manageUrl(business, manageToken, await primaryDomainOf(business.id)),
-        order: { lines: plan.lines.map((l) => ({ name: l.name, quantity: l.quantity, options: l.options.map((o) => o.label) })), endsAt: option.end },
-      },
-    })
+    if (plan.deposit.collection === 'card') {
+      // Held for payment: the customer pays on Stripe next, and the emails wait for the payment
+      result.checkoutUrl = await checkoutForHold({ business, bookingId, manageToken })
+      return result
+    }
+    await notifyBookingPlaced({ businessId: business.id, bookingId, token: manageToken })
     return result
   })
 }

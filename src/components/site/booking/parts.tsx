@@ -4,8 +4,10 @@ import type { ReactNode } from 'react'
 import { useTranslation } from '@/lib/i18n/provider'
 import { fmt } from '@/lib/i18n/locale'
 import { formatMoney } from '@/lib/money'
-import { METHOD_LABELS, type BookingSettings } from '@/lib/booking/settings'
-import type { BookingPlan } from '@/lib/booking/plan'
+import { METHOD_LABELS, enabledManualMethods, type BookingSettings } from '@/lib/booking/settings'
+import type { BookingPlan, DepositChoice } from '@/lib/booking/plan'
+import { CHECKOUT_MIN_MINUTES } from '@/lib/payments/hold'
+import { refundPolicyText } from '@/lib/payments/refunds'
 import type { Selections } from '@/lib/booking/pricing'
 import type { OptionGroup } from '@/lib/catalog/schema'
 import { cx } from '@/components/ui/cx'
@@ -103,28 +105,67 @@ export function OptionGroupsPicker({ groups, selections, onChange, showErrors, p
 }
 
 /**
- * The deposit: manual instructions, or "the business will contact you". `laterText` replaces the
- * latter (orders priced later get their deposit with the final price). The Stripe seam (Phase 5)
- * is a `card` collection, never offered yet.
+ * The deposit: when the business takes cards and has other ways too, the customer picks one.
+ * Card: paid next on Stripe while the time is held. Manual: instructions, confirmed by the
+ * business. `laterText` replaces "the business will contact you" (orders priced later get their
+ * deposit with the final price). `kind` picks appointment or order wording.
  */
-export function DepositStep({ deposit, totalCents, settings, businessName, laterText }: {
+export function DepositStep({ deposit, totalCents, settings, businessName, laterText, choice, onChoose, kind = 'appointment' }: {
   deposit: BookingPlan['deposit']
   totalCents: number
   settings: BookingSettings
   businessName: string
   laterText?: string
+  choice: DepositChoice | null
+  onChoose: (choice: DepositChoice) => void
+  kind?: 'appointment' | 'order'
 }) {
   const { m, locale } = useTranslation()
   const b = m.book
+  // Order wording where it differs (pickup, ordering), the booking copy otherwise
+  const t = kind === 'order' ? { ...b, ...m.order } : b
   const balance = totalCents - deposit.cents
+  const holdMinutes = Math.max(settings.holdMinutes, CHECKOUT_MIN_MINUTES)
+  const manualNames = enabledManualMethods(settings).map((method) => METHOD_LABELS[method]).join(', ')
+  const picked = choice && deposit.options.includes(choice) ? choice : deposit.collection
+  // The business's refund rule for card deposits, stated before the customer pays
+  const refundTerms = refundPolicyText(settings.depositRefund, settings.cancellationWindowHours, b.refundPolicy, (cents) => formatMoney(cents, locale))
   return (
     <div>
       <StepTitle>{b.depositTitle}</StepTitle>
       <div className="rounded-xl border border-site-border bg-site-surface p-5">
-        <p className="text-lg font-semibold">{fmt(b.depositDue, { amount: formatMoney(deposit.cents, locale) })}</p>
+        <p className="text-lg font-semibold">{fmt(t.depositDue, { amount: formatMoney(deposit.cents, locale) })}</p>
+        {deposit.options.length > 1 && (
+          <fieldset className="mt-4">
+            <legend className="text-sm font-semibold">{b.depositChoose}</legend>
+            <div className="mt-3 grid grid-cols-1 gap-3">
+              <ChoiceCard selected={picked === 'card'} onClick={() => onChoose('card')}>
+                <Icon name="card" className="mt-0.5 h-5 w-5 shrink-0 text-brand" />
+                <span className="min-w-0">
+                  <span className="block font-semibold">{b.depositCard}</span>
+                  <span className="mt-1 block text-sm text-site-muted">{fmt(t.depositCardHint, { minutes: holdMinutes })}</span>
+                  <span className="mt-1 block text-sm text-site-muted">{refundTerms}</span>
+                </span>
+              </ChoiceCard>
+              <ChoiceCard selected={picked === 'manual'} onClick={() => onChoose('manual')}>
+                <Icon name="dollar" className="mt-0.5 h-5 w-5 shrink-0 text-brand" />
+                <span className="min-w-0">
+                  <span className="block font-semibold">{fmt(b.depositOther, { methods: manualNames })}</span>
+                  <span className="mt-1 block text-sm text-site-muted">{t.depositOtherHint}</span>
+                </span>
+              </ChoiceCard>
+            </div>
+          </fieldset>
+        )}
+        {deposit.collection === 'card' && deposit.options.length === 1 && (
+          <>
+            <p className="mt-2 text-sm text-site-muted">{fmt(t.depositCardHint, { minutes: holdMinutes })}</p>
+            <p className="mt-2 text-sm text-site-muted">{refundTerms}</p>
+          </>
+        )}
         {deposit.collection === 'manual' && (
           <>
-            <p className="mt-2 text-sm text-site-muted">{b.depositManual}</p>
+            <p className="mt-4 text-sm text-site-muted">{t.depositManual}</p>
             <ul className="mt-4 space-y-2">
               {deposit.methods.map((method) => (
                 <li key={method} className="rounded-xl border border-site-border bg-site-bg px-4 py-3 text-sm">
@@ -137,7 +178,7 @@ export function DepositStep({ deposit, totalCents, settings, businessName, later
           </>
         )}
         {deposit.collection === 'later' && <p className="mt-2 text-sm text-site-muted">{laterText ?? fmt(b.depositLater, { business: businessName })}</p>}
-        {balance > 0 && <p className="mt-4 text-sm">{fmt(b.depositBalance, { amount: formatMoney(balance, locale) })}</p>}
+        {balance > 0 && <p className="mt-4 text-sm">{fmt(t.depositBalance, { amount: formatMoney(balance, locale) })}</p>}
       </div>
     </div>
   )

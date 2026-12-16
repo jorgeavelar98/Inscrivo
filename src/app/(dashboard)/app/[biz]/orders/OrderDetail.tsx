@@ -5,8 +5,9 @@ import { useTranslation } from '@/lib/i18n/provider'
 import { fmt } from '@/lib/i18n/locale'
 import { formatMoney } from '@/lib/money'
 import { formatInZone, formatTime } from '@/lib/time'
-import { ownerActions, statusTone, type OwnerAction } from '@/lib/booking/manage'
-import { adjustOrderPrice, transitionBooking } from '@/lib/booking/actions'
+import { statusTone } from '@/lib/booking/manage'
+import { adjustOrderPrice } from '@/lib/booking/actions'
+import type { Permission } from '@/lib/rbac'
 import { ADJUSTABLE_STATUSES } from '@/lib/booking/prep'
 import { totalLabel } from '@/lib/booking/present'
 import { depositFor } from '@/lib/booking/pricing'
@@ -19,45 +20,30 @@ import { FormField, Textarea } from '@/components/ui/Form'
 import { Input } from '@/components/ui/Field'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import { useActionRunner } from '@/components/dashboard/useActionRunner'
-import { AnswerRows, DANGER, DetailRow, EMAILING, History } from '../bookings/BookingDetail'
+import { AnswerRows, DANGER, DetailRow, History, useOwnerActions } from '../bookings/BookingDetail'
+import { CloseWithRefundDialog, DepositRow, RefundDialog } from '../bookings/CardDeposit'
 
 /**
  * One pickup order: its lines, pickup window, answers and history, the status buttons, and the
  * final price (an estimate is confirmed with its price; a confirmed order's price can change).
  */
-export function OrderDetail({ order, businessId, timezone, depositRule, canManage, canCancel, onClose }: {
+export function OrderDetail({ order, businessId, timezone, depositRule, can, onClose }: {
   order: DashboardBooking
   businessId: string
   timezone: string
   depositRule: DepositRule
-  canManage: boolean
-  canCancel: boolean
+  /** The member's permissions (hasPermission for their role) */
+  can: (p: Permission) => boolean
   onClose: () => void
 }) {
   const { m, locale } = useTranslation()
   const b = m.bookings
   const o = m.orders
-  const { run, pending, running } = useActionRunner()
-  const [message, setMessage] = useState('')
   const [pricing, setPricing] = useState(false)
+  // An estimate is confirmed through its price, not as it stands (planOwnerAction)
+  const { actions, act, message, setMessage, showMessage, refundBlocked, dialog, setDialog, closeAction, running, pending } = useOwnerActions({ booking: order, businessId, can, onClose })
   const estimate = order.isEstimate
-  const actions = ownerActions({ status: order.status, type: 'preorder', payment: order.payment }).filter((a) =>
-    // An estimate is confirmed through its price, not as it stands
-    (estimate && (a === 'confirm' || a === 'deposit_received') ? false : true) && (a === 'cancel' || a === 'reopen' ? canCancel : canManage),
-  )
-  const canPrice = canManage && ADJUSTABLE_STATUSES.includes(order.status)
-  const showMessage = actions.some((a) => EMAILING.includes(a)) && Boolean(order.customer.email)
-
-  function act(action: OwnerAction) {
-    run(() => transitionBooking({ businessId, bookingId: order.id, action, expectedStatus: order.status, message: message.trim() || null }), {
-      key: action,
-      onSuccess: (r) => {
-        setMessage('')
-        if (!['confirmed', 'pending', 'ready'].includes(r.status)) onClose()
-      },
-      success: b.done,
-    })
-  }
+  const canPrice = can('bookings:manage') && ADJUSTABLE_STATUSES.includes(order.status)
 
   const pickup = `${formatInZone(order.startsAt, timezone, locale, { weekday: 'long', month: 'long', day: 'numeric' })}, ${formatTime(order.startsAt, timezone, locale)} – ${formatTime(order.endsAt, timezone, locale)}`
 
@@ -65,7 +51,7 @@ export function OrderDetail({ order, businessId, timezone, depositRule, canManag
     <>
       <Modal
         closeLabel={m.common.close}
-        open={!pricing}
+        open={!pricing && !dialog}
         onClose={onClose}
         title={order.customer.name}
         description={<Badge tone={statusTone(order.status)}>{m.book.status[order.status]}</Badge>}
@@ -82,6 +68,7 @@ export function OrderDetail({ order, businessId, timezone, depositRule, canManag
                   {a === 'cancel' ? o.cancelOrder : b.actions[a]}
                 </Button>
               ))}
+              {refundBlocked && <p className="w-full text-right text-xs text-muted">{b.payment.needsRefunder}</p>}
             </div>
           )
         }
@@ -114,11 +101,7 @@ export function OrderDetail({ order, businessId, timezone, depositRule, canManag
               </span>
             )}
           </DetailRow>
-          {order.payment.depositCents > 0 && (
-            <DetailRow label={b.deposit}>
-              {formatMoney(order.payment.depositCents, locale)} · {b.depositStatus[order.payment.depositStatus]}
-            </DetailRow>
-          )}
+          <DepositRow booking={order} timezone={timezone} can={can} onRefund={() => setDialog('refund')} />
           <DetailRow label={b.reference}><span className="font-mono tracking-wider">{order.reference}</span></DetailRow>
           {order.notes && <DetailRow label={b.notes}><span className="whitespace-pre-line">{order.notes}</span></DetailRow>}
           <AnswerRows answers={order.answers} lineName={(line) => (order.lines.length > 1 ? order.lines[line]?.name ?? null : null)} />
@@ -134,6 +117,18 @@ export function OrderDetail({ order, businessId, timezone, depositRule, canManag
         <History audit={order.audit} timezone={timezone} />
       </Modal>
 
+      {dialog === 'refund' && <RefundDialog booking={order} businessId={businessId} onClose={() => setDialog(null)} />}
+      {dialog && dialog !== 'refund' && (
+        <CloseWithRefundDialog
+          booking={order}
+          title={dialog === 'cancel' ? o.cancelOrder : b.actions[dialog]}
+          confirmLabel={dialog === 'cancel' ? o.cancelOrder : b.actions[dialog]}
+          initialMessage={message}
+          busy={closeAction.pending}
+          onCancel={() => setDialog(null)}
+          onConfirm={(refundCents, msg) => closeAction.run(dialog, refundCents, msg)}
+        />
+      )}
       {pricing && (
         <PriceDialog order={order} businessId={businessId} depositRule={depositRule} onCancel={() => setPricing(false)} onDone={onClose} />
       )}
@@ -164,8 +159,9 @@ function PriceDialog({ order, businessId, depositRule, onCancel, onDone }: {
   function save() {
     if (cents === null) return
     run(
-      () => adjustOrderPrice({ businessId, bookingId: order.id, expectedStatus: order.status, finalCents: cents, note: note.trim() || null, message: message.trim() || null, confirm: confirming }),
-      { success: order.customer.email ? o.priceSavedEmailed : o.priceSaved, onSuccess: onDone },
+      () => adjustOrderPrice({ businessId, bookingId: order.id, expectedStatus: order.status, expectedVersion: order.version, finalCents: cents, note: note.trim() || null, message: message.trim() || null, confirm: confirming }),
+      // "We emailed" only for an email that went out now (one that failed goes out on a later try)
+      { success: (r) => (r.emailed ? o.priceSavedEmailed : o.priceSaved), onSuccess: onDone },
     )
   }
 

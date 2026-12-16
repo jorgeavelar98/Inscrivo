@@ -4,6 +4,7 @@
  * recipients live in notify.ts. Snapshot-tested in emails.test.ts.
  */
 import type { EmailContent } from '@/lib/email/render'
+import type { Business } from '@/lib/businesses/model'
 import type { Messages } from '@/lib/i18n/messages'
 import { fmt } from '@/lib/i18n/locale'
 import { formatMoney } from '@/lib/money'
@@ -13,6 +14,9 @@ import type { DepositCollection } from './plan'
 import type { BookingStatus } from './status'
 import { totalLabel } from './present'
 import { answerFiles, type AnswerSnapshot } from './intake'
+import { returnedKind } from '@/lib/payments/unapplied'
+import type { DashboardBooking } from './dashboard'
+import type { PricingSnapshot } from './pricing'
 
 export interface EmailAnswer {
   label: string
@@ -24,6 +28,16 @@ export interface EmailAnswer {
 export function emailAnswer(a: AnswerSnapshot, label = a.label): EmailAnswer {
   const files = answerFiles(a).length
   return files ? { label, value: '', files } : { label, value: a.value }
+}
+
+/** What the emails say about the deposit (built by emailDeposit, deposit-facts.ts) */
+export interface EmailDeposit {
+  cents: number
+  /** card: paid by card. manual / later: still owed. */
+  collection: DepositCollection
+  methods: { method: ManualMethod; handle: string; instructions: string }[]
+  /** Set when the customer can pay what is owed by card on the booking's pay page */
+  payUrl: string | null
 }
 
 export interface BookingEmailFacts {
@@ -38,7 +52,7 @@ export interface BookingEmailFacts {
   staffName: string | null
   totalCents: number
   isEstimate: boolean
-  deposit: { cents: number; collection: DepositCollection; methods: { method: ManualMethod; handle: string; instructions: string }[] }
+  deposit: EmailDeposit
   notes: string | null
   /** Text answers, and file answers by count (the files open from the dashboard) */
   answers: EmailAnswer[]
@@ -106,10 +120,24 @@ function depositParagraphs(m: Messages, f: BookingEmailFacts, locale: string): s
       // A confirmed order still owes its deposit; it isn't what confirms it
       fmt(f.order ? (f.status === 'confirmed' ? m.orderEmail.depositDue : m.orderEmail.depositManual) : m.bookingEmail.depositManual, { amount }),
       ...f.deposit.methods.map((d) => [fmt(m.bookingEmail.method, { method: METHOD_LABELS[d.method], handle: d.handle || '' }).replace(/:\s*$/, ''), d.instructions].filter(Boolean).join('. ')),
+      ...(f.deposit.payUrl ? [m.paymentEmail.depositOrCard] : []),
     ]
   }
-  if (f.deposit.collection === 'later') return [fmt(m.bookingEmail.depositLater, { amount, business: f.business.name })]
+  if (f.deposit.collection === 'later') {
+    return [f.deposit.payUrl ? fmt(m.paymentEmail.depositPayByCard, { amount }) : fmt(m.bookingEmail.depositLater, { amount, business: f.business.name })]
+  }
+  // Placed emails of a card hold go out once the deposit is paid
+  if (f.deposit.collection === 'card') return [fmt(m.paymentEmail.depositPaidCard, { amount })]
   return []
+}
+
+/**
+ * The customer's button: pay the deposit by card when the email asks for it, otherwise their
+ * booking's page (when the email has its link).
+ */
+function customerCta(m: Messages, f: BookingEmailFacts, locale: string, askingDeposit: boolean): EmailContent['cta'] | undefined {
+  if (askingDeposit && f.deposit.payUrl && f.deposit.cents > 0) return { label: fmt(m.paymentEmail.payDepositCta, { amount: formatMoney(f.deposit.cents, locale) }), url: f.deposit.payUrl }
+  return f.manageUrl ? { label: f.order ? m.orderEmail.viewOrder : m.bookingEmail.viewBooking, url: f.manageUrl } : undefined
 }
 
 function contactLine(m: Messages, f: BookingEmailFacts): string {
@@ -131,6 +159,7 @@ export function customerPlacedEmail(m: Messages, locale: string, f: BookingEmail
     : [confirmed ? e.confirmedSubject : e.requestedSubject, confirmed ? e.confirmedHeading : e.requestedHeading, confirmed ? e.confirmedBody : e.requestedBody]
   // An estimate's deposit is asked for with the final price, not now
   const deposit = f.order && f.isEstimate ? [] : depositParagraphs(m, f, locale)
+  const cta = customerCta(m, f, locale, deposit.length > 0)
   return {
     subject: fmt(subject, vars),
     content: {
@@ -139,7 +168,7 @@ export function customerPlacedEmail(m: Messages, locale: string, f: BookingEmail
       heading,
       paragraphs: [fmt(body, vars), ...deposit],
       details: details(m, f, locale),
-      ...(f.manageUrl ? { cta: { label: f.order ? o.viewOrder : e.viewBooking, url: f.manageUrl } } : {}),
+      ...(cta ? { cta } : {}),
       note: contactLine(m, f),
       footer: footer(m, f),
     },
@@ -157,6 +186,7 @@ export function ownerNewBookingEmail(m: Messages, locale: string, f: BookingEmai
   if (f.order && f.isEstimate) paragraphs.push(o.ownerEstimate)
   if (f.deposit.cents > 0 && f.deposit.collection === 'manual') paragraphs.push(fmt(e.ownerDepositManual, vars))
   if (f.deposit.cents > 0 && f.deposit.collection === 'later' && !(f.order && f.isEstimate)) paragraphs.push(fmt(e.ownerDepositLater, vars))
+  if (f.deposit.cents > 0 && f.deposit.collection === 'card') paragraphs.push(fmt(m.paymentEmail.ownerDepositCard, vars))
   if (f.notes) paragraphs.push(fmt(e.ownerNotes, { notes: f.notes }))
   for (const a of f.answers) {
     const value = a.files ? fmt(a.files === 1 ? e.ownerFileOne : e.ownerFiles, { n: a.files }) : a.value
@@ -207,12 +237,133 @@ export function statusEmail(m: Messages, locale: string, f: BookingEmailFacts, k
     paragraphs.push(f.order.finalPrice.note ? fmt(o.finalPriceNote, { amount, note: f.order.finalPrice.note }) : fmt(o.finalPrice, { amount }))
   }
   if (opts.message) paragraphs.push(fmt(e.messageFrom, { business: f.business.name, message: opts.message }))
-  if (kind === 'confirmed' || kind === 'updated') paragraphs.push(...depositParagraphs(m, f, locale))
-  const view = f.order ? o.viewOrder : e.viewBooking
+  const asksDeposit = kind === 'confirmed' || kind === 'updated'
+  if (asksDeposit) paragraphs.push(...depositParagraphs(m, f, locale))
   const again = f.order ? o.orderAgain : e.bookAgain
-  const cta = kind === 'confirmed' || kind === 'ready' || kind === 'updated' ? (f.manageUrl ? { label: view, url: f.manageUrl } : undefined) : opts.bookUrl ? { label: again, url: opts.bookUrl } : undefined
+  const cta = kind === 'confirmed' || kind === 'ready' || kind === 'updated' ? customerCta(m, f, locale, asksDeposit) : opts.bookUrl ? { label: again, url: opts.bookUrl } : undefined
   return {
     subject: fmt(copy[0], vars),
     content: { lang: locale, preheader: paragraphs[0], heading: copy[1], paragraphs, details: details(m, f, locale), ...(cta ? { cta } : {}), note: contactLine(m, f), footer: footer(m, f) },
+  }
+}
+
+/** "your booking" / "your order" (customers) and "booking K7P2QX" / "order K7P2QX" (owners) */
+function thing(m: Messages, f: BookingEmailFacts): string {
+  return f.order ? m.paymentEmail.yourOrder : m.paymentEmail.yourBooking
+}
+function thingRef(m: Messages, f: BookingEmailFacts): string {
+  return fmt(f.order ? m.paymentEmail.orderRef : m.paymentEmail.bookingRef, { reference: f.reference })
+}
+
+/** To the customer when a card deposit is paid after the booking was placed (pay later). */
+export function depositPaidEmail(m: Messages, locale: string, f: BookingEmailFacts, amountCents: number): BuiltEmail {
+  const p = m.paymentEmail
+  const vars = { business: f.business.name, amount: formatMoney(amountCents, locale), thing: thing(m, f) }
+  const body = fmt(p.paidBody, vars)
+  const cta = customerCta(m, f, locale, false)
+  return {
+    subject: fmt(p.paidSubject, vars),
+    content: {
+      lang: locale,
+      preheader: body,
+      heading: p.paidHeading,
+      paragraphs: [body],
+      details: details(m, f, locale),
+      ...(cta ? { cta } : {}),
+      note: contactLine(m, f),
+      footer: footer(m, f),
+    },
+  }
+}
+
+/** To the business when a card deposit is paid after the booking was placed. */
+export function ownerDepositPaidEmail(m: Messages, locale: string, f: BookingEmailFacts, amountCents: number, dashboardUrl: string): BuiltEmail {
+  const p = m.paymentEmail
+  const vars = { name: f.customer.name, amount: formatMoney(amountCents, locale), thing: thingRef(m, f) }
+  const body = fmt(p.ownerPaidBody, vars)
+  return {
+    subject: fmt(p.ownerPaidSubject, vars),
+    content: { lang: locale, preheader: body, heading: p.ownerPaidHeading, paragraphs: [body], details: details(m, f, locale), cta: { label: f.order ? m.orderEmail.ownerOpen : m.bookingEmail.ownerOpen, url: dashboardUrl }, footer: footer(m, f) },
+  }
+}
+
+/**
+ * To the customer once a refund of their card deposit has gone through. `returned` is set when the
+ * money couldn't be applied to the booking at all and went back in full: the reason it couldn't.
+ */
+export function refundEmail(m: Messages, locale: string, f: BookingEmailFacts, amountCents: number, opts: { returned?: string | null; bookUrl?: string | null } = {}): BuiltEmail {
+  const p = m.paymentEmail
+  const vars = { business: f.business.name, amount: formatMoney(amountCents, locale), thing: thing(m, f) }
+  const returned = opts.returned ? returnedKind(opts.returned) : null
+  const body = fmt(returned ? { paid_twice: p.returnedTwiceBody, not_held: p.returnedHoldBody, other: p.returnedOtherBody }[returned] : p.refundBody, vars)
+  // A payment that never made it onto a booking invites booking again
+  const again = returned && returned !== 'paid_twice' && opts.bookUrl ? { label: f.order ? m.orderEmail.orderAgain : m.bookingEmail.bookAgain, url: opts.bookUrl } : null
+  const cta = again ?? customerCta(m, f, locale, false)
+  return {
+    subject: fmt(returned ? p.returnedSubject : p.refundSubject, vars),
+    content: {
+      lang: locale,
+      preheader: body,
+      heading: returned ? p.returnedHeading : p.refundHeading,
+      paragraphs: [body, p.refundTiming],
+      details: details(m, f, locale),
+      ...(cta ? { cta } : {}),
+      note: contactLine(m, f),
+      footer: footer(m, f),
+    },
+  }
+}
+
+/** To the business when a customer disputes a card deposit with their bank. */
+export function ownerDisputeEmail(m: Messages, locale: string, f: BookingEmailFacts, amountCents: number, dueBy: string | null, dashboardUrl: string): BuiltEmail {
+  const p = m.paymentEmail
+  const vars = { name: f.customer.name, amount: formatMoney(amountCents, locale), thing: thingRef(m, f) }
+  const body = fmt(p.disputeBody, vars)
+  const respond = dueBy ? fmt(p.disputeRespondBy, { due: formatDateTime(dueBy, f.business.timezone, locale) }) : p.disputeRespond
+  return {
+    subject: fmt(p.disputeSubject, vars),
+    content: { lang: locale, preheader: body, heading: p.disputeHeading, paragraphs: [body, respond], details: details(m, f, locale), cta: { label: p.disputeOpen, url: dashboardUrl }, footer: footer(m, f) },
+  }
+}
+
+/**
+ * A booking or order as its emails describe it, from the dashboard's row. `overrides` carry what
+ * an action has just changed (a status, a final price) and what the caller worked out: the
+ * deposit (emailDeposit), the booking's link, and the provider's name (null when the business
+ * has a single provider, who isn't named anywhere).
+ */
+export function bookingEmailFacts(
+  business: Pick<Business, 'name' | 'contact' | 'timezone'>,
+  booking: DashboardBooking,
+  overrides: {
+    platformName: string
+    deposit: EmailDeposit
+    manageUrl: string | null
+    staffName: string | null
+    status?: BookingStatus
+    pricing?: { totalCents: number; isEstimate: boolean; adjustment: PricingSnapshot['adjustment'] | null }
+  },
+): BookingEmailFacts {
+  const order = booking.type === 'preorder'
+  const price = overrides.pricing ?? booking
+  return {
+    platformName: overrides.platformName,
+    business: { name: business.name, phone: business.contact.phone, timezone: business.timezone },
+    customer: booking.customer,
+    reference: booking.reference,
+    status: overrides.status ?? booking.status,
+    startsAt: booking.startsAt,
+    serviceName: order ? booking.lines.map((l) => l.name).join(', ') : booking.serviceName,
+    options: order ? [] : booking.options,
+    staffName: order ? null : overrides.staffName,
+    totalCents: price.totalCents,
+    isEstimate: price.isEstimate,
+    deposit: overrides.deposit,
+    notes: booking.notes,
+    answers: booking.answers.map((a) => (order ? emailAnswer(a, `${booking.lines[a.line ?? 0]?.name ?? ''} · ${a.label}`) : emailAnswer(a))),
+    manageUrl: overrides.manageUrl,
+    ...(order
+      ? { order: { lines: booking.lines.map((l) => ({ name: l.name, quantity: l.quantity, options: l.options })), endsAt: booking.endsAt, finalPrice: price.adjustment ? { note: price.adjustment.note } : null } }
+      : {}),
   }
 }

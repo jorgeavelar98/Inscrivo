@@ -1,4 +1,6 @@
 import 'server-only'
+import { cardSummary, type CardSummary, type PaymentRowLite } from '@/lib/payments/summary'
+import { stripeMode } from '@/lib/payments/stripe'
 import { cache } from 'react'
 import type { Db } from '@/lib/supabase/types'
 import { addDays, type LocalDate } from '@/lib/time'
@@ -7,6 +9,7 @@ import type { PricingSnapshot } from './pricing'
 import { answerFiles, type AnswerSnapshot } from './intake'
 import type { BookingOffers } from './offers'
 import { PREP_STATUSES, readSnapshotLines, type SnapshotLine } from './prep'
+import { isLocale, type Locale } from '@/lib/i18n/locale'
 
 /**
  * Bookings for the dashboard, read with the member's client (RLS: members of the business).
@@ -23,7 +26,8 @@ export interface DashboardBooking {
   staffId: string | null
   staffName: string | null
   staffColor: string | null
-  customer: { name: string; email: string | null; phone: string | null }
+  /** `locale`: the language they booked in (customers.locale), null for customers from before it was stored */
+  customer: { name: string; email: string | null; phone: string | null; locale: Locale | null }
   /** The first line's; orders have several (lines) */
   serviceName: string
   options: string[]
@@ -42,13 +46,19 @@ export interface DashboardBooking {
   audit: AuditEntry[]
   policiesAcceptedAt: string | null
   createdAt: string
+  /** A card hold's end (awaiting_payment) */
+  holdExpiresAt: string | null
+  /** The card deposit paid for it, with refunds and any dispute */
+  card: CardSummary | null
+  /** Bumped by every change (bookings.version): owner actions send the one they showed, and the database refuses if it moved */
+  version: number
 }
 
 export type ListFilter = 'upcoming' | 'pending' | 'past' | 'canceled'
 export const LIST_FILTERS: ListFilter[] = ['upcoming', 'pending', 'past', 'canceled']
 
 const COLUMNS =
-  'id, type, reference, status, starts_at, ends_at, local_date, staff_id, pickup_window_id, items_snapshot, pricing_snapshot, payment_snapshot, customer_notes, answers, audit, policies_accepted_at, created_at, customers(name, email, phone), staff(name, color)'
+  'id, type, reference, status, starts_at, ends_at, local_date, staff_id, pickup_window_id, items_snapshot, pricing_snapshot, payment_snapshot, customer_notes, answers, audit, policies_accepted_at, created_at, hold_expires_at, version, customers(name, email, phone, locale), staff(name, color), payments(id, kind, method, status, amount_cents, refunded_cents, dispute_status, unapplied_reason, refund_of, livemode)'
 const LIMIT = 200
 
 type Row = {
@@ -69,8 +79,11 @@ type Row = {
   audit: unknown
   policies_accepted_at: string | null
   created_at: string
-  customers: { name: string; email: string | null; phone: string | null } | null
+  customers: { name: string; email: string | null; phone: string | null; locale: string | null } | null
   staff: { name: string; color: string } | null
+  hold_expires_at: string | null
+  version: number
+  payments: PaymentRowLite[] | null
 }
 
 async function toBookings(db: Db, rows: Row[]): Promise<DashboardBooking[]> {
@@ -80,6 +93,7 @@ async function toBookings(db: Db, rows: Row[]): Promise<DashboardBooking[]> {
     const { data } = await db.storage.from('booking-uploads').createSignedUrls(files, 3600)
     for (const f of data ?? []) if (f.path && f.signedUrl) urls.set(f.path, f.signedUrl)
   }
+  const livemode = stripeMode()
   // Every booking and order has times (new orders need a window; Preordy imports kept theirs)
   return rows
     .filter((r) => r.starts_at && r.ends_at)
@@ -98,7 +112,7 @@ async function toBookings(db: Db, rows: Row[]): Promise<DashboardBooking[]> {
         staffId: r.staff_id,
         staffName: r.staff?.name ?? null,
         staffColor: r.staff?.color ?? null,
-        customer: r.customers ?? { name: '', email: null, phone: null },
+        customer: r.customers ? { ...r.customers, locale: isLocale(r.customers.locale) ? r.customers.locale : null } : { name: '', email: null, phone: null, locale: null },
         serviceName: lines[0]?.name ?? '',
         options: lines[0]?.options ?? [],
         lines,
@@ -113,6 +127,9 @@ async function toBookings(db: Db, rows: Row[]): Promise<DashboardBooking[]> {
         audit: (r.audit ?? []) as AuditEntry[],
         policiesAcceptedAt: r.policies_accepted_at,
         createdAt: r.created_at,
+        holdExpiresAt: r.hold_expires_at,
+        version: r.version,
+        card: cardSummary(r.payments ?? [], livemode),
       }
     })
 }

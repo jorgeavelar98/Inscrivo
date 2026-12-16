@@ -8,18 +8,23 @@ import { formatMoney } from '@/lib/money'
 import { formatInZone } from '@/lib/time'
 import { Icon } from '@/components/ui/Icon'
 import { siteButtonClasses } from '@/components/site/primitives'
+import { cardPayable } from '@/lib/payments/owed'
+import { cardDepositsAvailable } from '@/lib/payments/deposit'
 
 export async function generateMetadata({ params }: PageProps<'/s/[tenant]/booking/[token]'>): Promise<Metadata> {
-  const { m } = await getTenantPage((await params).tenant)
-  return { title: m.book.bookingTitle, robots: { index: false, follow: false } }
+  const { tenant, token } = await params
+  const { business, m } = await getTenantPage(tenant)
+  const booking = await loadBookingByToken(business.id, token)
+  return { title: booking?.type === 'preorder' ? m.order.orderTitle : m.book.bookingTitle, robots: { index: false, follow: false } }
 }
 
 /**
  * A booking's own page, reached from the confirmation screen and emails. Read-only in Phase 3:
  * cancel and reschedule by the customer come with Phase 6.
  */
-export default async function ManageBookingPage({ params }: PageProps<'/s/[tenant]/booking/[token]'>) {
+export default async function ManageBookingPage({ params, searchParams }: PageProps<'/s/[tenant]/booking/[token]'>) {
   const { tenant, token } = await params
+  const query = await searchParams
   const { business, m, locale } = await getTenantPage(tenant)
   const booking = await loadBookingByToken(business.id, token)
   if (!booking) notFound()
@@ -46,8 +51,23 @@ export default async function ManageBookingPage({ params }: PageProps<'/s/[tenan
     [order ? o.reference : b.reference, booking.reference],
   ]
   const active = !order && ['pending', 'confirmed', 'awaiting_payment'].includes(booking.status)
+  // What can be paid by card, by the one card rule (held bookings finish paying on the pay page)
+  const owed = cardPayable({ status: booking.status, payment: booking.payment, endsAt: booking.endsAt, isEstimate: booking.pricing.isEstimate }, await cardDepositsAvailable(business))
+  const payHref = owed ? `/booking/${token}/pay` : null
+  // A one-time banner from where the customer came from (the pay page): one entry per notice
+  const notices: Record<string, { icon: 'check' | 'info'; text: string } | null> = {
+    paid: booking.payment.depositStatus === 'paid' ? { icon: 'check', text: m.pay.paid } : null,
+    paid_twice: { icon: 'info', text: m.pay.paidTwiceNotice },
+  }
+  const notice = typeof query.notice === 'string' ? notices[query.notice] ?? null : null
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-12 sm:px-6">
+      {notice && (
+        <p role="status" className="mb-6 flex items-center gap-2 rounded-xl border border-site-border bg-site-surface px-4 py-3 text-sm font-medium">
+          <Icon name={notice.icon} className="h-4 w-4 shrink-0 text-brand" />
+          {notice.text}
+        </p>
+      )}
       <p className="text-sm font-semibold uppercase tracking-wider text-brand">{b.status[booking.status]}</p>
       <h1 className="mt-2 font-heading text-3xl font-bold">{order ? o.orderTitle : b.bookingTitle}</h1>
       <dl className="mt-8 divide-y divide-site-border rounded-xl border border-site-border bg-site-surface text-sm">
@@ -58,11 +78,20 @@ export default async function ManageBookingPage({ params }: PageProps<'/s/[tenan
           </div>
         ))}
       </dl>
-      {active && (
-        <a href={`/booking/${token}/calendar`} className={`${siteButtonClasses('solid')} mt-6`}>
-          <Icon name="calendar" className="h-4 w-4" />
-          {b.addToCalendar}
-        </a>
+      {(payHref || active) && (
+        <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+          {payHref && owed && (
+            <a href={payHref} className={siteButtonClasses('solid')}>
+              {owed.purpose === 'hold' ? m.pay.finishPaying : `${m.pay.payByCard} · ${formatMoney(owed.cents, locale)}`}
+            </a>
+          )}
+          {active && (
+            <a href={`/booking/${token}/calendar`} className={siteButtonClasses(payHref ? 'outline' : 'solid')}>
+              <Icon name="calendar" className="h-4 w-4" />
+              {b.addToCalendar}
+            </a>
+          )}
+        </div>
       )}
       <p className="mt-8 text-sm text-site-muted">{fmt(b.manageLater, { business: business.name })}</p>
     </div>

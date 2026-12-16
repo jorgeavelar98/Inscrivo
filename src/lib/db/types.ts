@@ -47,14 +47,14 @@ isOneToOne: false
                   ]
                 },"stripe_events": {
                   Row: {
-                    "business_id": string | null,"client_id": string | null,"id": string,"processed_at": string | null,"received_at": string,"type": string
+                    "account_id": string | null,"attempts": number,"business_id": string | null,"claimed_at": string | null,"client_id": string | null,"dead_at": string | null,"id": string,"last_error": string | null,"livemode": boolean | null,"next_attempt_at": string,"processed_at": string | null,"received_at": string,"resource_id": string | null,"resource_kind": string | null,"type": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "business_id"?: string | null,"client_id"?: string | null,"id": string,"processed_at"?: string | null,"received_at"?: string,"type": string
+                    "account_id"?: string | null,"attempts"?: number,"business_id"?: string | null,"claimed_at"?: string | null,"client_id"?: string | null,"dead_at"?: string | null,"id": string,"last_error"?: string | null,"livemode"?: boolean | null,"next_attempt_at"?: string,"processed_at"?: string | null,"received_at"?: string,"resource_id"?: string | null,"resource_kind"?: string | null,"type": string
                   }
                   Update: {
-                    "business_id"?: string | null,"client_id"?: string | null,"id"?: string,"processed_at"?: string | null,"received_at"?: string,"type"?: string
+                    "account_id"?: string | null,"attempts"?: number,"business_id"?: string | null,"claimed_at"?: string | null,"client_id"?: string | null,"dead_at"?: string | null,"id"?: string,"last_error"?: string | null,"livemode"?: boolean | null,"next_attempt_at"?: string,"processed_at"?: string | null,"received_at"?: string,"resource_id"?: string | null,"resource_kind"?: string | null,"type"?: string
                   }
                   Relationships: [
                     {
@@ -94,7 +94,33 @@ isOneToOne: false
           }
         },"public": {
           Tables: {
-            "booking_verifications": {
+            "booking_links": {
+                  Row: {
+                    "booking_id": string,"business_id": string,"created_at": string,"id": string,"purpose": string,"token_hash": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "booking_id": string,"business_id": string,"created_at"?: string,"id"?: string,"purpose": string,"token_hash": string
+                  }
+                  Update: {
+                    "booking_id"?: string,"business_id"?: string,"created_at"?: string,"id"?: string,"purpose"?: string,"token_hash"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "booking_links_booking_id_fkey"
+      columns: ["booking_id"]
+isOneToOne: false
+      referencedRelation: "bookings"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "booking_links_business_id_fkey"
+      columns: ["business_id"]
+isOneToOne: false
+      referencedRelation: "businesses"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"booking_verifications": {
                   Row: {
                     "attempts": number,"business_id": string,"channel": string,"code_hash": string,"created_at": string,"destination": string,"expires_at": string,"id": string,"requester_hash": string | null,"session_expires_at": string | null,"session_hash": string | null,"verified_at": string | null
                   }
@@ -116,14 +142,14 @@ isOneToOne: false
                   ]
                 },"bookings": {
                   Row: {
-                    "adjustment_note": string | null,"answers": NonNullable<Json>,"audit": NonNullable<Json>,"blocked_range": unknown,"business_id": string,"canceled_at": string | null,"confirmed_at": string | null,"created_at": string,"customer_id": string,"customer_notes": string | null,"ends_at": string | null,"hold_expires_at": string | null,"id": string,"internal_notes": string | null,"item_id": string | null,"items_snapshot": NonNullable<Json>,"local_date": string | null,"manage_token_hash": string | null,"payment_snapshot": NonNullable<Json>,"pickup_window_id": string | null,"policies_accepted_at": string | null,"price_adjustment_cents": number | null,"pricing_snapshot": NonNullable<Json>,"quantity": number,"reference": string,"staff_id": string | null,"starts_at": string | null,"status": string,"type": string,"updated_at": string
+                    "adjustment_note": string | null,"answers": NonNullable<Json>,"audit": NonNullable<Json>,"blocked_range": unknown,"business_id": string,"canceled_at": string | null,"confirmed_at": string | null,"created_at": string,"customer_id": string,"customer_notes": string | null,"ends_at": string | null,"hold_expires_at": string | null,"id": string,"internal_notes": string | null,"item_id": string | null,"items_snapshot": NonNullable<Json>,"local_date": string | null,"manage_token_hash": string | null,"payment_snapshot": NonNullable<Json>,"pickup_window_id": string | null,"policies_accepted_at": string | null,"price_adjustment_cents": number | null,"pricing_snapshot": NonNullable<Json>,"quantity": number,"reference": string,"staff_id": string | null,"starts_at": string | null,"status": string,"type": string,"updated_at": string,"version": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "adjustment_note"?: string | null,"answers"?: NonNullable<Json>,"audit"?: NonNullable<Json>,"blocked_range"?: unknown,"business_id": string,"canceled_at"?: string | null,"confirmed_at"?: string | null,"created_at"?: string,"customer_id": string,"customer_notes"?: string | null,"ends_at"?: string | null,"hold_expires_at"?: string | null,"id"?: string,"internal_notes"?: string | null,"item_id"?: string | null,"items_snapshot"?: NonNullable<Json>,"local_date"?: string | null,"manage_token_hash"?: string | null,"payment_snapshot"?: NonNullable<Json>,"pickup_window_id"?: string | null,"policies_accepted_at"?: string | null,"price_adjustment_cents"?: number | null,"pricing_snapshot"?: NonNullable<Json>,"quantity"?: number,"reference": string,"staff_id"?: string | null,"starts_at"?: string | null,"status": string,"type": string,"updated_at"?: string
+                    "adjustment_note"?: string | null,"answers"?: NonNullable<Json>,"audit"?: NonNullable<Json>,"blocked_range"?: unknown,"business_id": string,"canceled_at"?: string | null,"confirmed_at"?: string | null,"created_at"?: string,"customer_id": string,"customer_notes"?: string | null,"ends_at"?: string | null,"hold_expires_at"?: string | null,"id"?: string,"internal_notes"?: string | null,"item_id"?: string | null,"items_snapshot"?: NonNullable<Json>,"local_date"?: string | null,"manage_token_hash"?: string | null,"payment_snapshot"?: NonNullable<Json>,"pickup_window_id"?: string | null,"policies_accepted_at"?: string | null,"price_adjustment_cents"?: number | null,"pricing_snapshot"?: NonNullable<Json>,"quantity"?: number,"reference": string,"staff_id"?: string | null,"starts_at"?: string | null,"status": string,"type": string,"updated_at"?: string,"version"?: number
                   }
                   Update: {
-                    "adjustment_note"?: string | null,"answers"?: NonNullable<Json>,"audit"?: NonNullable<Json>,"blocked_range"?: unknown,"business_id"?: string,"canceled_at"?: string | null,"confirmed_at"?: string | null,"created_at"?: string,"customer_id"?: string,"customer_notes"?: string | null,"ends_at"?: string | null,"hold_expires_at"?: string | null,"id"?: string,"internal_notes"?: string | null,"item_id"?: string | null,"items_snapshot"?: NonNullable<Json>,"local_date"?: string | null,"manage_token_hash"?: string | null,"payment_snapshot"?: NonNullable<Json>,"pickup_window_id"?: string | null,"policies_accepted_at"?: string | null,"price_adjustment_cents"?: number | null,"pricing_snapshot"?: NonNullable<Json>,"quantity"?: number,"reference"?: string,"staff_id"?: string | null,"starts_at"?: string | null,"status"?: string,"type"?: string,"updated_at"?: string
+                    "adjustment_note"?: string | null,"answers"?: NonNullable<Json>,"audit"?: NonNullable<Json>,"blocked_range"?: unknown,"business_id"?: string,"canceled_at"?: string | null,"confirmed_at"?: string | null,"created_at"?: string,"customer_id"?: string,"customer_notes"?: string | null,"ends_at"?: string | null,"hold_expires_at"?: string | null,"id"?: string,"internal_notes"?: string | null,"item_id"?: string | null,"items_snapshot"?: NonNullable<Json>,"local_date"?: string | null,"manage_token_hash"?: string | null,"payment_snapshot"?: NonNullable<Json>,"pickup_window_id"?: string | null,"policies_accepted_at"?: string | null,"price_adjustment_cents"?: number | null,"pricing_snapshot"?: NonNullable<Json>,"quantity"?: number,"reference"?: string,"staff_id"?: string | null,"starts_at"?: string | null,"status"?: string,"type"?: string,"updated_at"?: string,"version"?: number
                   }
                   Relationships: [
                     {
@@ -306,14 +332,14 @@ isOneToOne: false
                   ]
                 },"customers": {
                   Row: {
-                    "business_id": string,"created_at": string,"email": string | null,"id": string,"name": string,"notes": string | null,"phone": string | null,"updated_at": string,"user_id": string | null
+                    "business_id": string,"created_at": string,"email": string | null,"id": string,"locale": string | null,"name": string,"notes": string | null,"phone": string | null,"updated_at": string,"user_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "business_id": string,"created_at"?: string,"email"?: string | null,"id"?: string,"name": string,"notes"?: string | null,"phone"?: string | null,"updated_at"?: string,"user_id"?: string | null
+                    "business_id": string,"created_at"?: string,"email"?: string | null,"id"?: string,"locale"?: string | null,"name": string,"notes"?: string | null,"phone"?: string | null,"updated_at"?: string,"user_id"?: string | null
                   }
                   Update: {
-                    "business_id"?: string,"created_at"?: string,"email"?: string | null,"id"?: string,"name"?: string,"notes"?: string | null,"phone"?: string | null,"updated_at"?: string,"user_id"?: string | null
+                    "business_id"?: string,"created_at"?: string,"email"?: string | null,"id"?: string,"locale"?: string | null,"name"?: string,"notes"?: string | null,"phone"?: string | null,"updated_at"?: string,"user_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -366,14 +392,14 @@ isOneToOne: false
                   ]
                 },"notification_log": {
                   Row: {
-                    "booking_id": string | null,"business_id": string,"channel": string,"created_at": string,"error": string | null,"id": string,"idempotency_key": string,"kind": string,"recipient": string,"sent_at": string | null
+                    "attempts": number,"booking_id": string | null,"business_id": string,"channel": string,"claimed_at": string | null,"created_at": string,"error": string | null,"given_up_at": string | null,"id": string,"idempotency_key": string,"kind": string,"next_attempt_at": string | null,"params": NonNullable<Json>,"recipient": string | null,"sent_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "booking_id"?: string | null,"business_id": string,"channel"?: string,"created_at"?: string,"error"?: string | null,"id"?: string,"idempotency_key": string,"kind": string,"recipient": string,"sent_at"?: string | null
+                    "attempts"?: number,"booking_id"?: string | null,"business_id": string,"channel"?: string,"claimed_at"?: string | null,"created_at"?: string,"error"?: string | null,"given_up_at"?: string | null,"id"?: string,"idempotency_key": string,"kind": string,"next_attempt_at"?: string | null,"params"?: NonNullable<Json>,"recipient"?: string | null,"sent_at"?: string | null
                   }
                   Update: {
-                    "booking_id"?: string | null,"business_id"?: string,"channel"?: string,"created_at"?: string,"error"?: string | null,"id"?: string,"idempotency_key"?: string,"kind"?: string,"recipient"?: string,"sent_at"?: string | null
+                    "attempts"?: number,"booking_id"?: string | null,"business_id"?: string,"channel"?: string,"claimed_at"?: string | null,"created_at"?: string,"error"?: string | null,"given_up_at"?: string | null,"id"?: string,"idempotency_key"?: string,"kind"?: string,"next_attempt_at"?: string | null,"params"?: NonNullable<Json>,"recipient"?: string | null,"sent_at"?: string | null
                   }
                   Relationships: [
                     {
@@ -416,16 +442,42 @@ isOneToOne: false
       referencedColumns: ["id","business_id"]
     }
                   ]
-                },"payments": {
+                },"payment_disputes": {
                   Row: {
-                    "amount_cents": number,"booking_id": string,"business_id": string,"created_at": string,"currency": string,"id": string,"kind": string,"method": string,"note": string | null,"provider": string,"status": string,"stripe_payment_intent_id": string | null,"stripe_refund_id": string | null,"updated_at": string
+                    "amount_cents": number,"business_id": string,"created_at": string,"currency": string,"due_by": string | null,"id": string,"livemode": boolean,"payment_id": string,"reason": string | null,"status": string,"stripe_dispute_id": string,"stripe_synced_at": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "amount_cents": number,"booking_id": string,"business_id": string,"created_at"?: string,"currency"?: string,"id"?: string,"kind"?: string,"method": string,"note"?: string | null,"provider": string,"status"?: string,"stripe_payment_intent_id"?: string | null,"stripe_refund_id"?: string | null,"updated_at"?: string
+                    "amount_cents": number,"business_id": string,"created_at"?: string,"currency": string,"due_by"?: string | null,"id"?: string,"livemode": boolean,"payment_id": string,"reason"?: string | null,"status": string,"stripe_dispute_id": string,"stripe_synced_at": string,"updated_at"?: string
                   }
                   Update: {
-                    "amount_cents"?: number,"booking_id"?: string,"business_id"?: string,"created_at"?: string,"currency"?: string,"id"?: string,"kind"?: string,"method"?: string,"note"?: string | null,"provider"?: string,"status"?: string,"stripe_payment_intent_id"?: string | null,"stripe_refund_id"?: string | null,"updated_at"?: string
+                    "amount_cents"?: number,"business_id"?: string,"created_at"?: string,"currency"?: string,"due_by"?: string | null,"id"?: string,"livemode"?: boolean,"payment_id"?: string,"reason"?: string | null,"status"?: string,"stripe_dispute_id"?: string,"stripe_synced_at"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "payment_disputes_business_id_fkey"
+      columns: ["business_id"]
+isOneToOne: false
+      referencedRelation: "businesses"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "payment_disputes_payment_id_fkey"
+      columns: ["payment_id"]
+isOneToOne: false
+      referencedRelation: "payments"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"payments": {
+                  Row: {
+                    "actor": string | null,"actor_id": string | null,"amount_cents": number,"application_fee_cents": number,"booking_id": string,"business_id": string,"created_at": string,"currency": string,"dispute_status": string | null,"id": string,"kind": string,"livemode": boolean,"method": string,"note": string | null,"provider": string,"reconcile_after": string,"reconcile_attempts": number,"refund_of": string | null,"refunded_cents": number,"status": string,"stripe_account_id": string | null,"stripe_charge_id": string | null,"stripe_checkout_session_id": string | null,"stripe_payment_intent_id": string | null,"stripe_refund_id": string | null,"stripe_synced_at": string | null,"unapplied_reason": string | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "actor"?: string | null,"actor_id"?: string | null,"amount_cents": number,"application_fee_cents"?: number,"booking_id": string,"business_id": string,"created_at"?: string,"currency"?: string,"dispute_status"?: string | null,"id"?: string,"kind"?: string,"livemode"?: boolean,"method": string,"note"?: string | null,"provider": string,"reconcile_after"?: string,"reconcile_attempts"?: number,"refund_of"?: string | null,"refunded_cents"?: number,"status"?: string,"stripe_account_id"?: string | null,"stripe_charge_id"?: string | null,"stripe_checkout_session_id"?: string | null,"stripe_payment_intent_id"?: string | null,"stripe_refund_id"?: string | null,"stripe_synced_at"?: string | null,"unapplied_reason"?: string | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "actor"?: string | null,"actor_id"?: string | null,"amount_cents"?: number,"application_fee_cents"?: number,"booking_id"?: string,"business_id"?: string,"created_at"?: string,"currency"?: string,"dispute_status"?: string | null,"id"?: string,"kind"?: string,"livemode"?: boolean,"method"?: string,"note"?: string | null,"provider"?: string,"reconcile_after"?: string,"reconcile_attempts"?: number,"refund_of"?: string | null,"refunded_cents"?: number,"status"?: string,"stripe_account_id"?: string | null,"stripe_charge_id"?: string | null,"stripe_checkout_session_id"?: string | null,"stripe_payment_intent_id"?: string | null,"stripe_refund_id"?: string | null,"stripe_synced_at"?: string | null,"unapplied_reason"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -439,6 +491,12 @@ isOneToOne: false
       columns: ["business_id"]
 isOneToOne: false
       referencedRelation: "businesses"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "payments_refund_of_fkey"
+      columns: ["refund_of"]
+isOneToOne: false
+      referencedRelation: "payments"
       referencedColumns: ["id"]
     }
                   ]
@@ -548,20 +606,20 @@ isOneToOne: false
                   ]
                 },"stripe_accounts": {
                   Row: {
-                    "account_id": string,"business_id": string,"charges_enabled": boolean,"created_at": string,"details_submitted": boolean,"payouts_enabled": boolean,"updated_at": string
+                    "account_id": string,"business_id": string,"card_payments_status": string | null,"charges_enabled": boolean,"created_at": string,"created_by": string | null,"details_submitted": boolean,"disconnected_at": string | null,"livemode": boolean,"payouts_enabled": boolean,"requirements_due": (string)[],"synced_at": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "account_id": string,"business_id": string,"charges_enabled"?: boolean,"created_at"?: string,"details_submitted"?: boolean,"payouts_enabled"?: boolean,"updated_at"?: string
+                    "account_id": string,"business_id": string,"card_payments_status"?: string | null,"charges_enabled"?: boolean,"created_at"?: string,"created_by"?: string | null,"details_submitted"?: boolean,"disconnected_at"?: string | null,"livemode"?: boolean,"payouts_enabled"?: boolean,"requirements_due"?: (string)[],"synced_at"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "account_id"?: string,"business_id"?: string,"charges_enabled"?: boolean,"created_at"?: string,"details_submitted"?: boolean,"payouts_enabled"?: boolean,"updated_at"?: string
+                    "account_id"?: string,"business_id"?: string,"card_payments_status"?: string | null,"charges_enabled"?: boolean,"created_at"?: string,"created_by"?: string | null,"details_submitted"?: boolean,"disconnected_at"?: string | null,"livemode"?: boolean,"payouts_enabled"?: boolean,"requirements_due"?: (string)[],"synced_at"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
       foreignKeyName: "stripe_accounts_business_id_fkey"
       columns: ["business_id"]
-isOneToOne: true
+isOneToOne: false
       referencedRelation: "businesses"
       referencedColumns: ["id"]
     }
@@ -604,18 +662,83 @@ isOneToOne: false
             }[]
                            },
 "adjust_booking_price":
-{ Args: { "p_adjust_cents": number,"p_audit": Json,"p_booking_id": string,"p_expected_status": string,"p_note": string,"p_payment": Json,"p_pricing": Json }; Returns: undefined
+{ Args: { "p_adjust_cents": number,"p_audit": Json,"p_booking_id": string,"p_expected_status": string,"p_expected_version"?: number,"p_note": string,"p_payment": Json,"p_pricing": Json }; Returns: number
                            },
 "business_team":
 { Args: { "p_business_id": string }; Returns: {
               "email": string,"joined_at": string,"name": string,"role": string,"user_id": string
             }[]
                            },
+"claim_due_emails":
+{ Args: { "p_abandon_after"?: string,"p_limit"?: number }; Returns: {
+              "attempts": number,
+"booking_id": string | null,
+"business_id": string,
+"channel": string,
+"claimed_at": string | null,
+"created_at": string,
+"error": string | null,
+"given_up_at": string | null,
+"id": string,
+"idempotency_key": string,
+"kind": string,
+"next_attempt_at": string | null,
+"params": NonNullable<Json>,
+"recipient": string | null,
+"sent_at": string | null
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "notification_log"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
+"claim_email":
+{ Args: { "p_abandon_after"?: string,"p_key": string }; Returns: {
+              "attempts": number,
+"booking_id": string | null,
+"business_id": string,
+"channel": string,
+"claimed_at": string | null,
+"created_at": string,
+"error": string | null,
+"given_up_at": string | null,
+"id": string,
+"idempotency_key": string,
+"kind": string,
+"next_attempt_at": string | null,
+"params": NonNullable<Json>,
+"recipient": string | null,
+"sent_at": string | null
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "notification_log"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
+"claim_stripe_event":
+{ Args: { "p_account": string,"p_id": string,"p_livemode": boolean,"p_resource_id": string,"p_resource_kind": string,"p_retry_at": string,"p_type": string }; Returns: number
+                           },
+"close_card_session":
+{ Args: { "p": Json }; Returns: Json
+                           },
 "create_booking":
 { Args: { "p": Json }; Returns: string
                            },
+"due_stripe_events":
+{ Args: { "p_limit"?: number,"p_livemode": boolean }; Returns: {
+              "account_id": string,"id": string,"resource_id": string,"resource_kind": string,"type": string
+            }[]
+                           },
 "expire_stale_holds":
 { Args: Record<PropertyKey, never>; Returns: string[]
+                           },
+"finish_stripe_event":
+{ Args: { "p_error"?: string,"p_id": string,"p_max_attempts"?: number,"p_retry_at"?: string }; Returns: undefined
+                           },
+"record_card_payment":
+{ Args: { "p": Json }; Returns: Json
                            },
 "reorder_catalog_categories":
 { Args: { "p_business_id": string,"p_ids": (string)[] }; Returns: number
@@ -626,14 +749,28 @@ isOneToOne: false
 "reorder_staff":
 { Args: { "p_business_id": string,"p_ids": (string)[] }; Returns: number
                            },
+"reserve_refund":
+{ Args: { "p_actor": string,"p_actor_id"?: string,"p_amount": number,"p_note"?: string,"p_payment_id": string }; Returns: string
+                           },
 "save_business_hours":
 { Args: { "p_business_id": string,"p_rows": Json }; Returns: number
                            },
 "save_staff_hours":
 { Args: { "p_business_id": string,"p_rows": Json,"p_staff_id": string }; Returns: number
                            },
+"settle_dispute":
+{ Args: { "p": Json }; Returns: Json
+                           },
+"settle_refund":
+{ Args: { "p": Json }; Returns: Json
+                           },
 "transition_booking":
-{ Args: { "p_audit": Json,"p_booking_id": string,"p_expected_status": string,"p_payment"?: Json,"p_to_status": string }; Returns: undefined
+{ Args: { "p_audit": Json,"p_booking_id": string,"p_expected_status": string,"p_expected_version"?: number,"p_payment"?: Json,"p_to_status": string }; Returns: number
+                           },
+"unapplied_refunds_due":
+{ Args: { "p_limit"?: number,"p_livemode": boolean,"p_max_failures"?: number }; Returns: {
+              "booking_id": string,"business_id": string,"due_cents": number,"payment_id": string,"payment_intent_id": string,"stripe_account_id": string,"unapplied_reason": string
+            }[]
                            },
 "update_team_member":
 { Args: { "p_business_id": string,"p_role": string,"p_user_id": string }; Returns: string

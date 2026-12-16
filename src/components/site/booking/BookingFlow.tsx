@@ -1,11 +1,12 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { useTranslation } from '@/lib/i18n/provider'
 import { fmt } from '@/lib/i18n/locale'
 import { formatMoney } from '@/lib/money'
 import { addDays, formatTime, localDateOf } from '@/lib/time'
-import { planBooking } from '@/lib/booking/plan'
+import { planBooking, type DepositChoice } from '@/lib/booking/plan'
 import { priceLine, validateSelections, type Selections } from '@/lib/booking/pricing'
 import type { AnswerProblem } from '@/lib/booking/intake'
 import type { BookingSettings } from '@/lib/booking/settings'
@@ -25,6 +26,7 @@ import { draftFiles, draftProblems, forgetFiles, toAnswerInputs, uploadDrafts, t
 import { BookingDone } from './BookingDone'
 import { WEEK, dayChip } from './shared'
 import { ChoiceCard as Card, DepositStep, OptionGroupsPicker, StepTitle } from './parts'
+import { goToCheckout, payChoice } from './shared'
 
 type StepId = 'service' | 'addOns' | 'provider' | 'time' | 'details' | 'extras' | 'deposit'
 
@@ -36,6 +38,7 @@ type StepId = 'service' | 'addOns' | 'provider' | 'time' | 'details' | 'extras' 
  */
 export function BookingFlow({ data }: { data: BookingFlowData }) {
   const { m, locale } = useTranslation()
+  const router = useRouter()
   const b = m.book
   const settings = useMemo(() => ({ ...data.settings, notifyOwnerEmail: null }) as BookingSettings, [data.settings])
 
@@ -57,6 +60,7 @@ export function BookingFlow({ data }: { data: BookingFlowData }) {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<BookingResult | null>(null)
+  const [depositChoice, setDepositChoice] = useState<DepositChoice | null>(null)
   const topRef = useRef<HTMLDivElement>(null)
 
   const item = data.items.find((i) => i.id === itemId) ?? null
@@ -65,7 +69,7 @@ export function BookingFlow({ data }: { data: BookingFlowData }) {
   const provider = askProvider ? providers.find((p) => p.id === staffId) ?? null : providers[0] ?? null
   const hasExtras = !!item && (item.customFields.length > 0 || settings.policies.length > 0)
 
-  const planned = item ? planBooking({ item, selections, provider, settings, cardAvailable: data.cardAvailable }) : null
+  const planned = item ? planBooking({ item, selections, provider, settings, cardAvailable: data.cardAvailable, choice: depositChoice }) : null
   const plan = planned?.ok ? planned.plan : null
   const line = item ? priceLine({ item, selections, quantity: 1, staffOverride: provider?.override ?? null }) : null
 
@@ -147,7 +151,14 @@ export function BookingFlow({ data }: { data: BookingFlowData }) {
       notes: notes.trim() || null,
       answers: toAnswerInputs(uploaded.answers.answers),
       acceptPolicies: accepted,
+      choice: payChoice(plan),
     })
+    // A card deposit is paid next, on Stripe; the time is held meanwhile
+    if (res.ok && res.data.checkoutUrl) {
+      forgetFiles(draftFiles(answers))
+      goToCheckout(res.data.checkoutUrl, res.data.manageToken)
+      return
+    }
     setSubmitting(false)
     if (res.ok) {
       forgetFiles(draftFiles(answers))
@@ -160,6 +171,15 @@ export function BookingFlow({ data }: { data: BookingFlowData }) {
       setSlot(null)
       setStepId('time')
       setError(res.error === 'daily_cap' ? m.errors.daily_cap : b.timeGone)
+      return
+    }
+    if (res.error === 'payment_changed') {
+      // How deposits are paid changed since the page loaded (cards turned off, say): the current
+      // ways from the server, for the customer to check before booking
+      router.refresh()
+      setDepositChoice(null)
+      setStepId('deposit')
+      setError(m.errors.payment_changed)
       return
     }
     if (res.error === 'unauthenticated') {
@@ -257,7 +277,7 @@ export function BookingFlow({ data }: { data: BookingFlowData }) {
               setAccepted={setAccepted}
             />
           )}
-          {stepId === 'deposit' && plan && <DepositStep deposit={plan.deposit} totalCents={plan.pricing.totalCents} settings={settings} businessName={data.businessName} />}
+          {stepId === 'deposit' && plan && <DepositStep deposit={plan.deposit} totalCents={plan.pricing.totalCents} settings={settings} businessName={data.businessName} choice={depositChoice} onChoose={setDepositChoice} />}
 
           {error && (
             <p role="alert" className="mt-6 rounded-xl border border-site-border bg-site-surface px-4 py-3 text-sm font-medium">
@@ -289,7 +309,7 @@ export function BookingFlow({ data }: { data: BookingFlowData }) {
             </div>
             <button type="button" onClick={next} disabled={submitting} className={cx(siteButtonClasses('solid'), 'lg:ml-auto', submitting && 'opacity-60')}>
               {submitting && <Spinner className="h-4 w-4" />}
-              {isLast ? (plan?.status === 'confirmed' ? b.confirm : b.request) : b.next}
+              {isLast ? (plan?.deposit.collection === 'card' ? b.continueToPay : plan?.status === 'confirmed' ? b.confirm : b.request) : b.next}
             </button>
           </div>
         </div>

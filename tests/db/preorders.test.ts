@@ -74,7 +74,8 @@ describe('pickup capacity', () => {
   })
 
   it('counts live payment holds but not expired ones', async () => {
-    const past = new Date(Date.now() - 60_000).toISOString()
+    // A day back so a lagging Docker clock still sees it as expired
+    const past = new Date(Date.now() - 86_400_000).toISOString()
     const future = new Date(Date.now() + 15 * 60_000).toISOString()
     expect((await order(payload('2030-01-23', { status: 'awaiting_payment', hold_expires_at: past }))).id).toBeTruthy()
     expect((await order(payload('2030-01-23'))).id).toBeTruthy()

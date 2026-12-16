@@ -18,7 +18,7 @@ const VIEWS: BookingsViewKind[] = ['list', 'day', 'week']
 export default async function BookingsPage({ params, searchParams }: PageProps<'/app/[biz]/bookings'>) {
   const { biz } = await params
   const sp = await searchParams
-  const { business, db, can } = await getBusinessContext(biz, '/bookings')
+  const { business, db, can, role } = await getBusinessContext(biz, '/bookings')
   if (!can('bookings:read') || !business.entitlements.booking || !meetsNeed('bookings', await getBookingOffers(db, business.id))) notFound()
   const m = await getMessages()
 
@@ -52,8 +52,7 @@ export default async function BookingsPage({ params, searchParams }: PageProps<'
         bookings={bookings}
         staff={setup?.staff ?? []}
         schedules={setup?.schedules ?? []}
-        canManage={can('bookings:manage')}
-        canCancel={can('bookings:cancel')}
+        role={role}
       />
     </>
   )

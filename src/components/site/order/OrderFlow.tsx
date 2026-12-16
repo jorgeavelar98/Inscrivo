@@ -1,5 +1,6 @@
 'use client'
 
+import type { DepositChoice } from '@/lib/booking/plan'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useTranslation } from '@/lib/i18n/provider'
@@ -26,6 +27,7 @@ import { ChoiceCard, DepositStep, StepTitle } from '../booking/parts'
 import { ItemSheet, type SheetValue } from './ItemSheet'
 import { PickupStep, type PickupChoice } from './PickupStep'
 import { OrderDone } from './OrderDone'
+import { goToCheckout, payChoice } from '../booking/shared'
 import { cartFiles, loadCart, newEntryKey, saveCart, toCartLines, type CartEntry } from './cart'
 
 type StepId = 'menu' | 'pickup' | 'details' | 'policies' | 'deposit'
@@ -58,6 +60,7 @@ export function OrderFlow({ data }: { data: OrderFlowData }) {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<OrderResult | null>(null)
+  const [depositChoice, setDepositChoice] = useState<DepositChoice | null>(null)
   const topRef = useRef<HTMLDivElement>(null)
 
   // The cart lives in sessionStorage, read after mount so the server and first client render match
@@ -74,7 +77,7 @@ export function OrderFlow({ data }: { data: OrderFlowData }) {
   const itemsById = useMemo(() => new Map(data.items.map((i) => [i.id, i])), [data.items])
   // Picked photos count before they're uploaded; the server checks the uploaded paths
   const planned = cart.length
-    ? planOrder({ businessId: data.businessId, items: data.items, cart: toCartLines(cart, { pending: true }), settings, cardAvailable: data.cardAvailable, fileOk: acceptPicked })
+    ? planOrder({ businessId: data.businessId, items: data.items, cart: toCartLines(cart, { pending: true }), settings, cardAvailable: data.cardAvailable, choice: depositChoice, fileOk: acceptPicked })
     : null
   const plan = planned?.ok ? planned.plan : null
   const problems: OrderProblem[] = planned && !planned.ok ? planned.problems : []
@@ -154,7 +157,15 @@ export function OrderFlow({ data }: { data: OrderFlowData }) {
       phone: phone.trim() || null,
       notes: notes.trim() || null,
       acceptPolicies: accepted,
+      choice: payChoice(plan),
     })
+    // A card deposit is paid next, on Stripe; the pickup time is held meanwhile
+    if (res.ok && res.data.checkoutUrl) {
+      forgetFiles(cartFiles(sent))
+      saveCart(data.businessId, [])
+      goToCheckout(res.data.checkoutUrl, res.data.manageToken)
+      return
+    }
     setSubmitting(false)
     if (res.ok) {
       forgetFiles(cartFiles(sent))
@@ -177,6 +188,15 @@ export function OrderFlow({ data }: { data: OrderFlowData }) {
       router.refresh()
       go('menu')
       setError(res.error === 'price_changed' ? m.errors.price_changed : o.itemGone)
+      return
+    }
+    if (res.error === 'payment_changed') {
+      // How deposits are paid changed since the page loaded (cards turned off, say): the current
+      // ways from the server, for the customer to check before ordering
+      router.refresh()
+      setDepositChoice(null)
+      go('deposit')
+      setError(m.errors.payment_changed)
       return
     }
     if (res.error === 'unauthenticated') {
@@ -292,7 +312,7 @@ export function OrderFlow({ data }: { data: OrderFlowData }) {
             </div>
           )}
           {stepId === 'deposit' && plan && (
-            <DepositStep deposit={plan.deposit} totalCents={plan.pricing.totalCents} settings={settings} businessName={data.businessName} laterText={fmt(o.depositAfterPrice, { business: data.businessName })} />
+            <DepositStep deposit={plan.deposit} totalCents={plan.pricing.totalCents} settings={settings} businessName={data.businessName} laterText={fmt(o.depositAfterPrice, { business: data.businessName })} choice={depositChoice} onChoose={setDepositChoice} kind="order" />
           )}
 
           {error && (
@@ -325,7 +345,7 @@ export function OrderFlow({ data }: { data: OrderFlowData }) {
             </div>
             <button type="button" onClick={next} disabled={submitting} className={cx(siteButtonClasses('solid'), 'lg:ml-auto', submitting && 'opacity-60')}>
               {submitting && <Spinner className="h-4 w-4" />}
-              {isLast ? (plan?.status === 'confirmed' ? o.placeOrder : o.sendOrder) : b.next}
+              {isLast ? (plan?.deposit.collection === 'card' ? b.continueToPay : plan?.status === 'confirmed' ? o.placeOrder : o.sendOrder) : b.next}
             </button>
           </div>
         </div>

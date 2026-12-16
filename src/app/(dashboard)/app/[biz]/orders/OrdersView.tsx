@@ -1,6 +1,7 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import { hasPermission, type Permission, type Role } from '@/lib/rbac'
 import { useTranslation } from '@/lib/i18n/provider'
 import { fmt } from '@/lib/i18n/locale'
 import { formatMoney } from '@/lib/money'
@@ -10,6 +11,7 @@ import type { DashboardBooking, OrderFilter } from '@/lib/booking/dashboard'
 import type { PrepWindow } from '@/lib/booking/prep'
 import type { DepositRule } from '@/lib/booking/settings'
 import { Badge } from '@/components/ui/Badge'
+import { PaymentBadge } from '../bookings/CardDeposit'
 import { Card } from '@/components/ui/Card'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
@@ -35,8 +37,8 @@ type OrdersViewProps = {
   date: LocalDate
   orders: DashboardBooking[]
   prep: PrepWindow[]
-  canManage: boolean
-  canCancel: boolean
+  /** The member's role: what they may do is hasPermission for it */
+  role: Role
 }
 
 const FILTERS = ['pending', 'upcoming', 'day', 'past', 'canceled'] as const
@@ -61,6 +63,8 @@ export function OrdersView(props: OrdersViewProps) {
 }
 
 function Orders(props: OrdersViewProps) {
+  // What this member may do, from their role (the server checks again)
+  const can = useMemo(() => (p: Permission) => hasPermission(props.role, p), [props.role])
   const { m, locale } = useTranslation()
   const o = m.orders
   const [openId, setOpenId] = useState<string | null>(null)
@@ -122,8 +126,7 @@ function Orders(props: OrdersViewProps) {
           businessId={props.businessId}
           timezone={props.timezone}
           depositRule={props.depositRule}
-          canManage={props.canManage}
-          canCancel={props.canCancel}
+          can={can}
           onClose={() => setOpenId(null)}
         />
       )}
@@ -156,6 +159,7 @@ function OrderList({ orders, timezone, onOpen }: { orders: DashboardBooking[]; t
             <span className="flex items-center gap-3">
               {x.isEstimate && <Badge tone="warning">{o.estimate}</Badge>}
               {!x.isEstimate && x.payment.depositStatus === 'awaiting' && x.payment.depositCents > 0 && <Badge tone="warning">{b.deposit}: {b.depositStatus.awaiting}</Badge>}
+              <PaymentBadge booking={x} />
               <Badge tone={statusTone(x.status)}>{m.book.status[x.status]}</Badge>
               <span className="w-20 text-right text-sm font-semibold text-primary">{x.isEstimate && x.totalCents === 0 ? '—' : formatMoney(x.totalCents, locale)}</span>
             </span>

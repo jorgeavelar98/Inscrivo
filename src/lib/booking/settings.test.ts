@@ -11,6 +11,19 @@ describe('booking rules', () => {
     expect(bookingRulesSchema.safeParse(pickRules()).success).toBe(true)
   })
 
+  it('needs a real refund amount when refunds are allowed', () => {
+    const issue = (depositRefund: unknown) => bookingRulesSchema.safeParse(pickRules({ depositRefund })).error?.issues[0]?.message
+    expect(issue({ allowed: true, amount: 'percent', value: 0 })).toBe('refundPercent')
+    expect(issue({ allowed: true, amount: 'percent', value: 101 })).toBe('refundPercent')
+    expect(issue({ allowed: true, amount: 'fixed', value: 0 })).toBe('refundFixed')
+    expect(issue({ allowed: false, amount: 'fixed', value: 0 })).toBeUndefined()
+    expect(issue({ allowed: true, amount: 'percent', value: 50 })).toBeUndefined()
+  })
+
+  it('refunds the full deposit inside the window by default', () => {
+    expect(parseBookingSettings({}).depositRefund).toEqual({ allowed: true, amount: 'full', value: 0 })
+  })
+
   it('needs a real deposit amount', () => {
     const issue = (deposit: unknown) => bookingRulesSchema.safeParse(pickRules({ deposit })).error?.issues[0]?.message
     expect(issue({ type: 'fixed', value: 50 })).toBe('depositFixed')

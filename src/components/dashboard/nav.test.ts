@@ -19,7 +19,7 @@ describe('mobileNavSplit', () => {
   it('keeps both inboxes as tabs for a business that takes appointments and orders', () => {
     expect(mobileNavSplit(DASHBOARD_NAV.map((e) => e.path))).toEqual({
       tabs: ['', '/bookings', '/orders', '/catalog'],
-      more: ['/staff', '/hours', '/pickup', '/website', '/settings'],
+      more: ['/staff', '/hours', '/pickup', '/payments', '/website', '/settings'],
     })
   })
 

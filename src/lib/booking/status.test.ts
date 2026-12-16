@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { availableActions, initialStatus, planTransition, withinCustomerWindow } from './status'
+import { availableActions, holdEnd, initialStatus, paymentChange, planTransition, withinCustomerWindow, type AuditEntry } from './status'
 
 describe('planTransition', () => {
   it('moves pending appointments through confirmation', () => {
@@ -42,5 +42,52 @@ describe('initialStatus / withinCustomerWindow', () => {
     const now = new Date('2027-03-09T12:00:00Z')
     expect(withinCustomerWindow('2027-03-10T13:00:00Z', 24, now)).toBe(true)
     expect(withinCustomerWindow('2027-03-10T11:00:00Z', 24, now)).toBe(false)
+  })
+})
+
+describe('paymentChange', () => {
+  it('reads what a card payment did from its own audit entry', () => {
+    const audit: AuditEntry[] = [
+      { at: '2026-12-15T10:00:00Z', actor: 'customer', action: 'created', to: 'pending' },
+      { at: '2026-12-15T11:00:00Z', actor: 'system', action: 'payment_received', from: 'pending', to: 'confirmed', payment_id: 'p1' },
+      // Changed again later: the payment's own change stays what it was
+      { at: '2026-12-15T12:00:00Z', actor: 'owner', action: 'cancel', from: 'confirmed', to: 'canceled' },
+    ]
+    expect(paymentChange(audit, 'p1')).toEqual({ from: 'pending', to: 'confirmed' })
+    expect(paymentChange(audit, 'p2')).toBe(null)
+  })
+})
+
+describe('holdEnd', () => {
+  const at = '2026-12-15T12:00:00Z'
+  const held = { at, actor: 'customer' as const, action: 'created' as const, to: 'awaiting_payment' as const }
+
+  it('tells a hold the customer let go', () => {
+    expect(holdEnd('canceled', [held, { at, actor: 'customer', action: 'cancel', from: 'awaiting_payment', to: 'canceled' }])).toBe('let_go')
+  })
+
+  it('tells a hold that ran out, whatever ended it', () => {
+    expect(holdEnd('expired', [held, { at, actor: 'system', action: 'expire', from: 'awaiting_payment', to: 'expired' }])).toBe('ran_out')
+    // Holds expired in bulk carry the same entry; none is needed to know it ran out
+    expect(holdEnd('expired', [])).toBe('ran_out')
+  })
+
+  it('leaves a booking the business canceled or declined to its own page', () => {
+    expect(holdEnd('canceled', [held, { at, actor: 'owner', action: 'cancel', from: 'awaiting_payment', to: 'canceled' }])).toBeNull()
+    expect(holdEnd('canceled', [{ at, actor: 'owner', action: 'cancel', from: 'confirmed', to: 'canceled' }])).toBeNull()
+    expect(holdEnd('declined', [{ at, actor: 'owner', action: 'decline', from: 'pending', to: 'declined' }])).toBeNull()
+  })
+
+  it('reads the latest cancel: a hold let go, reopened, then canceled by the business', () => {
+    expect(holdEnd('canceled', [
+      held,
+      { at, actor: 'customer', action: 'cancel', from: 'awaiting_payment', to: 'canceled' },
+      { at, actor: 'owner', action: 'reopen', from: 'canceled', to: 'pending' },
+      { at, actor: 'owner', action: 'cancel', from: 'pending', to: 'canceled' },
+    ])).toBeNull()
+  })
+
+  it('says nothing for a booking that still stands', () => {
+    for (const status of ['pending', 'confirmed', 'ready', 'completed', 'awaiting_payment'] as const) expect(holdEnd(status, [held]), status).toBeNull()
   })
 })

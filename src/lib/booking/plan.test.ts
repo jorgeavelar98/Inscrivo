@@ -3,6 +3,7 @@ import { computeAppointmentSlots, isSlotAvailable } from '@/lib/availability/app
 import { wallTimeOf } from '@/lib/time'
 import type { OptionGroup } from '@/lib/catalog/schema'
 import { bookingSettingsSchema } from './settings'
+import { CARD_MIN_CENTS, cardPayable } from '@/lib/payments/owed'
 import {
   bookingReference,
   buildAvailabilityInput,
@@ -13,6 +14,8 @@ import {
   planBooking,
   providersFor,
   shouldAskProvider,
+  decideCollection,
+  depositOptions,
   type AvailabilityContext,
   type BookingBusyRow,
   type StaffRow,
@@ -227,7 +230,7 @@ describe('planBooking', () => {
     expect(result.plan.status).toBe('confirmed')
     expect(result.plan.pricing.totalCents).toBe(5500)
     expect(result.plan.pricing.durationMin).toBe(75)
-    expect(result.plan.deposit).toEqual({ cents: 0, collection: 'none', methods: [] })
+    expect(result.plan.deposit).toEqual({ cents: 0, collection: 'none', methods: [], options: [] })
     expect(result.plan.payment.depositStatus).toBe('not_required')
   })
 
@@ -255,25 +258,94 @@ describe('planBooking', () => {
     if (!r.ok) throw new Error('expected ok')
     expect(r.plan.status).toBe('pending')
     expect(r.plan.requiresApproval).toBe(true)
-    expect(r.plan.deposit).toEqual({ cents: 2000, collection: 'manual', methods: ['zelle', 'cash'] })
-    expect(r.plan.payment).toEqual({ method: null, depositCents: 2000, depositStatus: 'awaiting', paidCents: 0 })
+    expect(r.plan.deposit).toEqual({ cents: 2000, collection: 'manual', methods: ['zelle', 'cash'], options: ['manual'] })
+    // Paid later by card, it confirms on its own (the business confirms automatically)
+    expect(r.plan.payment).toEqual({ method: null, depositCents: 2000, depositStatus: 'awaiting', paidCents: 0, statusAfterPayment: 'confirmed' })
   })
 
   it('a deposit with no way to pay online: pending, collected later', () => {
     const s = bookingSettingsSchema.parse({ deposit: { type: 'percent', value: 50 } })
     const r = planBooking({ ...base, settings: s })
     if (!r.ok) throw new Error('expected ok')
-    expect(r.plan.deposit).toEqual({ cents: 2750, collection: 'later', methods: [] })
+    expect(r.plan.deposit).toEqual({ cents: 2750, collection: 'later', methods: [], options: [] })
     expect(r.plan.status).toBe('pending')
   })
 
-  it('card deposits hold the slot, but only once cards are available (Phase 5)', () => {
+  it('card deposits hold the slot, but only once cards are available', () => {
     const s = bookingSettingsSchema.parse({ deposit: { type: 'fixed', value: 1000 }, payments: { card: true } })
     const before = planBooking({ ...base, settings: s })
     expect(before.ok && before.plan.deposit.collection).toBe('later')
     const after = planBooking({ ...base, settings: s, cardAvailable: true })
     expect(after.ok && after.plan.status).toBe('awaiting_payment')
-    expect(after.ok && after.plan.payment.method).toBe('card')
+    expect(after.ok && after.plan.payment).toMatchObject({ method: 'card', statusAfterPayment: 'confirmed' })
+    expect(after.ok && after.plan.deposit.options).toEqual(['card'])
+  })
+
+  it('never offers card for a deposit Stripe can\'t charge: manual methods, or the business collects it', () => {
+    // A 40¢ deposit (10% of a $4 item): below Stripe's minimum
+    const cardOnly = bookingSettingsSchema.parse({ deposit: { type: 'fixed', value: 40 }, payments: { card: true } })
+    const later = planBooking({ ...base, settings: cardOnly, cardAvailable: true, choice: 'card' })
+    expect(later.ok && later.plan.deposit).toMatchObject({ cents: 40, collection: 'later', options: [] })
+    expect(later.ok && later.plan.status).toBe('pending')
+    const both = bookingSettingsSchema.parse({ deposit: { type: 'fixed', value: 40 }, payments: { card: true, zelle: { enabled: true, handle: 'pay@example.com', instructions: '' } } })
+    const manual = planBooking({ ...base, settings: both, cardAvailable: true, choice: 'card' })
+    expect(manual.ok && manual.plan.deposit).toMatchObject({ collection: 'manual', options: ['manual'] })
+  })
+
+  it('offers card exactly where the pay page would take it', () => {
+    const s = bookingSettingsSchema.parse({ payments: { card: true } })
+    for (const cents of [1, CARD_MIN_CENTS - 1, CARD_MIN_CENTS, CARD_MIN_CENTS + 1, 2000]) {
+      const offered = depositOptions(s, true, cents).includes('card')
+      const plan = decideCollection({ depositCents: cents, approval: false, settings: s, cardAvailable: true })
+      const owed = cardPayable({ status: plan.status, payment: plan.payment, endsAt: null, isEstimate: false }, true)
+      expect(owed !== null).toBe(offered)
+    }
+  })
+
+  it('a paid card hold waits for the business when it approves bookings', () => {
+    const s = bookingSettingsSchema.parse({ deposit: { type: 'fixed', value: 1000 }, payments: { card: true }, approval: 'manual' })
+    const r = planBooking({ ...base, settings: s, cardAvailable: true })
+    expect(r.ok && r.plan.status).toBe('awaiting_payment')
+    expect(r.ok && r.plan.payment.statusAfterPayment).toBe('pending')
+  })
+
+  it('lets the customer choose card or a manual method when both are offered', () => {
+    const s = bookingSettingsSchema.parse({
+      deposit: { type: 'fixed', value: 1000 },
+      payments: { card: true, zelle: { enabled: true, handle: 'pay@example.com', instructions: '' } },
+    })
+    const card = planBooking({ ...base, settings: s, cardAvailable: true, choice: 'card' })
+    expect(card.ok && card.plan.deposit).toMatchObject({ collection: 'card', options: ['card', 'manual'], methods: [] })
+    const manual = planBooking({ ...base, settings: s, cardAvailable: true, choice: 'manual' })
+    expect(manual.ok && manual.plan.deposit).toMatchObject({ collection: 'manual', methods: ['zelle'] })
+    expect(manual.ok && manual.plan.status).toBe('pending')
+    expect(manual.ok && manual.plan.payment.statusAfterPayment).toBe('confirmed')
+    // No pick yet: card first
+    const none = planBooking({ ...base, settings: s, cardAvailable: true })
+    expect(none.ok && none.plan.deposit.collection).toBe('card')
+  })
+
+  it('a manual pick still records where a later card payment takes the booking', () => {
+    const s = bookingSettingsSchema.parse({
+      deposit: { type: 'fixed', value: 1000 },
+      approval: 'manual',
+      payments: { card: true, zelle: { enabled: true, handle: 'pay@example.com', instructions: '' } },
+    })
+    const r = planBooking({ ...base, settings: s, cardAvailable: true, choice: 'manual' })
+    // The business approves bookings itself: paying never confirms on its own
+    expect(r.ok && r.plan.payment.statusAfterPayment).toBe('pending')
+    const free = planBooking({ ...base, settings: bookingSettingsSchema.parse({ approval: 'manual' }) })
+    expect(free.ok && free.plan.payment.statusAfterPayment).toBeUndefined()
+  })
+
+  it('falls back when the pick is not offered', () => {
+    const s = bookingSettingsSchema.parse({
+      deposit: { type: 'fixed', value: 1000 },
+      payments: { card: true, zelle: { enabled: true, handle: 'pay@example.com', instructions: '' } },
+    })
+    // Stripe not ready: card is not offered, so the pick can't be honored
+    const r = planBooking({ ...base, settings: s, cardAvailable: false, choice: 'card' })
+    expect(r.ok && r.plan.deposit).toMatchObject({ collection: 'manual', options: ['manual'] })
   })
 
   it('the item deposit rule wins over the business rule', () => {

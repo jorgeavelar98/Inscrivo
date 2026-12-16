@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { messages } from '@/lib/i18n/messages'
 import { renderEmail } from '@/lib/email/render'
-import { customerPlacedEmail, ownerNewBookingEmail, statusEmail, type BookingEmailFacts } from './emails'
+import { customerPlacedEmail, depositPaidEmail, ownerDepositPaidEmail, ownerDisputeEmail, ownerNewBookingEmail, refundEmail, statusEmail, type BookingEmailFacts } from './emails'
 
 const facts: BookingEmailFacts = {
   platformName: 'Inscrivo',
@@ -15,7 +15,7 @@ const facts: BookingEmailFacts = {
   staffName: 'Tina',
   totalCents: 6500,
   isEstimate: false,
-  deposit: { cents: 0, collection: 'none', methods: [] },
+  deposit: { cents: 0, collection: 'none', methods: [], payUrl: null },
   notes: null,
   answers: [],
   manageUrl: 'https://test-nails.example.com/booking/tok',
@@ -34,7 +34,7 @@ describe('booking emails', () => {
     const email = customerPlacedEmail(messages.en, 'en', {
       ...facts,
       status: 'pending',
-      deposit: { cents: 2000, collection: 'manual', methods: [{ method: 'zelle', handle: 'pay@testnails.com', instructions: 'Add your booking code' }, { method: 'cash', handle: '', instructions: '' }] },
+      deposit: { cents: 2000, collection: 'manual', methods: [{ method: 'zelle', handle: 'pay@testnails.com', instructions: 'Add your booking code' }, { method: 'cash', handle: '', instructions: '' }], payUrl: null },
     })
     expect(email.subject).toContain('Request received')
     const t = text(email)
@@ -43,8 +43,18 @@ describe('booking emails', () => {
     expect(t).toMatch(/\nCash\n/)
   })
 
+  it('offers card next to a manual method in the placed email, but not to the owner', () => {
+    const payUrl = 'https://test-nails.example.com/booking/tok/pay'
+    const f = { ...facts, status: 'pending' as const, deposit: { cents: 2000, collection: 'manual' as const, methods: [{ method: 'zelle' as const, handle: 'pay@testnails.com', instructions: '' }], payUrl } }
+    const email = customerPlacedEmail(messages.en, 'en', f)
+    expect(email.content.paragraphs).toContain('Or pay it by card online.')
+    expect(email.content.cta).toEqual({ label: 'Pay deposit · $20', url: payUrl })
+    const owner = ownerNewBookingEmail(messages.en, 'en', f, 'https://app.example.com')
+    expect(text(owner)).not.toContain(payUrl)
+  })
+
   it('writes the owner email with contact, notes and answers; pending asks for an answer', () => {
-    const email = ownerNewBookingEmail(messages.en, 'en', { ...facts, status: 'pending', notes: 'Short nails please', answers: [{ label: 'Inspiration', value: 'beach' }, { label: 'Photos', value: '', files: 2 }], deposit: { cents: 2000, collection: 'later', methods: [] } }, 'https://app.example.com/test-nails/bookings')
+    const email = ownerNewBookingEmail(messages.en, 'en', { ...facts, status: 'pending', notes: 'Short nails please', answers: [{ label: 'Inspiration', value: 'beach' }, { label: 'Photos', value: '', files: 2 }], deposit: { cents: 2000, collection: 'later', methods: [], payUrl: null } }, 'https://app.example.com/test-nails/bookings')
     expect(email.subject).toBe('Booking request: Ana, Sun, Mar 14, 10:00 AM')
     expect(email.content.heading).toBe('New request: needs your answer')
     expect(text(email)).toContain('Photos: 2 files attached (open them from your dashboard)')
@@ -76,11 +86,11 @@ describe('booking emails', () => {
       staffName: null,
       totalCents: 2100,
       isEstimate: true,
-      deposit: { cents: 1050, collection: 'later', methods: [] },
+      deposit: { cents: 1050, collection: 'later', methods: [], payUrl: null },
       order: { lines: [{ name: 'Cupcakes', quantity: 6, options: ['Vanilla'] }, { name: 'Custom cake', quantity: 1, options: [] }], endsAt: '2027-03-13T20:00:00.000Z' },
       manageUrl: 'https://test-bakery.example.com/booking/tok',
     }
-    const zelle = { cents: 4500, collection: 'manual' as const, methods: [{ method: 'zelle' as const, handle: 'pay@bakery.com', instructions: 'Add your order code' }] }
+    const zelle = { cents: 4500, collection: 'manual' as const, methods: [{ method: 'zelle' as const, handle: 'pay@bakery.com', instructions: 'Add your order code' }], payUrl: null }
 
     it('tells the customer an estimate waits for its price, with the items and pickup window, and no deposit yet', () => {
       const email = customerPlacedEmail(messages.en, 'en', order)
@@ -104,6 +114,24 @@ describe('booking emails', () => {
       expect(t).not.toContain('confirmed once it arrives')
       expect(email.content.cta?.label).toBe('View your order')
       expect(t).toMatchSnapshot()
+    })
+
+    it('confirms an estimate whose deposit can be paid by card: the email asks for it with a Pay button', () => {
+      const payUrl = 'https://test-bakery.example.com/booking/tok/pay'
+      const confirmed = { ...order, status: 'confirmed' as const, totalCents: 9500, isEstimate: false, order: { ...order.order!, finalPrice: { note: null } } }
+      // Card only (no manual methods): pay by card instead of "the business will contact you"
+      const cardOnly = statusEmail(messages.en, 'en', { ...confirmed, deposit: { cents: 4750, collection: 'later', methods: [], payUrl } }, 'confirmed')
+      const t = text(cardOnly)
+      expect(t).toContain('Pay the $47.50 deposit by card online.')
+      expect(t).not.toContain('will contact you')
+      expect(cardOnly.content.cta).toEqual({ label: 'Pay deposit · $47.50', url: payUrl })
+      expect(t).toMatchSnapshot()
+      // Manual methods and card: both are offered
+      const both = statusEmail(messages.en, 'en', { ...confirmed, deposit: { ...zelle, payUrl } }, 'confirmed')
+      expect(both.content.paragraphs).toContain('Or pay it by card online.')
+      expect(both.content.cta?.url).toBe(payUrl)
+      // A ready email doesn't ask for the deposit: its button stays the order's page
+      expect(statusEmail(messages.en, 'en', { ...confirmed, status: 'ready', deposit: { ...zelle, payUrl } }, 'ready').content.cta?.url).toBe(order.manageUrl)
     })
 
     it('says when the order is ready, and when its price changed', () => {
@@ -136,5 +164,51 @@ describe('booking emails', () => {
       expect(declined.subject).toBe('Order not available: Test Bakery')
       expect(declined.content.cta).toEqual({ label: 'Order again', url: 'https://test-bakery.example.com/order' })
     })
+  })
+})
+
+describe('payment emails', () => {
+  const paid = { ...facts, deposit: { cents: 2000, collection: 'card' as const, methods: [], payUrl: null } }
+  const order = { ...facts, order: { lines: [{ name: 'Cupcakes', quantity: 12, options: [] }], endsAt: '2027-03-14T19:00:00.000Z' } }
+
+  it('says a held booking\'s deposit was paid by card in the placed emails', () => {
+    expect(text(customerPlacedEmail(messages.en, 'en', paid))).toContain('Your $20 deposit was paid by card.')
+    expect(text(ownerNewBookingEmail(messages.en, 'en', paid, 'https://app.example.com'))).toContain('They paid the $20 deposit by card.')
+  })
+
+  it('tells both sides when a deposit is paid later', () => {
+    const customer = depositPaidEmail(messages.en, 'en', facts, 2000)
+    expect(customer.subject).toBe('Test Nails received your deposit')
+    expect(customer.content.paragraphs[0]).toBe('Test Nails received your $20 deposit for your booking, paid by card.')
+    expect(customer.content.cta?.url).toBe(facts.manageUrl)
+    const owner = ownerDepositPaidEmail(messages.en, 'en', order, 2000, 'https://app.example.com/test-nails/orders')
+    expect(owner.content.paragraphs[0]).toBe('Ana paid the $20 deposit for order K7P2QX by card.')
+    expect(owner.content.cta?.url).toBe('https://app.example.com/test-nails/orders')
+  })
+
+  it('confirms a refund, with how long it takes', () => {
+    const email = refundEmail(messages.en, 'en', facts, 500)
+    expect(email.subject).toBe('Test Nails refunded $5')
+    expect(email.content.paragraphs).toEqual(['Test Nails refunded $5 of your deposit for your booking to the card you paid with.', 'It can take several business days to show on your statement.'])
+    expect(text(email)).toMatchSnapshot()
+  })
+
+  it('explains money that came back because it could not be applied', () => {
+    const lost = refundEmail(messages.en, 'en', facts, 2000, { returned: 'hold_lost', bookUrl: 'https://test-nails.example.com/book' })
+    expect(lost.subject).toBe('Your payment to Test Nails was refunded')
+    expect(lost.content.paragraphs[0]).toBe('Your $20 payment arrived after your booking was no longer held for you, so it was refunded in full to your card.')
+    expect(lost.content.cta).toEqual({ label: 'Book again', url: 'https://test-nails.example.com/book' })
+    expect(refundEmail(messages.en, 'en', facts, 2000, { returned: 'booking_canceled' }).content.paragraphs[0]).toContain('no longer held')
+    const twice = refundEmail(messages.en, 'en', facts, 2000, { returned: 'already_paid', bookUrl: 'https://test-nails.example.com/book' })
+    expect(twice.content.paragraphs[0]).toBe('The deposit for your booking was paid twice, so the extra $20 payment was refunded in full to your card.')
+    expect(twice.content.cta?.url).toBe(facts.manageUrl)
+    expect(refundEmail(messages.es, 'es', order, 2000, { returned: 'hold_lost' }).content.paragraphs[0]).toBe('Tu pago de $20 llegó cuando ya no se guardaba tu lugar para tu pedido, así que se te reembolsó completo a tu tarjeta.')
+  })
+
+  it('tells the owner about a dispute and when to answer by', () => {
+    const email = ownerDisputeEmail(messages.en, 'en', facts, 2000, '2027-03-20T23:59:59.000Z', 'https://app.example.com/test-nails/payments/history?filter=disputes')
+    expect(email.subject).toBe('A customer disputed a $20 payment')
+    expect(email.content.paragraphs).toEqual(['Ana disputed the $20 deposit for booking K7P2QX with their bank.', expect.stringMatching(/^Respond from your Stripe dashboard by Sat, Mar 20, 4:59 PM\. /)])
+    expect(ownerDisputeEmail(messages.en, 'en', facts, 2000, null, 'https://x').content.paragraphs[1]).toContain('as soon as you can')
   })
 })

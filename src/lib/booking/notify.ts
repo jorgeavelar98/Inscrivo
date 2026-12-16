@@ -1,79 +1,56 @@
 import 'server-only'
-import { createAdminClient } from '@/lib/supabase/admin'
-import { PLATFORM, appUrl, tenantUrl } from '@/lib/brand'
-import { mediaUrl } from '@/lib/media'
-import { renderEmail } from '@/lib/email/render'
-import { sendEmail } from '@/lib/email/send'
-import { messages } from '@/lib/i18n/messages'
-import type { Locale } from '@/lib/i18n/locale'
 import type { Business } from '@/lib/businesses/model'
-import { customerPlacedEmail, ownerNewBookingEmail, statusEmail, type BookingEmailFacts, type BuiltEmail, type StatusEmailKind } from './emails'
+import { followUp, type OnFailure } from '@/lib/follow-up'
+import type { DashboardBooking } from './dashboard'
+import { bookingEmailJob, sendBookingEmails } from './email-jobs'
+import type { StatusEmailKind } from './emails'
+import type { BookingStatus } from './status'
 
 /**
- * Sends booking emails once each: a notification_log row with a unique idempotency key is
- * claimed before sending, so a retry or a double submit can't email twice. Best effort: a failed
- * send is recorded on the row and never fails the booking.
+ * What a booking's own changes email: the "placed" emails and the customer's status emails. Each
+ * trigger queues its emails in the outbox (src/lib/booking/email-jobs.ts) and sends them at once;
+ * one that doesn't go out now is retried by the tick until it does, is given up, or stops being
+ * true. Queueing is the only step that can fail the trigger, and only from a Stripe event
+ * (`onFailure: 'throw'`, retried with the event); after a request it is logged (followUp).
  */
-async function sendOnce(opts: {
-  business: Business
-  bookingId: string
-  kind: string
-  /** Tells apart emails of the same kind for one booking (e.g. confirmed again after a reopen) */
-  occurrence?: number
-  to: string
-  email: BuiltEmail
-  replyTo?: string | null
+
+/**
+ * The "placed" emails: the customer's confirmation or request, and the owner's alert. Sent right
+ * after booking, or, for a booking held for a card deposit, once the deposit is paid (so an
+ * abandoned hold never sends a confirmation). Each goes out once, wherever it is triggered from
+ * (submit, pay page, webhook, tick).
+ */
+export async function notifyBookingPlaced(opts: { businessId: string; bookingId: string; token?: string | null; onFailure?: OnFailure }): Promise<void> {
+  const jobs = [
+    bookingEmailJob(opts.businessId, opts.bookingId, 'customer_placed'),
+    bookingEmailJob(opts.businessId, opts.bookingId, 'owner_new_booking'),
+  ]
+  await followUp('placed emails', () => sendBookingEmails(jobs, { token: opts.token }), null, opts.onFailure)
+}
+
+/**
+ * The customer's email for a status change (statusEmailFor: confirmed, ready, updated, declined,
+ * canceled), whoever made it: the business, or a payment that confirmed the booking. Like every
+ * customer email, it is written in the language they booked in (email-jobs.ts). `status` is the status it
+ * announces: a retry after the booking moved on is dropped. `occurrence` tells changes of one kind
+ * apart (the audit length after an owner's change, the payment's id), so each sends its own email
+ * while a repeat of the same change sends once. Returns whether it went out now.
+ */
+export async function notifyStatusChange(opts: {
+  business: Pick<Business, 'id'>
+  booking: Pick<DashboardBooking, 'id' | 'customer'>
+  kind: StatusEmailKind
+  occurrence: number | string
+  status: BookingStatus
+  message?: string | null
+  token?: string | null
+  onFailure?: OnFailure
 }): Promise<boolean> {
-  const db = createAdminClient()
-  const { data: claimed, error } = await db
-    .from('notification_log')
-    .insert({ business_id: opts.business.id, booking_id: opts.bookingId, kind: opts.kind, channel: 'email', recipient: opts.to, idempotency_key: `${opts.kind}:${opts.bookingId}${opts.occurrence ? `:${opts.occurrence}` : ''}` })
-    .select('id')
-    .single()
-  if (error) {
-    if (error.code !== '23505') console.error('[booking email] log', error.message)
-    return false
-  }
-  const { business } = opts
-  const { html, text } = renderEmail({ name: business.name, logoUrl: mediaUrl(business.brand.logo), color: business.brand.palette.primary }, opts.email.content)
-  const { sent } = await sendEmail({ to: opts.to, subject: opts.email.subject, html, text, businessName: business.name, replyTo: opts.replyTo ?? undefined })
-  await db.from('notification_log').update(sent ? { sent_at: new Date().toISOString() } : { error: 'not sent' }).eq('id', claimed.id)
-  return sent
-}
-
-export function ownerAddress(business: Business): string | null {
-  return business.bookingSettings.notifyOwnerEmail ?? business.contact.email ?? null
-}
-
-export function manageUrl(business: Business, token: string, primaryDomain?: string | null): string {
-  return tenantUrl(business.slug, `/booking/${token}`, primaryDomain)
-}
-
-/** Right after a booking is placed: the customer's confirmation or request email, and the owner's alert. */
-export async function notifyBookingPlaced(opts: { business: Business; bookingId: string; facts: Omit<BookingEmailFacts, 'platformName'>; customerLocale: Locale; fileLabel?: (value: string) => string }) {
-  const { business, bookingId, customerLocale } = opts
-  const facts: BookingEmailFacts = { ...opts.facts, platformName: PLATFORM.name }
-  const owner = ownerAddress(business)
-  const jobs: Promise<boolean>[] = []
-  if (facts.customer.email) {
-    jobs.push(sendOnce({ business, bookingId, kind: 'customer_placed', to: facts.customer.email, email: customerPlacedEmail(messages[customerLocale], customerLocale, facts), replyTo: business.contact.email }))
-  }
-  if (owner) {
-    const m = messages[business.locale]
-    jobs.push(sendOnce({ business, bookingId, kind: 'owner_new_booking', to: owner, email: ownerNewBookingEmail(m, business.locale, facts, appUrl(`/${business.slug}/${facts.order ? 'orders' : 'bookings'}`)), replyTo: facts.customer.email }))
-  }
-  await Promise.all(jobs)
-}
-
-/**
- * After the business confirms, marks ready, declines or cancels (the customer's language isn't stored, so the
- * business's is used). `transition` is the booking's audit length after the change, so each status
- * change sends its own email while a retry of the same change still sends once.
- */
-export async function notifyStatusChange(opts: { business: Business; bookingId: string; transition: number; facts: Omit<BookingEmailFacts, 'platformName'>; kind: StatusEmailKind; message?: string | null }) {
-  const { business, bookingId, kind } = opts
-  if (!opts.facts.customer.email) return false
-  const facts: BookingEmailFacts = { ...opts.facts, platformName: PLATFORM.name }
-  const email = statusEmail(messages[business.locale], business.locale, facts, kind, { message: opts.message, bookUrl: tenantUrl(business.slug, opts.facts.order ? '/order' : '/book') })
-  return sendOnce({ business, bookingId, kind: `status_${kind}`, occurrence: opts.transition, to: facts.customer.email!, email, replyTo: business.contact.email })
+  if (!opts.booking.customer.email) return false
+  const job = bookingEmailJob(opts.business.id, opts.booking.id, `status_${opts.kind}`, {
+    occurrence: opts.occurrence,
+    params: { status: opts.status, message: opts.message ?? null },
+  })
+  const sent = await followUp(`status email ${opts.kind}`, () => sendBookingEmails([job], { token: opts.token }), null, opts.onFailure)
+  return sent?.get(job.key) === 'sent'
 }

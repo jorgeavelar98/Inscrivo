@@ -21,6 +21,19 @@ export const depositRuleSchema = z.object({
 })
 export type DepositRule = z.infer<typeof depositRuleSchema>
 
+/**
+ * What a customer gets back when they cancel a card deposit before the cancellation window
+ * (src/lib/payments/refunds.ts). After the window nothing is refunded automatically; the business
+ * can still refund any amount by hand.
+ */
+export const depositRefundSchema = z.object({
+  allowed: z.boolean().default(true),
+  amount: z.enum(['full', 'percent', 'fixed']).default('full'),
+  /** 1-100 for percent, cents for fixed */
+  value: z.number().int().min(0).default(0),
+})
+export type DepositRefundRule = z.infer<typeof depositRefundSchema>
+
 export const policySchema = z.object({
   key: z.string().max(60),
   title: z.string().min(1).max(100),
@@ -47,6 +60,7 @@ export const bookingSettingsSchema = z.object({
   /** Hours before the start to send reminders */
   reminderHoursBefore: z.array(z.number().int().min(1).max(24 * 7)).max(3).default([24]),
   deposit: depositRuleSchema.default({ type: 'none', value: 0 }),
+  depositRefund: depositRefundSchema.default({ allowed: true, amount: 'full', value: 0 }),
   /** How long an unpaid slot stays held */
   holdMinutes: z.number().int().min(5).max(60).default(15),
   /** Pickup preorders: default lead time */
@@ -99,7 +113,7 @@ export const POLICY_PRESETS: Policy[] = [
 /** The fields the dashboard's Booking rules tab edits (hold time and reminders wait for Phases 5 and 6). */
 export const BOOKING_RULE_KEYS = [
   'slotIntervalMin', 'minNoticeMin', 'maxDaysAhead', 'dailyCap', 'approval', 'cancellationWindowHours',
-  'allowCustomerReschedule', 'policies', 'deposit', 'payments', 'notifyOwnerEmail',
+  'allowCustomerReschedule', 'policies', 'deposit', 'depositRefund', 'payments', 'notifyOwnerEmail',
 ] as const
 export type BookingRules = Pick<BookingSettings, (typeof BOOKING_RULE_KEYS)[number]>
 
@@ -113,6 +127,12 @@ export const bookingRulesSchema = bookingSettingsSchema
   .superRefine((r, ctx) => {
     if (r.deposit.type === 'fixed' && r.deposit.value < 100) ctx.addIssue({ code: 'custom', message: 'depositFixed', path: ['deposit', 'value'] })
     if (r.deposit.type === 'percent' && (r.deposit.value < 1 || r.deposit.value > 100)) ctx.addIssue({ code: 'custom', message: 'depositPercent', path: ['deposit', 'value'] })
+    if (r.depositRefund.allowed && r.depositRefund.amount === 'percent' && (r.depositRefund.value < 1 || r.depositRefund.value > 100)) {
+      ctx.addIssue({ code: 'custom', message: 'refundPercent', path: ['depositRefund', 'value'] })
+    }
+    if (r.depositRefund.allowed && r.depositRefund.amount === 'fixed' && r.depositRefund.value < 1) {
+      ctx.addIssue({ code: 'custom', message: 'refundFixed', path: ['depositRefund', 'value'] })
+    }
     for (const method of METHODS_WITH_HANDLE) {
       if (r.payments[method].enabled && !r.payments[method].handle.trim()) ctx.addIssue({ code: 'custom', message: 'handle', path: ['payments', method, 'handle'] })
     }

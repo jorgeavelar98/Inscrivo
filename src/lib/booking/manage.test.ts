@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { ownerActions, planOwnerAction, statusTone } from './manage'
+import { ownerActions, ownerActionsFor, planOwnerAction, refundBlocksClose, statusEmailFor, statusTone } from './manage'
+import { hasPermission, type Role } from '@/lib/rbac'
 import type { PaymentSnapshot } from './status'
+import { emailDeposit } from './deposit-facts'
+import { bookingSettingsSchema } from './settings'
 
 const noDeposit: PaymentSnapshot = { method: null, depositCents: 0, depositStatus: 'not_required', paidCents: 0 }
 const owed: PaymentSnapshot = { method: null, depositCents: 2000, depositStatus: 'awaiting', paidCents: 0 }
@@ -23,18 +26,27 @@ describe('owner actions', () => {
 
   it('confirms a pending booking when its deposit arrives, and emails the customer', () => {
     const r = planOwnerAction(appt('pending', owed), 'deposit_received')
-    expect(r).toEqual({ ok: true, plan: { to: 'confirmed', payment: { ...owed, depositStatus: 'paid', paidCents: 2000 }, permission: 'bookings:manage', email: 'confirmed' } })
+    expect(r).toEqual({ ok: true, plan: { to: 'confirmed', payment: { ...owed, depositStatus: 'paid', paidCents: 2000 }, permissions: ['bookings:manage'], email: 'confirmed' } })
     const already = planOwnerAction(appt('confirmed', owed), 'deposit_received')
     expect(already.ok && already.plan.email).toBe(null)
     expect(planOwnerAction(appt('pending'), 'deposit_received').ok).toBe(false)
   })
 
+  it('records a deposit received by hand as not paid by card, even after a card hold ended', () => {
+    // A card hold ran out, the owner reopened the booking, and the customer paid in cash
+    const leftFromHold: PaymentSnapshot = { ...owed, method: 'card' }
+    const r = planOwnerAction(appt('pending', leftFromHold), 'deposit_received')
+    expect(r.ok && r.plan.payment).toEqual({ method: null, depositCents: 2000, depositStatus: 'paid', paidCents: 2000 })
+    // So the customer's email doesn't say it was paid by card
+    expect(emailDeposit({ booking: { status: 'confirmed', payment: r.ok ? r.plan.payment : null, endsAt: null, isEstimate: false }, settings: bookingSettingsSchema.parse({}), cardAvailable: true, payUrl: null }).collection).not.toBe('card')
+  })
+
   it('maps actions to status, permission and email', () => {
-    expect(planOwnerAction(appt('pending'), 'confirm')).toEqual({ ok: true, plan: { to: 'confirmed', payment: null, permission: 'bookings:manage', email: 'confirmed' } })
+    expect(planOwnerAction(appt('pending'), 'confirm')).toEqual({ ok: true, plan: { to: 'confirmed', payment: null, permissions: ['bookings:manage'], email: 'confirmed' } })
     expect(planOwnerAction(appt('pending'), 'decline')).toMatchObject({ plan: { to: 'declined', email: 'declined' } })
-    expect(planOwnerAction(appt('confirmed'), 'cancel')).toMatchObject({ plan: { to: 'canceled', permission: 'bookings:cancel', email: 'canceled' } })
+    expect(planOwnerAction(appt('confirmed'), 'cancel')).toMatchObject({ plan: { to: 'canceled', permissions: ['bookings:cancel'], email: 'canceled' } })
     expect(planOwnerAction(appt('confirmed'), 'no_show')).toMatchObject({ plan: { to: 'no_show', email: null } })
-    expect(planOwnerAction(appt('canceled'), 'reopen')).toMatchObject({ plan: { to: 'pending', permission: 'bookings:cancel', email: null } })
+    expect(planOwnerAction(appt('canceled'), 'reopen')).toMatchObject({ plan: { to: 'pending', permissions: ['bookings:cancel'], email: null } })
     expect(planOwnerAction(appt('completed'), 'cancel').ok).toBe(false)
     expect(planOwnerAction(appt('confirmed'), 'mark_ready').ok).toBe(false)
   })
@@ -43,7 +55,7 @@ describe('owner actions', () => {
     const order = (status: Parameters<typeof ownerActions>[0]['status']) => ({ status, type: 'preorder' as const, payment: noDeposit })
     expect(ownerActions(order('confirmed'))).toEqual(['mark_ready', 'complete', 'cancel'])
     expect(ownerActions(order('ready'))).toEqual(['complete', 'cancel'])
-    expect(planOwnerAction(order('confirmed'), 'mark_ready')).toEqual({ ok: true, plan: { to: 'ready', payment: null, permission: 'bookings:manage', email: 'ready' } })
+    expect(planOwnerAction(order('confirmed'), 'mark_ready')).toEqual({ ok: true, plan: { to: 'ready', payment: null, permissions: ['bookings:manage'], email: 'ready' } })
     expect(planOwnerAction(order('ready'), 'complete')).toMatchObject({ plan: { to: 'completed', email: null } })
     expect(planOwnerAction(order('confirmed'), 'no_show').ok).toBe(false)
   })
@@ -53,5 +65,49 @@ describe('owner actions', () => {
     expect(statusTone('confirmed')).toBe('success')
     expect(statusTone('no_show')).toBe('danger')
     expect(statusTone('canceled')).toBe('neutral')
+  })
+
+  it('picks the customer email from the status change, whoever made it', () => {
+    expect(statusEmailFor('pending', 'confirmed')).toBe('confirmed')
+    expect(statusEmailFor('confirmed', 'confirmed')).toBe(null)
+    // A hold that gets placed sends the "placed" emails instead
+    expect(statusEmailFor('awaiting_payment', 'confirmed')).toBe(null)
+    expect(statusEmailFor('confirmed', 'ready')).toBe('ready')
+    expect(statusEmailFor('pending', 'declined')).toBe('declined')
+    expect(statusEmailFor('awaiting_payment', 'canceled')).toBe('canceled')
+    expect(statusEmailFor('canceled', 'pending')).toBe(null)
+    expect(statusEmailFor('confirmed', 'completed')).toBe(null)
+    expect(statusEmailFor('confirmed', 'no_show')).toBe(null)
+  })
+
+  it('asks for refund permission to close a booking that holds card money', () => {
+    const paid = { ...appt('confirmed'), cardRefundableCents: 2000 }
+    expect(planOwnerAction(paid, 'cancel')).toMatchObject({ plan: { permissions: ['bookings:cancel', 'payments:manage'] } })
+    expect(planOwnerAction({ ...appt('pending'), cardRefundableCents: 2000 }, 'decline')).toMatchObject({ plan: { permissions: ['bookings:manage', 'payments:manage'] } })
+    // Keeping the deposit on a no-show, or money already refunded, needs no refund decision
+    expect(planOwnerAction(paid, 'no_show')).toMatchObject({ plan: { permissions: ['bookings:manage'] } })
+    expect(planOwnerAction({ ...paid, cardRefundableCents: 0 }, 'cancel')).toMatchObject({ plan: { permissions: ['bookings:cancel'] } })
+  })
+
+  it('offers each member only what they may do, and says when refunds hold them back', () => {
+    const can = (role: Role) => (p: Parameters<typeof hasPermission>[1]) => hasPermission(role, p)
+    const paid = { ...appt('confirmed'), cardRefundableCents: 2000 }
+    expect(ownerActionsFor(paid, can('owner'))).toEqual(['complete', 'no_show', 'cancel'])
+    expect(ownerActionsFor(paid, can('member'))).toEqual(['complete', 'no_show'])
+    expect(refundBlocksClose(paid, can('member'))).toBe(true)
+    expect(refundBlocksClose(paid, can('owner'))).toBe(false)
+    // Support can't cancel anyway: refunds aren't what holds them back
+    expect(ownerActionsFor(paid, can('support'))).toEqual(['complete', 'no_show'])
+    expect(refundBlocksClose(paid, can('support'))).toBe(false)
+    expect(ownerActionsFor(appt('confirmed'), can('member'))).toEqual(['complete', 'no_show', 'cancel'])
+    expect(refundBlocksClose(appt('confirmed'), can('member'))).toBe(false)
+  })
+
+  it('confirms an estimate only with its final price', () => {
+    const estimate = { status: 'pending' as const, type: 'preorder' as const, payment: owed, isEstimate: true }
+    expect(ownerActions(estimate)).toEqual(['decline', 'cancel'])
+    expect(planOwnerAction(estimate, 'confirm').ok).toBe(false)
+    expect(planOwnerAction(estimate, 'deposit_received').ok).toBe(false)
+    expect(ownerActions({ ...estimate, isEstimate: false })).toEqual(['deposit_received', 'confirm', 'decline', 'cancel'])
   })
 })

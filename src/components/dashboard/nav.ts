@@ -29,6 +29,7 @@ export const DASHBOARD_NAV: NavEntry[] = [
   { path: '/staff', icon: 'users', label: (m) => m.nav.staff, permission: 'staff:write', entitlement: 'booking', needs: 'appointments' },
   { path: '/hours', icon: 'clock', label: (m) => m.nav.hours, permission: 'hours:write' },
   { path: '/pickup', icon: 'bag', label: (m) => m.nav.pickup, permission: 'hours:write', entitlement: 'booking', needs: 'preorders' },
+  { path: '/payments', icon: 'card', label: (m) => m.nav.payments, permission: 'payments:manage', entitlement: 'deposits', needs: 'bookingRules' },
   { path: '/website', icon: 'palette', label: (m) => m.nav.website, permission: 'website:write' },
   { path: '/settings', icon: 'settings', label: (m) => m.nav.settings, permission: 'team:manage' },
 ]
@@ -40,7 +41,7 @@ export const MOBILE_TAB_COUNT = 4
  * Which sections earn a tab on phones, most important first: the day-to-day work (bookings and
  * orders, which carry the pending badges), then what changes often. Paths not listed come last.
  */
-export const MOBILE_TAB_PRIORITY = ['', '/bookings', '/orders', '/catalog', '/website', '/hours', '/staff', '/pickup', '/settings']
+export const MOBILE_TAB_PRIORITY = ['', '/bookings', '/orders', '/catalog', '/website', '/hours', '/staff', '/pickup', '/payments', '/settings']
 
 /**
  * Splits the sections a member can open (DASHBOARD_NAV paths, already filtered) into bottom-bar

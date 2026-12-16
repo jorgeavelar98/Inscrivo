@@ -2,6 +2,7 @@
  * Server-side environment access. Throws a clear error naming the variable when one is missing,
  * instead of failing later inside a client library. Keep the list in sync with .env.example.
  */
+import { readStripeConfig } from '@/lib/payments/mode'
 
 function required(name: string): string {
   const value = process.env[name]
@@ -13,8 +14,11 @@ export const env = {
   supabaseUrl: () => required('NEXT_PUBLIC_SUPABASE_URL'),
   supabasePublishableKey: () => required('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY'),
   supabaseSecretKey: () => required('NEXT_SUPABASE_SECRET_KEY'),
-  stripeSecretKey: () => process.env.STRIPE_SECRET_KEY ?? null,
-  stripeWebhookSecret: () => process.env.STRIPE_WEBHOOK_SECRET ?? null,
+  /**
+   * Stripe keys for card deposits (Connect). Outside production only the `_TEST` names are read and
+   * a live key throws; null when unset. See src/lib/payments/mode.ts.
+   */
+  stripe: () => readStripeConfig(process.env),
   resendApiKey: () => process.env.RESEND_API_KEY ?? null,
   cronSecret: () => process.env.CRON_SECRET ?? null,
   vercelToken: () => process.env.VERCEL_PERSONAL_ACCESS_TOKEN ?? null,

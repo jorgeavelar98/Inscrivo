@@ -10,7 +10,7 @@ import { z } from 'zod'
 import type { CatalogItem } from '@/lib/catalog/schema'
 import { answersInputSchema, checkAnswers, type AnswerProblem, type AnswerSnapshot, type FileCheck } from './intake'
 import { depositFor, priceLine, quantityProblem, validateSelections, type PricedLine, type PricingSnapshot, type SelectionProblem } from './pricing'
-import { decideCollection, type BookingPlan } from './plan'
+import { decideCollection, type BookingPlan, type DepositChoice } from './plan'
 import type { BookingSettings, DepositRule } from './settings'
 
 export const MAX_CART_LINES = 20
@@ -83,6 +83,8 @@ export interface PlanOrderInput {
   cart: CartLine[]
   settings: BookingSettings
   cardAvailable: boolean
+  /** The customer's pick when both card and manual are offered */
+  choice?: DepositChoice | null
   /** The browser plans before files are uploaded: it accepts picked files (see checkAnswers) */
   fileOk?: FileCheck
 }
@@ -125,7 +127,7 @@ export function commonWeekdays(lists: (number[] | null)[]): number[] | null {
 }
 
 /** Validates and prices the cart, then decides the order's first status and deposit. */
-export function planOrder({ businessId, items, cart, settings, cardAvailable, fileOk }: PlanOrderInput): OrderPlanResult {
+export function planOrder({ businessId, items, cart, settings, cardAvailable, choice = null, fileOk }: PlanOrderInput): OrderPlanResult {
   const byId = new Map(items.map((i) => [i.id, i]))
   const problems = cart.flatMap((line, index) => lineProblems(byId.get(line.itemId), line, index, businessId, fileOk))
   if (problems.length) return { ok: false, problems }
@@ -161,7 +163,7 @@ export function planOrder({ businessId, items, cart, settings, cardAvailable, fi
     ok: true,
     plan: {
       pricing,
-      ...decideCollection({ depositCents: deposit.cents, approval, settings, cardAvailable, afterQuote: isEstimate }),
+      ...decideCollection({ depositCents: deposit.cents, approval, settings, cardAvailable, afterQuote: isEstimate, choice }),
       lines,
       answers,
       isEstimate,

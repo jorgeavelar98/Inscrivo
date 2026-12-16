@@ -74,7 +74,7 @@ describe('team access', () => {
     const { email, userId } = await invitee('late')
     expect((await admin.rpc('accept_member_invite', { p_token_hash: hash(), p_user_id: userId })).data?.[0]?.outcome).toBe('invalid')
 
-    const expired = await invite(email, 'member', { expires_at: new Date(Date.now() - 1000).toISOString() })
+    const expired = await invite(email, 'member', { expires_at: new Date(Date.now() - 86_400_000).toISOString() } /* a day back: the database clock may lag */)
     expect((await admin.rpc('accept_member_invite', { p_token_hash: expired, p_user_id: userId })).data?.[0]?.outcome).toBe('expired')
     await admin.from('member_invites').update({ revoked_at: new Date().toISOString() }).eq('token_hash', expired)
 

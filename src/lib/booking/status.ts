@@ -81,10 +81,42 @@ export interface AuditEntry {
   actor: Actor
   /** user id or customer id when known */
   actorId?: string | null
-  action: BookingAction | 'created' | 'rescheduled' | 'price_adjusted' | 'note'
+  action: BookingAction | 'created' | 'rescheduled' | 'price_adjusted' | 'note' | 'refunded'
   from?: BookingStatus
   to?: BookingStatus
   note?: string | null
+  /** payment_received by card: the payments row it recorded (record_card_payment) */
+  payment_id?: string
+}
+
+/** What a card payment did to the booking's status, from its audit entry (the same however often it is replayed). */
+export function paymentChange(audit: readonly AuditEntry[], paymentId: string): { from: BookingStatus; to: BookingStatus } | null {
+  const entry = audit.find((e) => e.action === 'payment_received' && e.payment_id === paymentId)
+  return entry?.from && entry.to ? { from: entry.from, to: entry.to } : null
+}
+
+/**
+ * The snapshot once the business received the deposit by hand (the owner's "Deposit received"):
+ * paid, and not by card, whatever an earlier card hold that ended had set.
+ */
+export function depositReceivedByHand(payment: PaymentSnapshot): PaymentSnapshot {
+  return { ...payment, method: null, depositStatus: 'paid', paidCents: Math.max(payment.paidCents ?? 0, payment.depositCents) }
+}
+
+/** How a booking held for its card deposit ended, as its customer is told: the time ran out, or they let it go */
+export type HoldEnd = 'ran_out' | 'let_go'
+
+/**
+ * How a booking held for its card deposit ended (pure, tested): it expired (the time passed, or
+ * the business's Stripe account went away), or the customer let the time go (canceled by the
+ * customer while held). Null for every other booking, such as one the business canceled or
+ * declined: its own page tells that. Read from the audit, so it is the same wherever it is asked.
+ */
+export function holdEnd(status: BookingStatus, audit: readonly AuditEntry[]): HoldEnd | null {
+  if (status === 'expired') return 'ran_out'
+  if (status !== 'canceled') return null
+  const ended = audit.findLast((e) => e.to === 'canceled')
+  return ended?.from === 'awaiting_payment' && ended.actor === 'customer' ? 'let_go' : null
 }
 
 export function auditEntry(entry: Omit<AuditEntry, 'at'>, now = new Date()): AuditEntry {
@@ -101,8 +133,18 @@ export const DEPOSIT_STATUSES = ['not_required', 'awaiting', 'paid', 'refunded']
 export type DepositStatus = (typeof DEPOSIT_STATUSES)[number]
 
 export interface PaymentSnapshot {
+  /**
+   * How the deposit is collected, then how it was paid: 'card' while a card hold waits for its
+   * payment, and once paid only when a card paid it (record_card_payment). Null otherwise,
+   * including a deposit the business received by hand (depositReceivedByHand). Emails say "paid by
+   * card" from it, so a writer never carries 'card' over to money that came another way.
+   */
   method: 'card' | 'zelle' | 'venmo' | 'cashapp' | 'cash' | null
   depositCents: number
   depositStatus: DepositStatus
   paidCents: number
+  /** Card deposit money returned so far; `refunded` once it all is */
+  refundedCents?: number
+  /** A card hold's status once paid: pending when the business approves bookings itself */
+  statusAfterPayment?: 'pending' | 'confirmed'
 }

@@ -4,7 +4,7 @@
  */
 import { execSync } from 'node:child_process'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import type { Database } from '@/lib/db/types'
+import type { Database, Json } from '@/lib/db/types'
 
 let cached: Record<string, string> | null = null
 
@@ -60,3 +60,25 @@ export const SEED = {
   businessId: '22222222-2222-4222-8222-222222222222',
   ownerEmail: 'owner@example.com',
 }
+
+type Settings = { [key: string]: Json }
+
+/**
+ * Changes a business's booking settings for a test (`change` gets what they are now) and returns
+ * how to put them back, for a `finally` or an `afterAll`.
+ */
+export async function changeBookingSettings(businessId: string, change: (settings: Settings) => Settings): Promise<() => Promise<void>> {
+  const admin = adminClient()
+  const { data, error } = await admin.from('businesses').select('booking_settings').eq('id', businessId).single()
+  if (error) throw new Error(`read settings: ${error.message}`)
+  const before = data.booking_settings as Settings
+  const write = async (settings: Settings) => {
+    const { error: writeError } = await admin.from('businesses').update({ booking_settings: settings }).eq('id', businessId)
+    if (writeError) throw new Error(`write settings: ${writeError.message}`)
+  }
+  await write(change(before))
+  return () => write(before)
+}
+
+/** Card deposits turned on or off (booking_settings.payments.card) */
+export const cardDeposits = (on: boolean) => (settings: Settings): Settings => ({ ...settings, payments: { ...((settings.payments ?? {}) as Settings), card: on } })

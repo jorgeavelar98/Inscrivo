@@ -18,7 +18,7 @@ const TABS: OrdersTab[] = ['list', 'prep']
 export default async function OrdersPage({ params, searchParams }: PageProps<'/app/[biz]/orders'>) {
   const { biz } = await params
   const sp = await searchParams
-  const { business, db, can } = await getBusinessContext(biz, '/orders')
+  const { business, db, can, role } = await getBusinessContext(biz, '/orders')
   if (!can('bookings:read') || !business.entitlements.booking || !meetsNeed('orders', await getBookingOffers(db, business.id))) notFound()
   const m = await getMessages()
 
@@ -47,8 +47,7 @@ export default async function OrdersPage({ params, searchParams }: PageProps<'/a
         date={date}
         orders={tab === 'list' ? orders : []}
         prep={prep}
-        canManage={can('bookings:manage')}
-        canCancel={can('bookings:cancel')}
+        role={role}
       />
     </>
   )

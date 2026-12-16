@@ -117,7 +117,7 @@ describe('planOrder', () => {
     expect(r.plan.pricing).toMatchObject({ totalCents: 6000, depositCents: 3000, isEstimate: true, depositRule: { type: 'percent', value: 50 } })
     // Instructions come with the final price, not now
     expect(r.plan.status).toBe('pending')
-    expect(r.plan.deposit).toEqual({ cents: 3000, collection: 'later', methods: [] })
+    expect(r.plan.deposit).toEqual({ cents: 3000, collection: 'later', methods: [], options: [] })
     expect(r.plan.answers).toEqual([{ fieldId: 'msg', label: 'Message', type: 'text', value: 'Happy birthday', line: 0, itemId: CHEESECAKE }])
   })
 
@@ -135,8 +135,8 @@ describe('planOrder', () => {
     const r = plan([line({ quantity: 12 })], s)
     if (!r.ok) throw new Error('expected ok')
     expect(r.plan.status).toBe('pending')
-    expect(r.plan.deposit).toEqual({ cents: 2100, collection: 'manual', methods: ['zelle'] })
-    expect(r.plan.payment).toEqual({ method: null, depositCents: 2100, depositStatus: 'awaiting', paidCents: 0 })
+    expect(r.plan.deposit).toEqual({ cents: 2100, collection: 'manual', methods: ['zelle'], options: ['manual'] })
+    expect(r.plan.payment).toEqual({ method: null, depositCents: 2100, depositStatus: 'awaiting', paidCents: 0, statusAfterPayment: 'confirmed' })
   })
 
   it('manual approval on any item makes the order pending', () => {

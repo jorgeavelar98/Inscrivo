@@ -12,9 +12,10 @@ import { cardDepositsAvailable } from '@/lib/payments/deposit'
 import { SESSION_COOKIE, type Channel } from './verification'
 import { getBookingSetup, getOrderSetup, providersForItem } from './data'
 import type { BookingSettings } from './settings'
-import type { BookingStatus, PaymentSnapshot } from './status'
+import { holdEnd, type AuditEntry, type BookingStatus, type HoldEnd, type PaymentSnapshot } from './status'
 import type { PricingSnapshot } from './pricing'
 import { readSnapshotLines, type SnapshotLine } from './prep'
+import { bookingIdForToken } from './links'
 
 /**
  * Server helpers for the public booking flow. It runs without a member session, so it reads and
@@ -26,18 +27,6 @@ export async function loadBookableBusiness(businessId: string): Promise<Business
   if (!row || row.status === 'suspended') return null
   const business = toBusiness(row)
   return business.entitlements.booking ? business : null
-}
-
-/** The business's verified primary custom domain, for links in emails. */
-export async function primaryDomainOf(businessId: string): Promise<string | null> {
-  const { data } = await createAdminClient()
-    .from('domains')
-    .select('hostname')
-    .eq('business_id', businessId)
-    .eq('is_primary', true)
-    .not('verified_at', 'is', null)
-    .maybeSingle()
-  return data?.hostname ?? null
 }
 
 export interface VerifiedBooker {
@@ -119,7 +108,7 @@ export async function loadBookingFlow(business: Business, slug: string | null): 
     categories: setup.categories,
     providers,
     settings,
-    cardAvailable: cardDepositsAvailable(business),
+    cardAvailable: await cardDepositsAvailable(business),
     phoneEnabled: env.phoneOtpEnabled(),
     today: localDateOf(now, business.timezone),
     lastDay: horizonEnd(now, business.timezone, business.bookingSettings.maxDaysAhead),
@@ -179,7 +168,7 @@ export async function loadOrderFlow(business: Business, slug: string | null): Pr
     items,
     categories: setup.categories,
     settings,
-    cardAvailable: cardDepositsAvailable(business),
+    cardAvailable: await cardDepositsAvailable(business),
     phoneEnabled: env.phoneOtpEnabled(),
     today: localDateOf(now, business.timezone),
     lastDay: horizonEnd(now, business.timezone, business.bookingSettings.preorderMaxDaysAhead),
@@ -209,19 +198,28 @@ export interface ManagedBooking {
   lines: SnapshotLine[]
   pricing: PricingSnapshot
   payment: PaymentSnapshot
+  /** A booking held for a card payment: when the hold ends */
+  holdExpiresAt: string | null
+  /** A booking whose card hold ended: how (holdEnd), so the pay page tells it right */
+  holdEnd: HoldEnd | null
   updatedAt: string
 }
 
-/** The booking or order behind a manage link (/booking/<token>), only within its own business. */
+/**
+ * The booking or order behind a manage link (/booking/<token>), only within its own business.
+ * Never memoized within a render: the pay page reads it again after applying a payment.
+ */
 export async function loadBookingByToken(businessId: string, token: string): Promise<ManagedBooking | null> {
-  if (!isWellFormedToken(token)) return null
+  const bookingId = await bookingIdForToken(businessId, token)
+  if (!bookingId) return null
   const db = createAdminClient()
   const { data } = await db
     .from('bookings')
-    .select('id, type, reference, status, starts_at, ends_at, staff_id, items_snapshot, pricing_snapshot, payment_snapshot, updated_at')
+    .select('id, type, reference, status, starts_at, ends_at, staff_id, items_snapshot, pricing_snapshot, payment_snapshot, hold_expires_at, audit, updated_at')
     .eq('business_id', businessId)
-    .eq('manage_token_hash', hashToken(token))
+    .eq('id', bookingId)
     .in('type', ['appointment', 'preorder'])
+    .abortSignal(new AbortController().signal)
     .maybeSingle()
   if (!data || !data.starts_at || !data.ends_at) return null
   // Several providers are only named when the business has a choice of them
@@ -240,6 +238,9 @@ export async function loadBookingByToken(businessId: string, token: string): Pro
     lines,
     pricing: data.pricing_snapshot as unknown as PricingSnapshot,
     payment: data.payment_snapshot as unknown as PaymentSnapshot,
+    holdExpiresAt: data.hold_expires_at,
+    // Derived here, so the customer's pages never get the audit itself
+    holdEnd: holdEnd(data.status as BookingStatus, (data.audit ?? []) as unknown as AuditEntry[]),
     updatedAt: data.updated_at,
   }
 }

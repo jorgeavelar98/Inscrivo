@@ -42,16 +42,21 @@ async function sendToMailpit(base: string, email: OutgoingEmail): Promise<{ sent
 
 /**
  * Sends one email through Resend. Best effort: it never throws, and reports whether the message
- * was handed off, so callers can fall back (e.g. show a copyable invite link). Without
- * RESEND_API_KEY (local dev) it goes to Mailpit when MAILPIT_URL is set, and is only logged otherwise.
+ * was handed off, so callers can fall back (e.g. show a copyable invite link) or retry (the
+ * outbox). Without RESEND_API_KEY (local dev) it goes to Mailpit when MAILPIT_URL is set, and is
+ * only logged otherwise. `permanent`: sending it again can't help, so the outbox stops. That is
+ * only "no email service here" outside production. Every Resend error is retried: its
+ * validation_error covers a bad field and account problems alike (an unverified domain, testing
+ * mode, a revoked key), which a fix makes sendable again, and the outbox caps the retries anyway.
  */
-export async function sendEmail(email: OutgoingEmail): Promise<{ sent: boolean }> {
+export async function sendEmail(email: OutgoingEmail): Promise<{ sent: boolean; permanent?: boolean }> {
   const key = env.resendApiKey()
   if (!key) {
     const mailpit = process.env.NODE_ENV !== 'production' ? process.env.MAILPIT_URL : undefined
     if (mailpit) return sendToMailpit(mailpit, email)
     console.info(`[email] RESEND_API_KEY unset; not sending "${email.subject}" to ${email.to}`)
-    return { sent: false }
+    // In production a missing key is a setup problem: once it's set, the outbox's retries send
+    return { sent: false, permanent: process.env.NODE_ENV !== 'production' }
   }
   try {
     const { error } = await new Resend(key).emails.send({
@@ -63,7 +68,7 @@ export async function sendEmail(email: OutgoingEmail): Promise<{ sent: boolean }
       ...(email.replyTo ? { replyTo: email.replyTo } : {}),
     })
     if (error) {
-      console.error('[email] send failed', error.message)
+      console.error('[email] send failed', error.name, error.message)
       return { sent: false }
     }
     return { sent: true }

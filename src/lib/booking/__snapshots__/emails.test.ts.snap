@@ -18,6 +18,29 @@ Questions? Reply to this email or contact Test Nails at (555) 010-2030.
 Sent by Inscrivo for Test Nails."
 `;
 
+exports[`booking emails > pickup orders > confirms an estimate whose deposit can be paid by card: the email asks for it with a Pay button 1`] = `
+"Your order is confirmed
+
+Hi Ana, Test Bakery confirmed your order. Pick it up Sat, Mar 13, 10:00 AM – 12:00 PM.
+
+Final price: $95.
+
+Pay the $47.50 deposit by card online.
+
+Items: 6 × Cupcakes (Vanilla)
+1 × Custom cake
+Pickup: Sat, Mar 13, 10:00 AM – 12:00 PM
+Total: $95
+Deposit: $47.50
+Order code: K7P2QX
+
+Pay deposit · $47.50: https://test-bakery.example.com/booking/tok/pay
+
+Questions? Reply to this email or contact Test Bakery.
+
+Sent by Inscrivo for Test Bakery."
+`;
+
 exports[`booking emails > pickup orders > confirms with the final price, its reason and the deposit instructions 1`] = `
 "Your order is confirmed
 
@@ -82,6 +105,26 @@ Deposit: $20
 Booking code: K7P2QX
 
 Open bookings: https://app.example.com/test-nails/bookings
+
+Sent by Inscrivo for Test Nails."
+`;
+
+exports[`payment emails > confirms a refund, with how long it takes 1`] = `
+"Your refund is on its way
+
+Test Nails refunded $5 of your deposit for your booking to the card you paid with.
+
+It can take several business days to show on your statement.
+
+Service: Gel manicure (Long, Chrome)
+When: Sun, Mar 14, 10:00 AM
+With: Tina
+Total: $65
+Booking code: K7P2QX
+
+View your booking: https://test-nails.example.com/booking/tok
+
+Questions? Reply to this email or contact Test Nails at (555) 010-2030.
 
 Sent by Inscrivo for Test Nails."
 `;

@@ -17,9 +17,9 @@ import { generateToken, hashToken } from '@/lib/tokens'
 import type { Json } from '@/lib/db/types'
 import { computeAppointmentSlots, horizonEnd } from '@/lib/availability/appointments'
 import { addDays, localDateOf } from '@/lib/time'
-import { getVerifiedBooker, loadBookableBusiness, primaryDomainOf, requesterHash } from './public'
+import { getVerifiedBooker, loadBookableBusiness, requesterHash } from './public'
 import {
-  CODE_TTL_MIN, MAX_CODES_PER_REQUESTER_HOUR, SESSION_COOKIE, SESSION_DAYS, canSendCode, checkCode, codeHashInput, destinationSchema, formatCode, maskDestination, toE164,
+  CODE_TTL_MIN, MAX_CODES_PER_REQUESTER_HOUR, SESSION_COOKIE, SESSION_DAYS, canSendCode, checkCode, codeHashInput, destinationSchema, formatCode, maskDestination,
 } from './verification'
 import { getBookingSetup, getBusyRows, providersForItem } from './data'
 import { bookingReference, buildAvailabilityInput, pickStaffForAny, planBooking, shouldAskProvider, type DepositCollection } from './plan'
@@ -27,10 +27,10 @@ import { INTAKE_MAX_BYTES, INTAKE_TYPES, answersInputSchema, checkAnswers, intak
 import { auditEntry, type BookingStatus } from './status'
 import type { PricingSnapshot } from './pricing'
 import type { ManualMethod } from './settings'
-import { manageUrl, notifyBookingPlaced } from './notify'
-import { emailAnswer } from './emails'
+import { notifyBookingPlaced } from './notify'
 import { upsertCustomer } from './customers'
 import { cardDepositsAvailable } from '@/lib/payments/deposit'
+import { checkoutForHold, holdUntil, refuseUnofferedChoice } from '@/lib/payments/submit'
 
 const BOOKING_UPLOADS_BUCKET = 'booking-uploads'
 
@@ -268,6 +268,8 @@ const submitSchema = z.object({
   notes: z.string().trim().max(1000).nullable().default(null),
   answers: answersInputSchema.default([]),
   acceptPolicies: z.boolean(),
+  /** Card or the business's manual methods, when both are offered */
+  choice: z.enum(['card', 'manual']).nullable().default(null),
 })
 
 export interface BookingResult {
@@ -280,6 +282,8 @@ export interface BookingResult {
   email: string | null
   pricing: PricingSnapshot
   deposit: { cents: number; collection: DepositCollection; methods: { method: ManualMethod; handle: string; instructions: string }[] }
+  /** A card deposit: Stripe Checkout, where the customer goes next */
+  checkoutUrl: string | null
 }
 
 /**
@@ -324,12 +328,13 @@ export async function submitBooking(input: unknown) {
     // A solo provider isn't named anywhere in the flow, so the emails don't name them either
     const showProvider = shouldAskProvider(providers)
 
-    const planned = planBooking({ item, selections: data.selections, provider, settings, cardAvailable: cardDepositsAvailable(business) })
+    const planned = planBooking({ item, selections: data.selections, provider, settings, cardAvailable: await cardDepositsAvailable(business), choice: data.choice })
     if (!planned.ok) throw new ActionError('invalid', 'Options', Object.fromEntries(planned.problems.map((p) => [`selections.${p.groupId}`, [p.code]])))
     const { plan } = planned
+    refuseUnofferedChoice(plan.deposit, data.choice)
 
     const admin = createAdminClient()
-    const customerId = await upsertCustomer(admin, business.id, booker, data.name, data.phone)
+    const customerId = await upsertCustomer(admin, business.id, booker, data.name, data.phone, await getLocale())
     const manageToken = generateToken()
     const payload = {
       business_id: business.id,
@@ -350,7 +355,7 @@ export async function submitBooking(input: unknown) {
       manage_token_hash: hashToken(manageToken),
       policies_accepted_at: settings.policies.length ? now.toISOString() : null,
       audit: [auditEntry({ actor: 'customer', actorId: customerId, action: 'created', to: plan.status }, now)],
-      daily_cap: settings.dailyCap,
+      hold_expires_at: holdUntil(plan.status, settings.holdMinutes, now),
     }
 
     let reference = ''
@@ -380,29 +385,14 @@ export async function submitBooking(input: unknown) {
       email: booker.channel === 'email' ? booker.destination : null,
       pricing: plan.pricing,
       deposit: { cents: plan.deposit.cents, collection: plan.deposit.collection, methods },
+      checkoutUrl: null,
     }
-    const line = plan.pricing.lines[0]
-    await notifyBookingPlaced({
-      business,
-      bookingId,
-      customerLocale: await getLocale(),
-      facts: {
-        business: { name: business.name, phone: business.contact.phone, timezone: tz },
-        customer: { name: data.name, email: result.email, phone: booker.channel === 'sms' ? booker.destination : data.phone ? toE164(data.phone) : null },
-        reference,
-        status: plan.status,
-        startsAt: start,
-        serviceName: item.name,
-        options: line?.options.map((o) => o.label) ?? [],
-        staffName: showProvider ? provider.name : null,
-        totalCents: plan.pricing.totalCents,
-        isEstimate: plan.pricing.isEstimate,
-        deposit: result.deposit,
-        notes: data.notes || null,
-        answers: answers.map((a) => emailAnswer(a)),
-        manageUrl: manageUrl(business, manageToken, await primaryDomainOf(business.id)),
-      },
-    })
+    if (plan.deposit.collection === 'card') {
+      // Held for payment: the customer pays on Stripe next, and the emails wait for the payment
+      result.checkoutUrl = await checkoutForHold({ business, bookingId, manageToken })
+      return result
+    }
+    await notifyBookingPlaced({ businessId: business.id, bookingId, token: manageToken })
     return result
   })
 }

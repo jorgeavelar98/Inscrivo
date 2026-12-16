@@ -31,6 +31,18 @@ const payload = (startIso: string, minutes: number, extra: Record<string, unknow
   }
 }
 
+/** Runs `fn` with the seeded business's daily cap set, then puts its settings back. */
+async function withDailyCap<T>(cap: number, fn: () => Promise<T>): Promise<T> {
+  const { data: biz } = await admin.from('businesses').select('booking_settings').eq('id', SEED.businessId).single()
+  const settings = biz!.booking_settings as Record<string, Json>
+  await admin.from('businesses').update({ booking_settings: { ...settings, dailyCap: cap } }).eq('id', SEED.businessId)
+  try {
+    return await fn()
+  } finally {
+    await admin.from('businesses').update({ booking_settings: settings }).eq('id', SEED.businessId)
+  }
+}
+
 async function book(p: Record<string, unknown>) {
   const { data, error } = await admin.rpc('create_booking', { p: p as unknown as Json })
   if (data) created.push(data as string)
@@ -105,11 +117,21 @@ describe('booking guards under concurrency', () => {
   })
 
   it('holds the daily cap when requests race', async () => {
-    const results = await Promise.all(
-      Array.from({ length: 5 }, (_, i) => book(payload(`2030-01-10T${String(16 + i * 2).padStart(2, '0')}:00:00Z`, 30, { daily_cap: 2 }))),
-    )
+    const results = await withDailyCap(2, () => Promise.all(
+      Array.from({ length: 5 }, (_, i) => book(payload(`2030-01-10T${String(16 + i * 2).padStart(2, '0')}:00:00Z`, 30))),
+    ))
     expect(results.filter((r) => r.id)).toHaveLength(2)
     expect(results.filter((r) => r.error?.includes('DAILY_CAP_REACHED'))).toHaveLength(3)
+  })
+
+  it('takes the daily cap from the business, never from the caller', async () => {
+    await withDailyCap(1, async () => {
+      expect((await book(payload('2030-01-12T16:00:00Z', 30, { daily_cap: 999 }))).id).toBeTruthy()
+      // A forged cap in the payload changes nothing
+      expect((await book(payload('2030-01-12T18:00:00Z', 30, { daily_cap: 999 }))).error).toContain('DAILY_CAP_REACHED')
+    })
+    // Without a cap in the settings, a payload's cap is ignored too
+    expect((await book(payload('2030-01-12T20:00:00Z', 30, { daily_cap: 1 }))).id).toBeTruthy()
   })
 
   it('frees the time once a booking is canceled', async () => {
@@ -144,6 +166,19 @@ describe('transition_booking', () => {
     expect(row.status).toBe('confirmed')
     expect(row.confirmed_at).not.toBeNull()
     expect((row.audit as unknown[]).length).toBe(1)
+  })
+
+  it('lets the owner reopen an appointment on a day already at its daily cap', async () => {
+    await withDailyCap(1, async () => {
+      const { id } = await book(payload('2030-01-17T16:00:00Z', 30))
+      await admin.rpc('transition_booking', { p_booking_id: id!, p_expected_status: 'confirmed', p_to_status: 'canceled', p_audit: audit })
+      expect((await book(payload('2030-01-17T18:00:00Z', 30))).id).toBeTruthy()
+      // The day is full for customers, but reopening is the owner's own call
+      const reopen = await admin.rpc('transition_booking', { p_booking_id: id!, p_expected_status: 'canceled', p_to_status: 'confirmed', p_audit: audit })
+      expect(reopen.error).toBeNull()
+      expect((await statusOf(id!)).status).toBe('confirmed')
+      expect((await book(payload('2030-01-17T20:00:00Z', 30))).error).toContain('DAILY_CAP_REACHED')
+    })
   })
 
   it('refuses to reopen a canceled booking into a time someone else took', async () => {

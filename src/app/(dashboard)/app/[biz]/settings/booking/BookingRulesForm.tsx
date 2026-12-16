@@ -17,15 +17,27 @@ import { Select } from '@/components/ui/Select'
 import { useToast } from '@/components/ui/Toast'
 import { SaveBar } from '@/components/dashboard/SaveBar'
 import { ListEditor } from '@/components/dashboard/ListEditor'
+import { NavLink } from '@/components/ui/navigation'
+import type { CardSetup } from '@/lib/payments/accounts'
 
 const DEPOSIT_TYPES = ['none', 'fixed', 'percent', 'full'] as const
+const REFUND_AMOUNTS = ['full', 'percent', 'fixed'] as const
 
 /** Whole numbers from a number input; empty stays null so "no limit" can be expressed. */
 const intOrNull = (value: string) => (value.trim() === '' ? null : Math.max(0, Math.round(Number(value))))
 
 /** Settings → Booking rules: when customers can book, confirmation, deposit, ways to pay, policies. */
 /** `appointments`: the business takes appointments; without them (a bakery) the slot rules are hidden. */
-export function BookingRulesForm({ businessId, initial, businessEmail, appointments }: { businessId: string; initial: BookingRules; businessEmail: string | null; appointments: boolean }) {
+/** `card`: whether the business's Stripe account can take cards here (src/lib/payments/accounts.ts). */
+export function BookingRulesForm({ businessId, slug, initial, businessEmail, appointments, card, canManagePayments }: {
+  businessId: string
+  slug: string
+  initial: BookingRules
+  businessEmail: string | null
+  appointments: boolean
+  card: CardSetup
+  canManagePayments: boolean
+}) {
   const m = useMessages()
   const r = m.bookingRules
   const toast = useToast()
@@ -38,7 +50,10 @@ export function BookingRulesForm({ businessId, initial, businessEmail, appointme
   const setMethod = (method: ManualMethod, patch: Partial<BookingRules['payments'][ManualMethod]>) =>
     set({ payments: { ...v.payments, [method]: { ...v.payments[method], ...patch } } })
   const err = (path: string) => errors[path]?.[0]
-  const anyMethod = MANUAL_METHODS.some((k) => v.payments[k].enabled)
+  const anyMethod = MANUAL_METHODS.some((k) => v.payments[k].enabled) || (card === 'ready' && v.payments.card)
+  const refund = v.depositRefund
+  const setRefund = (patch: Partial<BookingRules['depositRefund']>) => set({ depositRefund: { ...refund, ...patch } })
+  const refundError = err('depositRefund.value')
   const unusedPresets = POLICY_PRESETS.filter((p) => !v.policies.some((x) => x.key === p.key || x.title === p.title))
 
   function save(e: React.FormEvent) {
@@ -119,7 +134,17 @@ export function BookingRulesForm({ businessId, initial, businessEmail, appointme
 
         <FormSection title={r.paymentsTitle} description={r.paymentsHint}>
           <div className="flex flex-col gap-4">
-            <p className="text-sm text-muted">{r.cardSoon}</p>
+            {card === 'ready' && (
+              <div className="rounded-xl border border-border p-4">
+                <Switch checked={v.payments.card} onCheckedChange={(on) => set({ payments: { ...v.payments, card: on } })} label={r.cardLabel} description={r.cardHint} />
+              </div>
+            )}
+            {card === 'setup' && (
+              <p className="text-sm text-muted">
+                {r.cardSetup}{' '}
+                {canManagePayments && <NavLink href={`/${slug}/payments`} className="font-semibold text-primary underline">{r.cardSetupLink}</NavLink>}
+              </p>
+            )}
             {MANUAL_METHODS.map((method) => {
               const pm = v.payments[method]
               return (
@@ -142,6 +167,31 @@ export function BookingRulesForm({ businessId, initial, businessEmail, appointme
             })}
           </div>
         </FormSection>
+
+        {v.deposit.type !== 'none' && (card === 'ready' || v.payments.card) && (
+          <FormSection title={r.refundTitle} description={fmt(r.refundHint, { hours: v.cancellationWindowHours })}>
+            <div className="flex flex-col gap-4">
+              <Switch checked={refund.allowed} onCheckedChange={(allowed) => setRefund({ allowed })} label={r.refundAllowed} />
+              {refund.allowed && (
+                <>
+                  <Select aria-label={r.refundAmountLabel} value={refund.amount}
+                    options={REFUND_AMOUNTS.map((a) => ({ value: a, label: r.refundAmount[a] }))}
+                    onChange={(amount) => setRefund({ amount, value: amount === refund.amount ? refund.value : amount === 'percent' ? 50 : amount === 'fixed' ? 1000 : 0 })} />
+                  {refund.amount === 'percent' && (
+                    <FormField label={r.depositPercent} error={refundError && r.depositIssues.depositPercent}>
+                      {(p) => <Input {...p} type="number" min={1} max={100} className="sm:w-40" value={refund.value} onChange={(e) => setRefund({ value: intOrNull(e.target.value) ?? 0 })} />}
+                    </FormField>
+                  )}
+                  {refund.amount === 'fixed' && (
+                    <FormField label={r.depositAmount} error={refundError && r.refundFixedIssue}>
+                      {(p) => <MoneyInput {...p} className="sm:w-40" value={refund.value} invalid={Boolean(refundError)} onChange={(cents) => setRefund({ value: cents ?? 0 })} />}
+                    </FormField>
+                  )}
+                </>
+              )}
+            </div>
+          </FormSection>
+        )}
 
         <FormSection title={r.policiesTitle} description={r.policiesHint}>
           <div className="flex flex-col gap-3">

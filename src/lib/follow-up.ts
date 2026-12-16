@@ -1,0 +1,24 @@
+import 'server-only'
+
+/**
+ * Work that runs after a change is committed (emails, closing open payment pages, housekeeping).
+ * Money moves before follow-ups (a refund right after the status change). What a failure does
+ * depends on who called:
+ * - 'log' (a member's or customer's request): it must never fail the action that made the
+ *   change, or the caller would report a failure for something that happened and a retry would
+ *   hit a conflict or make a duplicate. The failure is logged and `fallback` returned.
+ * - 'throw' (a Stripe event, which is retried with backoff until it succeeds): the failure goes
+ *   through, so the event is retried and the repeat does what was missed (an email is queued once
+ *   in the outbox, src/lib/email/outbox.ts, so a repeat only queues what is missing).
+ */
+export type OnFailure = 'log' | 'throw'
+
+export async function followUp<T>(label: string, job: () => Promise<T>, fallback: T, onFailure: OnFailure = 'log'): Promise<T> {
+  try {
+    return await job()
+  } catch (error) {
+    console.error(`[follow-up] ${label}:`, error instanceof Error ? error.message : error)
+    if (onFailure === 'throw') throw error
+    return fallback
+  }
+}

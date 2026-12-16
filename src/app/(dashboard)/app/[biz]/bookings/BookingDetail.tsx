@@ -5,7 +5,9 @@ import { useTranslation } from '@/lib/i18n/provider'
 import { formatMoney } from '@/lib/money'
 import { fmt } from '@/lib/i18n/locale'
 import { formatDateTime, formatInZone, formatTime } from '@/lib/time'
-import { ownerActions, statusTone, type OwnerAction } from '@/lib/booking/manage'
+import { CLOSES_WITH_REFUND, managedRow, ownerActionsFor, planOwnerAction, refundBlocksClose, statusTone, type OwnerAction } from '@/lib/booking/manage'
+import type { BookingStatus } from '@/lib/booking/status'
+import type { Permission } from '@/lib/rbac'
 import { transitionBooking } from '@/lib/booking/actions'
 import type { DashboardBooking } from '@/lib/booking/dashboard'
 import { Modal } from '@/components/ui/Modal'
@@ -14,9 +16,9 @@ import { Button } from '@/components/ui/Button'
 import { FormField, Textarea } from '@/components/ui/Form'
 import { Icon } from '@/components/ui/Icon'
 import { useActionRunner } from '@/components/dashboard/useActionRunner'
+import { useToast } from '@/components/ui/Toast'
+import { CloseWithRefundDialog, DepositRow, RefundDialog, refundableBy } from './CardDeposit'
 
-/** Actions that send the customer an email, so a message can go with it */
-export const EMAILING: OwnerAction[] = ['confirm', 'mark_ready', 'decline', 'cancel', 'deposit_received']
 export const DANGER: OwnerAction[] = ['decline', 'cancel', 'no_show']
 
 export function DetailRow({ label, children }: { label: string; children: ReactNode }) {
@@ -29,40 +31,25 @@ export function DetailRow({ label, children }: { label: string; children: ReactN
 }
 
 /** One booking: details, answers, history, and what the business can do with it now. */
-export function BookingDetail({ booking, businessId, timezone, canManage, canCancel, onClose }: {
+export function BookingDetail({ booking, businessId, timezone, can, onClose }: {
   booking: DashboardBooking
   businessId: string
   timezone: string
-  canManage: boolean
-  canCancel: boolean
+  /** The member's permissions (hasPermission for their role) */
+  can: (p: Permission) => boolean
   onClose: () => void
 }) {
   const { m, locale } = useTranslation()
   const b = m.bookings
-  const { run, pending, running } = useActionRunner()
-  const [message, setMessage] = useState('')
-  const actions = ownerActions({ status: booking.status, type: 'appointment', payment: booking.payment }).filter((a) =>
-    a === 'cancel' || a === 'reopen' ? canCancel : canManage,
-  )
-  const showMessage = actions.some((a) => EMAILING.includes(a)) && Boolean(booking.customer.email)
-
-  function act(action: OwnerAction) {
-    run(() => transitionBooking({ businessId, bookingId: booking.id, action, expectedStatus: booking.status, message: message.trim() || null }), {
-      key: action,
-      onSuccess: (r) => {
-        setMessage('')
-        if (!['confirmed', 'pending'].includes(r.status)) onClose()
-      },
-      success: b.done,
-    })
-  }
+  const { actions, act, message, setMessage, showMessage, refundBlocked, dialog, setDialog, closeAction, running, pending } = useOwnerActions({ booking, businessId, can, onClose })
 
   const when = `${formatInZone(booking.startsAt, timezone, locale, { weekday: 'long', month: 'long', day: 'numeric' })}, ${formatTime(booking.startsAt, timezone, locale)} – ${formatTime(booking.endsAt, timezone, locale)}`
 
   return (
+    <>
     <Modal
       closeLabel={m.common.close}
-      open
+      open={!dialog}
       onClose={onClose}
       title={booking.customer.name}
       description={<Badge tone={statusTone(booking.status)}>{m.book.status[booking.status]}</Badge>}
@@ -74,6 +61,7 @@ export function BookingDetail({ booking, businessId, timezone, canManage, canCan
                 {b.actions[a]}
               </Button>
             ))}
+            {refundBlocked && <p className="w-full text-right text-xs text-muted">{b.payment.needsRefunder}</p>}
           </div>
         )
       }
@@ -88,11 +76,7 @@ export function BookingDetail({ booking, businessId, timezone, canManage, canCan
           {booking.customer.phone && <a href={`tel:${booking.customer.phone}`} className="block text-accent hover:underline">{booking.customer.phone}</a>}
         </DetailRow>
         <DetailRow label={booking.isEstimate ? m.book.estimate : b.total}>{formatMoney(booking.totalCents, locale)}</DetailRow>
-        {booking.payment.depositCents > 0 && (
-          <DetailRow label={b.deposit}>
-            {formatMoney(booking.payment.depositCents, locale)} · {b.depositStatus[booking.payment.depositStatus]}
-          </DetailRow>
-        )}
+        <DepositRow booking={booking} timezone={timezone} can={can} onRefund={() => setDialog('refund')} />
         <DetailRow label={b.reference}><span className="font-mono tracking-wider">{booking.reference}</span></DetailRow>
         {booking.notes && <DetailRow label={b.notes}><span className="whitespace-pre-line">{booking.notes}</span></DetailRow>}
         <AnswerRows answers={booking.answers} />
@@ -107,7 +91,94 @@ export function BookingDetail({ booking, businessId, timezone, canManage, canCan
 
       <History audit={booking.audit} timezone={timezone} />
     </Modal>
+    {dialog === 'refund' && <RefundDialog booking={booking} businessId={businessId} onClose={() => setDialog(null)} />}
+    {dialog && dialog !== 'refund' && (
+      <CloseWithRefundDialog
+        booking={booking}
+        title={b.actions[dialog]}
+        confirmLabel={b.actions[dialog]}
+        initialMessage={message}
+        busy={closeAction.pending}
+        onCancel={() => setDialog(null)}
+        onConfirm={(refundCents, msg) => closeAction.run(dialog, refundCents, msg)}
+      />
+    )}
+    </>
   )
+}
+
+/** Statuses a booking stays open in after an action (anything else closes the detail) */
+const STILL_OPEN: readonly BookingStatus[] = ['pending', 'confirmed', 'ready']
+
+/**
+ * What the business can do with a booking or order from its detail, shared by both views: the
+ * actions this member may take (ownerActionsFor: permissions, card money included), whether a
+ * message can go with them (an action that emails the customer), whether refunds are what holds
+ * a decline or cancel back, and running one (a decline or cancel of a booking holding card money
+ * asks about the refund first).
+ */
+export function useOwnerActions({ booking, businessId, can, onClose }: { booking: DashboardBooking; businessId: string; can: (p: Permission) => boolean; onClose: () => void }) {
+  const { m } = useTranslation()
+  const { run, pending, running } = useActionRunner()
+  const [message, setMessage] = useState('')
+  const [dialog, setDialog] = useState<OwnerAction | 'refund' | null>(null)
+  const closeAction = useCloseAction({ businessId, booking, onClose })
+  const row = managedRow(booking)
+  const actions = ownerActionsFor(row, can)
+  const emails = actions.some((a) => {
+    const planned = planOwnerAction(row, a)
+    return planned.ok && planned.plan.email !== null
+  })
+
+  function act(action: OwnerAction) {
+    if (CLOSES_WITH_REFUND.includes(action) && refundableBy(booking, can) > 0) return setDialog(action)
+    run(() => transitionBooking({ businessId, bookingId: booking.id, action, expectedStatus: booking.status, expectedVersion: booking.version, message: message.trim() || null }), {
+      key: action,
+      onSuccess: (r) => {
+        setMessage('')
+        if (!STILL_OPEN.includes(r.status)) onClose()
+      },
+      success: m.bookings.done,
+    })
+  }
+
+  return {
+    actions,
+    act,
+    message,
+    setMessage,
+    showMessage: emails && Boolean(booking.customer.email),
+    refundBlocked: refundBlocksClose(row, can),
+    dialog,
+    setDialog,
+    closeAction,
+    running,
+    pending,
+  }
+}
+
+/**
+ * Runs a decline or cancel with an optional card refund and reports both: the refund can fail at
+ * Stripe after the booking changed, and the owner must know to retry it from the booking.
+ */
+export function useCloseAction({ businessId, booking, onClose }: { businessId: string; booking: DashboardBooking; onClose: () => void }) {
+  const { m } = useTranslation()
+  const toast = useToast()
+  const { run, pending } = useActionRunner()
+  return {
+    pending,
+    run(action: OwnerAction, refundCents: number | null, message: string) {
+      run(() => transitionBooking({ businessId, bookingId: booking.id, action, expectedStatus: booking.status, expectedVersion: booking.version, message: message.trim() || null, refundCents }), {
+        onSuccess: (r) => {
+          // Only a refund Stripe took is "sent"; otherwise the change stands and the owner hears why not
+          if (r.refund === 'sent') toast(m.bookings.payment.doneWithRefund)
+          else if (r.refund) toast(r.refund === 'refund_too_large' ? m.bookings.payment.refundTooLargeAfter : m.bookings.payment.refundFailedAfter, 'danger')
+          else toast(m.bookings.done)
+          onClose()
+        },
+      })
+    },
+  }
 }
 
 /** The customer's answers, with signed links for files. Order answers name their item. */
