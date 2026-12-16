@@ -31,3 +31,22 @@ export function openDialog(page: Page) {
 export async function dialogHistoryGone(page: Page) {
   await expect.poll(() => page.evaluate(() => (history.state as { __dialog?: string } | null)?.__dialog ?? null)).toBeNull()
 }
+
+/** The 6-digit code Mailpit received for `address` since `since` (sign-in and booking codes) */
+export async function mailpitCode(mailpitUrl: string, address: string, since: number): Promise<string> {
+  let code: string | null = null
+  await expect
+    .poll(
+      async () => {
+        const list = (await (await fetch(`${mailpitUrl}/api/v1/messages?limit=20`)).json()) as { messages?: { ID: string; Created: string; To?: { Address: string }[] }[] }
+        const message = list.messages?.find((m) => new Date(m.Created).getTime() >= since - 5_000 && m.To?.some((t) => t.Address === address))
+        if (!message) return null
+        const full = (await (await fetch(`${mailpitUrl}/api/v1/message/${message.ID}`)).json()) as { Text?: string; HTML?: string }
+        code = (full.Text || full.HTML || '').match(/\b(\d{6})\b/)?.[1] ?? null
+        return code
+      },
+      { message: `code for ${address} in Mailpit`, timeout: 20_000 },
+    )
+    .not.toBeNull()
+  return code!
+}

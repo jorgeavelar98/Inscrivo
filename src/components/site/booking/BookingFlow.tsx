@@ -1,17 +1,17 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useTranslation } from '@/lib/i18n/provider'
 import { fmt } from '@/lib/i18n/locale'
 import { formatMoney } from '@/lib/money'
-import { addDays, formatTime, localDateOf } from '@/lib/time'
+import { localDateOf } from '@/lib/time'
 import { planBooking, type DepositChoice } from '@/lib/booking/plan'
 import { priceLine, validateSelections, type Selections } from '@/lib/booking/pricing'
 import type { AnswerProblem } from '@/lib/booking/intake'
 import type { BookingSettings } from '@/lib/booking/settings'
 import type { BookingFlowData, PublicProvider } from '@/lib/booking/public'
-import { getAvailability, submitBooking, type BookingResult, type DayAvailability } from '@/lib/booking/flow-actions'
+import { getAvailability, submitBooking, type BookingResult } from '@/lib/booking/flow-actions'
 import { durationLabel, priceLabel } from '@/lib/catalog/present'
 import { mediaUrl } from '@/lib/media'
 import type { CatalogItem } from '@/lib/catalog/schema'
@@ -19,14 +19,14 @@ import { cx } from '@/components/ui/cx'
 import { Icon } from '@/components/ui/Icon'
 import { StepProgress } from '@/components/ui/StepProgress'
 import { Spinner } from '@/components/ui/Spinner'
-import { siteButtonClasses } from '../primitives'
+import { SiteAlert, siteButtonClasses } from '../primitives'
 import { DetailsStep, type Booker } from './DetailsStep'
 import { ExtrasStep } from './ExtrasStep'
 import { draftFiles, draftProblems, forgetFiles, toAnswerInputs, uploadDrafts, type AnswerDrafts } from './intake-files'
 import { BookingDone } from './BookingDone'
-import { WEEK, dayChip } from './shared'
+import { TimePicker, type LoadTimes } from './TimePicker'
 import { ChoiceCard as Card, DepositStep, OptionGroupsPicker, StepTitle } from './parts'
-import { goToCheckout, payChoice } from './shared'
+import { goToCheckout, shownCollection } from './shared'
 
 type StepId = 'service' | 'addOns' | 'provider' | 'time' | 'details' | 'extras' | 'deposit'
 
@@ -151,7 +151,7 @@ export function BookingFlow({ data }: { data: BookingFlowData }) {
       notes: notes.trim() || null,
       answers: toAnswerInputs(uploaded.answers.answers),
       acceptPolicies: accepted,
-      choice: payChoice(plan),
+      collection: shownCollection(plan),
     })
     // A card deposit is paid next, on Stripe; the time is held meanwhile
     if (res.ok && res.data.checkoutUrl) {
@@ -277,13 +277,9 @@ export function BookingFlow({ data }: { data: BookingFlowData }) {
               setAccepted={setAccepted}
             />
           )}
-          {stepId === 'deposit' && plan && <DepositStep deposit={plan.deposit} totalCents={plan.pricing.totalCents} settings={settings} businessName={data.businessName} choice={depositChoice} onChoose={setDepositChoice} />}
+          {stepId === 'deposit' && plan && <DepositStep deposit={plan.deposit} totalCents={plan.pricing.totalCents} settings={settings} businessName={data.businessName} choice={depositChoice} onChoose={setDepositChoice} requested={plan.requiresApproval} />}
 
-          {error && (
-            <p role="alert" className="mt-6 rounded-xl border border-site-border bg-site-surface px-4 py-3 text-sm font-medium">
-              {error}
-            </p>
-          )}
+          <SiteAlert className="mt-6">{error}</SiteAlert>
         </div>
 
         <aside className="hidden lg:block">
@@ -434,111 +430,19 @@ function TimeStep({ initialDate, data, itemId, selections, staffId, slot, onPick
   slot: { start: string } | null
   onPick: (s: { start: string; staffIds: string[] }) => void
 }) {
-  const { m, locale } = useTranslation()
-  const b = m.book
-  const [windowStart, setWindowStart] = useState(initialDate && initialDate > data.today ? initialDate : data.today)
-  const [loaded, setLoaded] = useState<{ key: string; days: DayAvailability[]; failed: boolean } | null>(null)
-  const [date, setDate] = useState<string | null>(initialDate)
-  const autoAdvance = useRef(initialDate ? 8 : 0)
-  const windowEnd = addDays(windowStart, WEEK - 1) > data.lastDay ? data.lastDay : addDays(windowStart, WEEK - 1)
-  const query = useMemo(
-    () => ({ businessId: data.businessId, itemId, selections, staffId, from: windowStart, to: windowEnd }),
-    [data.businessId, itemId, selections, staffId, windowStart, windowEnd],
+  const load = useCallback<LoadTimes>(
+    (from, to) => getAvailability({ businessId: data.businessId, itemId, selections, staffId, from, to }),
+    [data.businessId, itemId, selections, staffId],
   )
-  const queryKey = JSON.stringify(query)
-
-  useEffect(() => {
-    let cancelled = false
-    void getAvailability(query).then((res) => {
-      if (cancelled) return
-      if (!res.ok) return setLoaded({ key: queryKey, days: [], failed: true })
-      const found = res.data.days
-      // The first visit skips ahead past empty weeks, up to the booking horizon
-      if (!found.some((d) => d.times.length) && query.to < data.lastDay && autoAdvance.current < 8) {
-        autoAdvance.current++
-        setWindowStart(addDays(query.to, 1))
-        return
-      }
-      autoAdvance.current = 8
-      setLoaded({ key: queryKey, days: found, failed: false })
-      setDate((current) => (current && found.some((d) => d.date === current && d.times.length) ? current : found.find((d) => d.times.length)?.date ?? null))
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [query, queryKey, data.lastDay])
-
-  const days = loaded?.key === queryKey ? loaded.days : null
-  const failed = loaded?.key === queryKey && loaded.failed
-  const day = days?.find((d) => d.date === date) ?? null
-  const anyTimes = days?.some((d) => d.times.length) ?? false
-
   return (
-    <div>
-      <StepTitle hint={fmt(b.timezoneNote, { tz: data.timezone.replace(/_/g, ' ') })}>{b.chooseTime}</StepTitle>
-      <div className="flex items-center justify-between gap-2">
-        <button type="button" aria-label={b.earlier} disabled={windowStart <= data.today} onClick={() => setWindowStart(addDays(windowStart, -WEEK) < data.today ? data.today : addDays(windowStart, -WEEK))} className="rounded-full p-2 text-site-text hover:bg-site-surface disabled:opacity-30">
-          <Icon name="chevronLeft" className="h-5 w-5" />
-        </button>
-        <div className="grid flex-1 grid-cols-7 gap-1.5">
-          {Array.from({ length: WEEK }, (_, i) => addDays(windowStart, i)).map((d) => {
-            const info = days?.find((x) => x.date === d)
-            const open = !!info?.times.length
-            const chip = dayChip(d, locale)
-            return (
-              <button
-                key={d}
-                type="button"
-                disabled={!open}
-                onClick={() => setDate(d)}
-                aria-pressed={date === d}
-                className={cx(
-                  'flex flex-col items-center rounded-xl border px-1 py-2 text-xs transition disabled:cursor-not-allowed disabled:opacity-35',
-                  date === d ? 'border-brand bg-brand text-brand-contrast' : 'border-site-border bg-site-bg hover:border-brand',
-                  d > data.lastDay && 'invisible',
-                )}
-              >
-                <span className="uppercase">{chip.weekday}</span>
-                <span className="text-lg font-semibold leading-tight">{chip.day}</span>
-                <span className="opacity-80">{chip.month}</span>
-              </button>
-            )
-          })}
-        </div>
-        <button type="button" aria-label={b.later} disabled={windowEnd >= data.lastDay} onClick={() => setWindowStart(addDays(windowEnd, 1))} className="rounded-full p-2 text-site-text hover:bg-site-surface disabled:opacity-30">
-          <Icon name="chevronRight" className="h-5 w-5" />
-        </button>
-      </div>
-
-      <div className="mt-6" aria-live="polite">
-        {days === null ? (
-          <p className="flex items-center gap-2 text-sm text-site-muted"><Spinner className="h-4 w-4" />{b.loadingTimes}</p>
-        ) : failed ? (
-          <p className="text-sm text-site-muted">{m.errors.unknown}</p>
-        ) : !anyTimes ? (
-          <p className="text-sm text-site-muted">{windowEnd >= data.lastDay ? b.noDays : b.noTimes}</p>
-        ) : day && day.times.length ? (
-          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-            {day.times.map((t) => (
-              <button
-                key={t.start}
-                type="button"
-                onClick={() => onPick(t)}
-                aria-pressed={slot?.start === t.start}
-                className={cx(
-                  'rounded-xl border px-2 py-2.5 text-sm font-semibold transition',
-                  slot?.start === t.start ? 'border-brand bg-brand text-brand-contrast' : 'border-site-border bg-site-bg hover:border-brand',
-                )}
-              >
-                {formatTime(t.start, data.timezone, locale)}
-              </button>
-            ))}
-          </div>
-        ) : (
-          <p className="text-sm text-site-muted">{b.noTimes}</p>
-        )}
-      </div>
-    </div>
+    <TimePicker
+      initialDate={initialDate}
+      window={data}
+      load={load}
+      queryKey={JSON.stringify({ itemId, selections, staffId })}
+      slot={slot}
+      onPick={onPick}
+    />
   )
 }
 

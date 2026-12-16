@@ -87,6 +87,9 @@ export interface AuditEntry {
   note?: string | null
   /** payment_received by card: the payments row it recorded (record_card_payment) */
   payment_id?: string
+  /** rescheduled: the visit's start before and after */
+  from_starts_at?: string
+  to_starts_at?: string
 }
 
 /** What a card payment did to the booking's status, from its audit entry (the same however often it is replayed). */

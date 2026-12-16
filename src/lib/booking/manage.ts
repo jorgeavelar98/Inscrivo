@@ -4,8 +4,11 @@
  * and which email the customer gets. Tested in manage.test.ts; the server action re-runs them on
  * the row it just read, and the database swaps the status only if it is still the one seen.
  */
+import type { ErrorCode } from '@/lib/actions'
 import type { Permission } from '@/lib/rbac'
-import { TRANSITIONS, availableActions, depositReceivedByHand, planTransition, type BookingAction, type BookingStatus, type BookingType, type PaymentSnapshot } from './status'
+import { refundOnCancel } from '@/lib/payments/refunds'
+import type { BookingSettings } from './settings'
+import { TRANSITIONS, availableActions, depositReceivedByHand, planTransition, withinCustomerWindow, type BookingAction, type BookingStatus, type BookingType, type PaymentSnapshot } from './status'
 
 export const OWNER_ACTIONS = ['deposit_received', 'confirm', 'mark_ready', 'complete', 'decline', 'no_show', 'cancel', 'reopen'] as const satisfies readonly (BookingAction | 'deposit_received')[]
 export type OwnerAction = (typeof OWNER_ACTIONS)[number]
@@ -112,6 +115,128 @@ export function refundBlocksClose(row: ManagedRow, can: (p: Permission) => boole
     const planned = planOwnerAction(row, a)
     return planned.ok && planned.plan.permissions.filter((p) => p !== 'payments:manage').every(can)
   })
+}
+
+// ── The customer's own actions ──────────────────────────────────────────────────────────────────
+//
+// What a customer may do with their booking from its page (/booking/<token>, or /account once
+// signed in), by the business's rules (Settings → Booking). Pure and tested like the owner's; the
+// server action re-plans on the row it just read and changes it only at the version the page
+// showed, so a payment or an owner's change since refuses (`changed`) instead of acting on old
+// facts.
+
+export const CUSTOMER_ACTIONS = ['cancel', 'reschedule'] as const
+export type CustomerAction = (typeof CUSTOMER_ACTIONS)[number]
+
+/**
+ * Why the customer can't: the status doesn't allow it (a held booking is let go from the pay
+ * page; a ready order is already made), too close to the start (outside the window), the business
+ * doesn't let customers move bookings, an order (cancel only), or the time has come.
+ */
+export type CustomerRefusal = 'not_allowed' | 'outside_window' | 'reschedule_off' | 'orders_cancel_only' | 'started'
+
+/**
+ * What a customer's page does after the server refused their change (cancel, move), the same on
+ * every page that offers one: `refresh` when the booking moved on since the page was read (paid,
+ * confirmed, moved by the business, too close now), so the page shows it as it is and the next
+ * try carries its new version; `reload_times` when only the time they picked went (someone took
+ * it, the day filled, the provider stopped taking bookings). Anything else changes nothing.
+ */
+export type RefusalRecovery = 'refresh' | 'reload_times'
+
+const RECOVERY: Partial<Record<ErrorCode, RefusalRecovery>> = {
+  changed: 'refresh',
+  outside_window: 'refresh',
+  not_found: 'refresh',
+  slot_taken: 'reload_times',
+  daily_cap: 'reload_times',
+  window_full: 'reload_times',
+  not_available: 'reload_times',
+}
+
+export function refusalRecovery(code: ErrorCode): RefusalRecovery | null {
+  return RECOVERY[code] ?? null
+}
+
+/** The business's rules for customers' own changes */
+export type CustomerRules = Pick<BookingSettings, 'cancellationWindowHours' | 'lateCancel' | 'requestWithdraw' | 'allowCustomerReschedule' | 'depositRefund'>
+
+export interface CustomerRow {
+  status: BookingStatus
+  type: BookingType
+  startsAt: string | null
+  payment: Partial<PaymentSnapshot> | null
+  /** Its card deposit in this deployment's mode (cardSummary), or null without one */
+  card: { paidCents: number; refundedCents: number; refundableCents: number } | null
+}
+
+export interface CustomerCancelPlan {
+  action: 'cancel'
+  to: 'canceled'
+  /** The card money going back to the customer (0 when nothing is) */
+  refundCents: number
+  /** After the window, allowed by the business (lateCancel): nothing refunded automatically */
+  late: boolean
+  /** A request the business hadn't answered (pending) */
+  withdraw: boolean
+  /** A deposit the business received by hand (Zelle, cash…): the business's to return */
+  keptByHandCents: number
+}
+
+export interface CustomerReschedulePlan {
+  action: 'reschedule'
+}
+
+export type CustomerPlan = CustomerCancelPlan | CustomerReschedulePlan
+export type CustomerPlanResult<P extends CustomerPlan = CustomerPlan> = { ok: true; plan: P } | { ok: false; reason: CustomerRefusal }
+
+/** Statuses a customer can change their booking from (a held one is let go on the pay page) */
+const CUSTOMER_CHANGEABLE: readonly BookingStatus[] = ['pending', 'confirmed']
+
+function handPaidCents(row: CustomerRow): number {
+  const p = row.payment
+  if (!p || p.depositStatus !== 'paid' || row.card) return 0
+  return Math.max(p.paidCents ?? 0, 0)
+}
+
+export function planCustomerAction(row: CustomerRow, action: 'cancel', rules: CustomerRules, now?: Date): CustomerPlanResult<CustomerCancelPlan>
+export function planCustomerAction(row: CustomerRow, action: 'reschedule', rules: CustomerRules, now?: Date): CustomerPlanResult<CustomerReschedulePlan>
+export function planCustomerAction(row: CustomerRow, action: CustomerAction, rules: CustomerRules, now?: Date): CustomerPlanResult
+export function planCustomerAction(row: CustomerRow, action: CustomerAction, rules: CustomerRules, now = new Date()): CustomerPlanResult {
+  if (row.type === 'quote' || !CUSTOMER_CHANGEABLE.includes(row.status)) return { ok: false, reason: 'not_allowed' }
+  if (!planTransition(row, 'cancel', 'customer').ok) return { ok: false, reason: 'not_allowed' }
+  if (row.startsAt && new Date(row.startsAt).getTime() <= now.getTime()) return { ok: false, reason: 'started' }
+  const inWindow = withinCustomerWindow(row.startsAt, rules.cancellationWindowHours, now)
+
+  if (action === 'reschedule') {
+    if (row.type !== 'appointment') return { ok: false, reason: 'orders_cancel_only' }
+    if (!rules.allowCustomerReschedule) return { ok: false, reason: 'reschedule_off' }
+    if (!inWindow) return { ok: false, reason: 'outside_window' }
+    return { ok: true, plan: { action: 'reschedule' } }
+  }
+
+  const keptByHandCents = handPaidCents(row)
+  const card = row.card
+  // A request nobody answered yet, which the business lets customers withdraw at any time
+  if (row.status === 'pending' && rules.requestWithdraw === 'anytime') {
+    return { ok: true, plan: { action: 'cancel', to: 'canceled', refundCents: card?.refundableCents ?? 0, late: false, withdraw: true, keptByHandCents } }
+  }
+  if (!inWindow && rules.lateCancel === 'block') return { ok: false, reason: 'outside_window' }
+  const byRule = card
+    ? refundOnCancel({ actor: 'customer', startsAt: row.startsAt, windowHours: rules.cancellationWindowHours, rule: rules.depositRefund, paidCents: card.paidCents, refundedCents: card.refundedCents, now })
+    : 0
+  return {
+    ok: true,
+    plan: { action: 'cancel', to: 'canceled', refundCents: Math.min(byRule, card?.refundableCents ?? 0), late: !inWindow, withdraw: row.status === 'pending', keptByHandCents },
+  }
+}
+
+/** Each of the customer's actions, planned: the page shows the ones that are ok, and says why not for the rest. */
+export function customerActionsFor(row: CustomerRow, rules: CustomerRules, now = new Date()): Record<CustomerAction, CustomerPlanResult> {
+  return {
+    cancel: planCustomerAction(row, 'cancel', rules, now),
+    reschedule: planCustomerAction(row, 'reschedule', rules, now),
+  }
 }
 
 /** Badge tone per status in the dashboard. */

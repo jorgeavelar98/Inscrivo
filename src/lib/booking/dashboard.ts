@@ -3,6 +3,7 @@ import { cardSummary, type CardSummary, type PaymentRowLite } from '@/lib/paymen
 import { stripeMode } from '@/lib/payments/stripe'
 import { cache } from 'react'
 import type { Db } from '@/lib/supabase/types'
+import { maybeOne } from '@/lib/supabase/read'
 import { addDays, type LocalDate } from '@/lib/time'
 import type { AuditEntry, BookingStatus, PaymentSnapshot } from './status'
 import type { PricingSnapshot } from './pricing'
@@ -224,7 +225,8 @@ export async function bookingsBetween(db: Db, businessId: string, from: LocalDat
 
 /** One booking, for the detail panel opened from a link. */
 export async function getBooking(db: Db, businessId: string, id: string): Promise<DashboardBooking | null> {
-  const { data } = await db.from('bookings').select(COLUMNS).eq('business_id', businessId).eq('id', id).maybeSingle().returns<Row>()
+  // A failed read throws: an email built on a missing booking is dropped for good
+  const data = await maybeOne(db.from('bookings').select(COLUMNS).eq('business_id', businessId).eq('id', id).maybeSingle().returns<Row>(), 'booking')
   return data ? (await toBookings(db, [data]))[0] ?? null : null
 }
 

@@ -229,6 +229,9 @@ export function History({ audit, timezone }: { audit: DashboardBooking['audit'];
         {audit.map((e, i) => (
           <li key={i}>
             <span className="text-primary">{b.actions[e.action] ?? e.action}</span> · {b.actors[e.actor]} · {formatDateTime(e.at, timezone, locale)}
+            {e.from_starts_at && e.to_starts_at && (
+              <span className="block">{formatDateTime(e.from_starts_at, timezone, locale)} → {formatDateTime(e.to_starts_at, timezone, locale)}</span>
+            )}
             {e.note && <span className="block italic">“{e.note}”</span>}
           </li>
         ))}

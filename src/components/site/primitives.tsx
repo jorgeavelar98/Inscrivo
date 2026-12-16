@@ -57,3 +57,9 @@ export function PageHero({ title, subtitle }: { title: string; subtitle?: string
     </section>
   )
 }
+
+/** A message about what the visitor just tried (a refused booking change, a failed step); nothing when there is none */
+export function SiteAlert({ children, className }: { children: ReactNode; className?: string }) {
+  if (!children) return null
+  return <p role="alert" className={cx('rounded-xl border border-site-border bg-site-surface px-4 py-3 text-sm font-medium', className)}>{children}</p>
+}

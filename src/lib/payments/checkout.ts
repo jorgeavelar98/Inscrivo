@@ -7,6 +7,7 @@ import type { Business } from '@/lib/businesses/model'
 import type { Json } from '@/lib/db/types'
 import type { Locale } from '@/lib/i18n/locale'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { maybeOne } from '@/lib/supabase/read'
 import { followUp, type OnFailure } from '@/lib/follow-up'
 import { UPCOMING_STATUSES, auditEntry, type BookingStatus, type PaymentSnapshot } from '@/lib/booking/status'
 import { notifyBookingPlaced } from '@/lib/booking/notify'
@@ -559,7 +560,7 @@ export type { RefundResult }
  */
 export async function issueRefund(
   handle: StripeHandle,
-  opts: { accountId: string; paymentId: string; intentId: string | null; amountCents: number; actor: 'system' | 'owner' | 'operator'; actorId?: string | null; note?: string | null },
+  opts: { accountId: string; paymentId: string; intentId: string | null; amountCents: number; actor: 'system' | 'owner' | 'operator' | 'customer'; actorId?: string | null; note?: string | null },
 ): Promise<RefundResult> {
   if (!opts.intentId) throw new Error('refund of a payment without a payment intent')
   const { data: refundRowId, error } = await createAdminClient().rpc('reserve_refund', {
@@ -695,12 +696,12 @@ export async function syncBookingSession(opts: PaidHooks & { bookingId: string; 
   const admin = createAdminClient()
   let query = admin.from('payments').select('stripe_checkout_session_id, stripe_account_id').eq('booking_id', opts.bookingId).eq('business_id', opts.business.id).eq('method', 'card').eq('kind', 'deposit').eq('livemode', handle.config.livemode)
   query = opts.sessionId ? query.eq('stripe_checkout_session_id', opts.sessionId) : query.eq('status', 'pending')
-  const { data } = await query.order('created_at', { ascending: false }).limit(1).maybeSingle()
+  const data = await maybeOne(query.order('created_at', { ascending: false }).limit(1).maybeSingle(), 'booking session')
   if (!data?.stripe_checkout_session_id || !data.stripe_account_id) return null
   const outcome = await syncCheckoutSession(handle, data.stripe_account_id, data.stripe_checkout_session_id, opts)
   let returned: ReturnedKind | null = null
   if (outcome === 'refunded' || outcome === 'refund_due') {
-    const { data: row } = await admin.from('payments').select('unapplied_reason').eq('stripe_checkout_session_id', data.stripe_checkout_session_id).maybeSingle()
+    const row = await maybeOne(admin.from('payments').select('unapplied_reason').eq('stripe_checkout_session_id', data.stripe_checkout_session_id).maybeSingle(), 'returned payment')
     returned = returnedKind(row?.unapplied_reason ?? '')
   }
   return { outcome, returned }

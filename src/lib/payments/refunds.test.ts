@@ -15,6 +15,7 @@ describe('refundPolicyText', () => {
     later: 'later none.',
     hour: '{n} hour',
     hours: '{n} hours',
+    request: 'request.',
   }
   const money = (c: number) => `$${(c / 100).toFixed(2)}`
 
@@ -28,6 +29,11 @@ describe('refundPolicyText', () => {
     expect(refundPolicyText({ allowed: true, amount: 'full', value: 0 }, 0, copy, money)).toBe('full anytime.')
     expect(refundPolicyText({ allowed: false, amount: 'full', value: 0 }, 24, copy, money)).toBe('none.')
     expect(refundPolicyText({ allowed: true, amount: 'fixed', value: 0 }, 24, copy, money)).toBe('none.')
+  })
+
+  it('says first that a request can be withdrawn for the whole deposit, then the rule once confirmed', () => {
+    expect(refundPolicyText({ allowed: true, amount: 'full', value: 0 }, 24, copy, money, { request: true })).toBe('request. full 24 hours. later none.')
+    expect(refundPolicyText({ allowed: false, amount: 'full', value: 0 }, 24, copy, money, { request: true })).toBe('request. none.')
   })
 })
 

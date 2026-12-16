@@ -12,11 +12,14 @@ import {
   parseTstzRange,
   pickStaffForAny,
   planBooking,
+  moveProviders,
+  rescheduleAvailabilityInput,
   providersFor,
   shouldAskProvider,
   decideCollection,
   depositOptions,
   type AvailabilityContext,
+  type RescheduleContext,
   type BookingBusyRow,
   type StaffRow,
 } from './plan'
@@ -117,6 +120,48 @@ describe('providersFor / shouldAskProvider', () => {
     expect(isBookableAppointment({ ...base, bookingMode: 'quote_request' }, true)).toBe(false)
     expect(isBookableAppointment({ ...base, durationMin: null }, true)).toBe(false)
     expect(isBookableAppointment({ ...base, archivedAt: '2027-01-01' }, true)).toBe(false)
+  })
+})
+
+describe('rescheduleAvailabilityInput', () => {
+  // Tina's 9:00 visit, 70 minutes plus 5 of buffer, as booked (the catalog says 60 + 15 today)
+  const own = booking({ id: 'me', blockedFrom: '2027-03-09T17:00:00.000Z', blockedTo: '2027-03-09T18:15:00.000Z' })
+  const moving = (overrides: Partial<RescheduleContext> = {}): RescheduleContext => {
+    const { timezone, now, from, to, settings: rules, schedules, timeOff } = ctx()
+    return { timezone, now, from, to, settings: rules, schedules, timeOff, booking: { id: 'me', durationMin: 70, bufferAfterMin: 5 }, item: { availableWeekdays: null, leadTimeMin: null }, providers: [{ id: 'tina' }], bookings: [own], ...overrides }
+  }
+  const moveTimes = (c: RescheduleContext) => computeAppointmentSlots(rescheduleAvailabilityInput(c)).flatMap((d) => d.slots.map((s) => wallTimeOf(new Date(s.start), TZ)))
+
+  it('keeps the visit as booked, not as the catalog has it now', () => {
+    const input = rescheduleAvailabilityInput(moving())
+    expect(input.staff).toEqual([{ id: 'tina', hours: [], durationMin: 70 }])
+    expect(input.bufferAfterMin).toBe(5)
+  })
+
+  it('leaves the booking\'s own time free, so it can move by a little', () => {
+    expect(moveTimes(moving())[0]).toBe('09:00')
+    expect(moveTimes(moving())).toContain('09:30')
+  })
+
+  it('is still blocked by the other bookings, and by a full day without counting itself', () => {
+    const other = booking({ id: 'other', blockedFrom: '2027-03-09T19:00:00.000Z', blockedTo: '2027-03-09T20:00:00.000Z' })
+    const t = moveTimes(moving({ bookings: [own, other] }))
+    expect(t).not.toContain('11:00')
+    expect(t).toContain('12:00')
+    // A cap of 2 with itself and one other: the day still has its place
+    expect(moveTimes(moving({ bookings: [own, other], settings: { ...settings, dailyCap: 2 } })).length).toBeGreaterThan(0)
+    // A cap of 1 already taken by someone else: full
+    expect(moveTimes(moving({ bookings: [own, other], settings: { ...settings, dailyCap: 1 } }))).toEqual([])
+  })
+
+  it('follows the service\'s days and the business\'s notice', () => {
+    expect(moveTimes(moving({ item: { availableWeekdays: [3], leadTimeMin: null } }))).toEqual([])
+    expect(moveTimes(moving({ now: new Date('2027-03-09T19:10:00Z') }))[0]).toBe('11:30')
+  })
+
+  it('offers everyone who does the service for "any"', () => {
+    const input = rescheduleAvailabilityInput(moving({ providers: [{ id: 'tina' }, { id: 'ana' }] }))
+    expect(input.staff.map((s) => [s.id, s.durationMin])).toEqual([['tina', 70], ['ana', 70]])
   })
 })
 
@@ -376,3 +421,21 @@ describe('helpers', () => {
     expect(bookingReference(() => 0.999999)).toBe('999999')
   })
 })
+
+describe('moveProviders', () => {
+  const staff = (id: string, isActive = true) => ({ id, name: id, photo: null, bio: null, color: '#000', sort: 0, isActive })
+  it('keeps the booking with its provider, and offers anyone else who does the service', () => {
+    expect(moveProviders({ staff: [staff('a'), staff('b')], offering: [{ id: 'a' }, { id: 'b' }], staffId: 'a' })).toEqual({ own: staff('a'), anyone: ['a', 'b'] })
+  })
+  it('offers no choice when the provider is the only one', () => {
+    expect(moveProviders({ staff: [staff('a')], offering: [{ id: 'a' }], staffId: 'a' })).toEqual({ own: staff('a'), anyone: null })
+  })
+  it('moves to anyone once the provider left, and nowhere when nobody offers it', () => {
+    expect(moveProviders({ staff: [staff('a', false), staff('b')], offering: [{ id: 'b' }], staffId: 'a' })).toEqual({ own: null, anyone: ['b'] })
+    expect(moveProviders({ staff: [staff('a', false)], offering: [], staffId: 'a' })).toEqual({ own: null, anyone: null })
+  })
+  it('keeps a provider who stopped offering the service, with the visit as booked', () => {
+    expect(moveProviders({ staff: [staff('a'), staff('b')], offering: [{ id: 'b' }], staffId: 'a' })).toEqual({ own: staff('a'), anyone: ['b'] })
+  })
+})
+

@@ -105,6 +105,8 @@ export interface RefundPolicyCopy {
   later: string
   hour: string
   hours: string
+  /** A request can be withdrawn with the whole deposit back until the business confirms */
+  request: string
 }
 
 /**
@@ -112,7 +114,19 @@ export interface RefundPolicyCopy {
  * cancellation window: what a customer who cancels in time gets back, and that later
  * cancellations get nothing. `amount` formats cents (the caller's locale).
  */
-export function refundPolicyText(rule: DepositRefundRule, windowHours: number, copy: RefundPolicyCopy, amount: (cents: number) => string): string {
+export function refundPolicyText(
+  rule: DepositRefundRule,
+  windowHours: number,
+  copy: RefundPolicyCopy,
+  amount: (cents: number) => string,
+  /** A booking the business confirms itself, which can be withdrawn any time with a full refund (requestWithdraw) */
+  opts: { request?: boolean } = {},
+): string {
+  const confirmed = confirmedTerms(rule, windowHours, copy, amount)
+  return opts.request ? `${copy.request} ${confirmed}` : confirmed
+}
+
+function confirmedTerms(rule: DepositRefundRule, windowHours: number, copy: RefundPolicyCopy, amount: (cents: number) => string): string {
   if (!rule.allowed || (rule.amount !== 'full' && rule.value <= 0)) return copy.none
   const anytime = windowHours <= 0
   const hours = (windowHours === 1 ? copy.hour : copy.hours).replace('{n}', String(windowHours))

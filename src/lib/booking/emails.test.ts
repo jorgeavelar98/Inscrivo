@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { messages } from '@/lib/i18n/messages'
 import { renderEmail } from '@/lib/email/render'
-import { customerPlacedEmail, depositPaidEmail, ownerDepositPaidEmail, ownerDisputeEmail, ownerNewBookingEmail, refundEmail, statusEmail, type BookingEmailFacts } from './emails'
+import { customerCanceledEmail, customerPlacedEmail, customerRescheduledEmail, depositPaidEmail, ownerCustomerCanceledEmail, ownerCustomerRescheduledEmail, ownerDepositPaidEmail, ownerDisputeEmail, ownerNewBookingEmail, ownerPendingReminderEmail, refundEmail, reminderEmail, statusEmail, type BookingEmailFacts, type CustomerCancelFacts } from './emails'
 
 const facts: BookingEmailFacts = {
   platformName: 'Inscrivo',
@@ -210,5 +210,97 @@ describe('payment emails', () => {
     expect(email.subject).toBe('A customer disputed a $20 payment')
     expect(email.content.paragraphs).toEqual(['Ana disputed the $20 deposit for booking K7P2QX with their bank.', expect.stringMatching(/^Respond from your Stripe dashboard by Sat, Mar 20, 4:59 PM\. /)])
     expect(ownerDisputeEmail(messages.en, 'en', facts, 2000, null, 'https://x').content.paragraphs[1]).toContain('as soon as you can')
+  })
+})
+
+describe('customer changes and reminders', () => {
+  const paid = { ...facts, deposit: { cents: 2000, collection: 'card' as const, methods: [], payUrl: null } }
+  const order = { ...facts, order: { lines: [{ name: 'Cupcakes', quantity: 12, options: [] }], endsAt: '2027-03-14T19:00:00.000Z' } }
+  const cancel: CustomerCancelFacts = { withdraw: false, late: false, refundCents: 2000, refund: 'sent', keptCardCents: 0, keptByHandCents: 0 }
+  const dashboard = 'https://app.example.com/test-nails/bookings'
+  const bookUrl = 'https://test-nails.example.com/book'
+
+  it('confirms the customer’s own cancel, with the refund on its way and a way to book again', () => {
+    const email = customerCanceledEmail(messages.en, 'en', paid, cancel, { bookUrl })
+    expect(email.subject).toBe('Canceled: Test Nails, Sun, Mar 14, 10:00 AM')
+    expect(email.content.paragraphs).toEqual([
+      'Your booking with Test Nails for Sun, Mar 14, 10:00 AM is canceled.',
+      '$20 of your card deposit is being refunded. We’ll email you once it’s on its way back.',
+    ])
+    expect(email.content.cta).toEqual({ label: 'Book again', url: bookUrl })
+    expect(text(email)).toMatchSnapshot()
+  })
+
+  it('says what the business keeps, and who returns a deposit paid by hand', () => {
+    const kept = customerCanceledEmail(messages.en, 'en', paid, { ...cancel, refundCents: 1000, keptCardCents: 1000 })
+    expect(kept.content.paragraphs.slice(1)).toEqual(['$10 of your card deposit is being refunded. We’ll email you once it’s on its way back.', 'Under Test Nails’s cancellation policy, $10 of your card deposit isn’t refunded.'])
+    const failed = customerCanceledEmail(messages.en, 'en', paid, { ...cancel, refund: 'refund_failed' })
+    expect(failed.content.paragraphs[1]).toBe('Test Nails will refund $20 of your card deposit.')
+    const byHand = customerCanceledEmail(messages.en, 'en', facts, { ...cancel, refundCents: 0, refund: null, keptByHandCents: 2000 })
+    expect(byHand.content.paragraphs).toEqual([expect.any(String), 'About the $20 deposit you sent, please contact Test Nails.'])
+  })
+
+  it('tells a withdrawn request apart, in Spanish too', () => {
+    const withdrawn = customerCanceledEmail(messages.en, 'en', { ...paid, status: 'canceled' }, { ...cancel, withdraw: true })
+    expect(withdrawn.subject).toBe('Request withdrawn: Test Nails, Sun, Mar 14, 10:00 AM')
+    expect(withdrawn.content.heading).toBe('You withdrew your request')
+    const es = customerCanceledEmail(messages.es, 'es', order, cancel)
+    expect(es.subject.startsWith('Cancelada: Test Nails')).toBe(true)
+    expect(es.content.paragraphs[0]).toBe('Tu pedido con Test Nails para dom, 14 mar, 10:00 – 12:00 se canceló.')
+  })
+
+  it('tells the business what the customer’s cancel did with the money', () => {
+    const email = ownerCustomerCanceledEmail(messages.en, 'en', paid, { ...cancel, refundCents: 1000, keptCardCents: 1000, late: false }, dashboard)
+    expect(email.subject).toBe('Canceled by Ana: Sun, Mar 14, 10:00 AM')
+    expect(email.content.paragraphs).toEqual([
+      'Ana canceled booking K7P2QX for Sun, Mar 14, 10:00 AM from their booking link.',
+      'We refunded $10 of their card deposit, by your refund rule.',
+      'By your refund rule, $10 of their card deposit isn’t refunded.',
+    ])
+    expect(email.content.cta?.url).toBe(dashboard)
+    expect(text(email)).toMatchSnapshot()
+    const late = ownerCustomerCanceledEmail(messages.en, 'en', paid, { ...cancel, refundCents: 0, refund: null, keptCardCents: 2000, late: true }, dashboard)
+    expect(late.content.paragraphs[1]).toBe('They canceled after your cancellation window, so $20 of their card deposit isn’t refunded.')
+    const failed = ownerCustomerCanceledEmail(messages.en, 'en', paid, { ...cancel, refund: 'refund_too_large' }, dashboard)
+    expect(failed.content.paragraphs[1]).toBe('Their $20 refund didn’t go through. Refund it from the booking.')
+    const byHand = ownerCustomerCanceledEmail(messages.en, 'en', facts, { ...cancel, refundCents: 0, refund: null, keptByHandCents: 2000, withdraw: true }, dashboard)
+    expect(byHand.subject).toBe('Request withdrawn by Ana: Sun, Mar 14, 10:00 AM')
+    expect(byHand.content.paragraphs[1]).toBe('They paid a $20 deposit by hand. Return it if your policy says so.')
+  })
+
+  it('tells both sides about a new time, with the old one', () => {
+    const email = customerRescheduledEmail(messages.en, 'en', facts, '2027-03-12T17:00:00.000Z')
+    expect(email.subject).toBe('New time: Test Nails, Sun, Mar 14, 10:00 AM')
+    expect(email.content.paragraphs[0]).toBe('Your booking with Test Nails is now Sun, Mar 14, 10:00 AM. It was Fri, Mar 12, 9:00 AM.')
+    expect(email.content.cta?.url).toBe(facts.manageUrl)
+    const owner = ownerCustomerRescheduledEmail(messages.en, 'en', facts, '2027-03-12T17:00:00.000Z', dashboard)
+    expect(owner.content.paragraphs[0]).toBe('Ana moved booking K7P2QX from Fri, Mar 12, 9:00 AM to Sun, Mar 14, 10:00 AM.')
+  })
+
+  it('reminds the customer, with the deposit still owed and how to change it', () => {
+    const owed = { ...facts, deposit: { cents: 2000, collection: 'later' as const, methods: [], payUrl: 'https://test-nails.example.com/booking/tok/pay' } }
+    const email = reminderEmail(messages.en, 'en', owed, { canChange: true })
+    expect(email.subject).toBe('Reminder: Test Nails, Sun, Mar 14, 10:00 AM')
+    expect(email.content.paragraphs).toEqual([
+      'A reminder of your appointment with Test Nails, Sun, Mar 14, 10:00 AM.',
+      'Pay the $20 deposit by card online.',
+      'Need to change or cancel? You can from your booking’s page.',
+    ])
+    expect(email.content.cta).toEqual({ label: 'Pay deposit · $20', url: owed.deposit.payUrl })
+    expect(text(email)).toMatchSnapshot()
+    // Paid already: nothing about the deposit; past the window: no "you can change it"
+    const settled = reminderEmail(messages.en, 'en', paid, { canChange: false })
+    expect(settled.content.paragraphs).toEqual(['A reminder of your appointment with Test Nails, Sun, Mar 14, 10:00 AM.'])
+    expect(settled.content.cta?.url).toBe(facts.manageUrl)
+    const pickup = reminderEmail(messages.es, 'es', order, { canChange: true })
+    expect(pickup.subject.startsWith('Recordatorio de recogida: Test Nails')).toBe(true)
+    expect(pickup.content.paragraphs.at(-1)).toBe('¿Necesitas cancelarlo? Puedes hacerlo desde la página de tu pedido.')
+  })
+
+  it('asks the business to answer a request before it starts', () => {
+    const email = ownerPendingReminderEmail(messages.en, 'en', { ...facts, status: 'pending' }, 24, dashboard)
+    expect(email.subject).toBe('Waiting for your answer: Ana, Sun, Mar 14, 10:00 AM')
+    expect(email.content.paragraphs).toEqual(['Ana’s request (booking K7P2QX) for Sun, Mar 14, 10:00 AM starts in 24 hours. Confirm or decline it so they know.'])
+    expect(ownerPendingReminderEmail(messages.es, 'es', facts, 1, dashboard).content.paragraphs[0]).toContain('empieza en 1 hora.')
   })
 })

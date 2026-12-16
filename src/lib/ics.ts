@@ -11,6 +11,8 @@ export interface IcsEvent {
   url?: string
   status?: 'CONFIRMED' | 'TENTATIVE' | 'CANCELLED'
   updatedAt?: Date
+  /** Grows with every change (the booking's version), so calendar apps take a moved time */
+  sequence?: number
 }
 
 function stamp(d: Date): string {
@@ -21,19 +23,34 @@ function escape(text: string): string {
   return text.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n')
 }
 
-/** Lines longer than 75 octets are folded with CRLF + space. */
+const encoder = new TextEncoder()
+
+/**
+ * Lines longer than 75 octets are folded with CRLF + space (RFC 5545 3.1). Octets, not
+ * characters: a name like "José" takes more bytes than letters, and a character is never split.
+ */
 function fold(line: string): string {
   const parts: string[] = []
-  let rest = line
-  while (rest.length > 74) {
-    parts.push(rest.slice(0, 74))
-    rest = rest.slice(74)
+  let current = ''
+  let bytes = 0
+  // Continuation lines start with a space, so they hold one octet less
+  let limit = 75
+  for (const char of line) {
+    const size = encoder.encode(char).length
+    if (bytes + size > limit) {
+      parts.push(current)
+      current = ''
+      bytes = 0
+      limit = 74
+    }
+    current += char
+    bytes += size
   }
-  parts.push(rest)
+  parts.push(current)
   return parts.join('\r\n ')
 }
 
-export function buildIcs(events: IcsEvent[], opts: { name?: string; prodId?: string } = {}): string {
+export function buildIcs(events: IcsEvent[], opts: { name?: string; prodId?: string; /** A subscribed feed: how often apps should fetch it again */ refreshMinutes?: number } = {}): string {
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -41,12 +58,14 @@ export function buildIcs(events: IcsEvent[], opts: { name?: string; prodId?: str
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     ...(opts.name ? [`X-WR-CALNAME:${escape(opts.name)}`] : []),
+    ...(opts.refreshMinutes ? [`REFRESH-INTERVAL;VALUE=DURATION:PT${opts.refreshMinutes}M`, `X-PUBLISHED-TTL:PT${opts.refreshMinutes}M`] : []),
   ]
   for (const e of events) {
     lines.push(
       'BEGIN:VEVENT',
       `UID:${e.uid}`,
       `DTSTAMP:${stamp(e.updatedAt ?? new Date())}`,
+      ...(e.sequence !== undefined ? [`SEQUENCE:${Math.max(0, Math.floor(e.sequence))}`] : []),
       `DTSTART:${stamp(e.start)}`,
       `DTEND:${stamp(e.end)}`,
       `SUMMARY:${escape(e.summary)}`,

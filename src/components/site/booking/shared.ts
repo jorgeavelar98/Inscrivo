@@ -1,4 +1,4 @@
-import type { DepositChoice } from '@/lib/booking/plan'
+import type { DepositCollection } from '@/lib/booking/plan'
 import { payCanceledPath } from '@/lib/payments/links'
 import { leaveFor, type LeavingWindow } from '@/components/ui/leave'
 /** Days shown at once in the time step */
@@ -14,10 +14,12 @@ export function dayChip(date: string, locale: string): { weekday: string; day: s
 export const fieldClasses =
   'w-full rounded-xl border border-site-border bg-site-bg px-3.5 py-2.5 text-base text-site-text placeholder:text-site-muted focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30'
 
-/** The deposit pick to send with the booking: what the plan settled on, when it is a pick at all. */
-export function payChoice(plan: { deposit: { collection: string } } | null): DepositChoice | null {
-  const collection = plan?.deposit.collection
-  return collection === 'card' || collection === 'manual' ? collection : null
+/**
+ * How the page shows the deposit being paid, sent with the booking or order: the server books it
+ * only that way, and answers `payment_changed` when that changed (refuseChangedCollection).
+ */
+export function shownCollection(plan: { deposit: { collection: DepositCollection } } | null): DepositCollection {
+  return plan?.deposit.collection ?? 'none'
 }
 
 /** The parts of `window` goToCheckout uses (a stub in tests) */

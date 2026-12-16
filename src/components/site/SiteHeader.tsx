@@ -9,7 +9,7 @@ import { useCurrentPath } from '@/components/ui/navigation'
 import { siteButtonClasses } from './primitives'
 import { SiteLink, useSitePreview } from './SiteLink'
 
-export function SiteHeader({ name, logoUrl, links, action }: { name: string; logoUrl: string | null; links: SiteNavLink[]; action: SiteAction }) {
+export function SiteHeader({ name, logoUrl, links, account = null, action }: { name: string; logoUrl: string | null; links: SiteNavLink[]; account?: SiteNavLink | null; action: SiteAction }) {
   const m = useMessages()
   // The tapped page shows as current at once, while it loads
   const current = useCurrentPath()
@@ -35,6 +35,12 @@ export function SiteHeader({ name, logoUrl, links, action }: { name: string; log
               {l.label}
             </SiteLink>
           ))}
+          {account && (
+            <SiteLink href={account.href} aria-current={isActive(account.href) ? 'page' : undefined}
+              className={cx('text-sm font-medium transition-colors hover:text-brand', isActive(account.href) ? 'text-brand' : 'text-site-text')}>
+              {account.label}
+            </SiteLink>
+          )}
           <a {...actionLinkProps(action)} className={siteButtonClasses('solid')}>{action.label}</a>
         </nav>
         <button type="button" className="-mr-2 p-2 md:hidden" aria-expanded={open} aria-label={m.site.menu} onClick={() => setOpen(!open)}>
@@ -48,6 +54,11 @@ export function SiteHeader({ name, logoUrl, links, action }: { name: string; log
               {l.label}
             </SiteLink>
           ))}
+          {account && (
+            <SiteLink href={account.href} onClick={() => setOpen(false)} className={cx('block py-3 font-medium', isActive(account.href) && 'text-brand')}>
+              {account.label}
+            </SiteLink>
+          )}
           <a {...actionLinkProps(action)} className={cx(siteButtonClasses('solid'), 'mt-2 w-full')}>{action.label}</a>
         </nav>
       )}

@@ -1,5 +1,6 @@
 import 'server-only'
 import type { BusinessContext } from '@/lib/auth/access'
+import type { Db } from '@/lib/supabase/types'
 import { ActionError } from '@/lib/actions'
 import { actorOf, recordActivity } from '@/lib/activity'
 import { issueRefund } from './checkout'
@@ -25,9 +26,17 @@ export interface RefundTarget {
 
 /** The booking's card deposit in this deployment's mode, refundable or not; null without one. */
 export async function refundTarget(ctx: BusinessContext, bookingId: string): Promise<RefundTarget | null> {
+  return refundTargetIn(ctx.db, ctx.business.id, bookingId)
+}
+
+/**
+ * The same, read through `db`: the member's client (RLS) for the business's own refunds, the
+ * admin client for a customer canceling their booking (who has no session).
+ */
+export async function refundTargetIn(db: Db, businessId: string, bookingId: string): Promise<RefundTarget | null> {
   const handle = getStripe()
   if (!handle) return null
-  const { data, error } = await ctx.db.from('payments').select(COLUMNS).eq('business_id', ctx.business.id).eq('booking_id', bookingId).eq('livemode', handle.config.livemode)
+  const { data, error } = await db.from('payments').select(COLUMNS).eq('business_id', businessId).eq('booking_id', bookingId).eq('livemode', handle.config.livemode)
   if (error) throw new Error(`load payments: ${error.message}`)
   const rows = data ?? []
   const card = cardSummary(rows, handle.config.livemode)

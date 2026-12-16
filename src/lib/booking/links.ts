@@ -2,6 +2,7 @@ import 'server-only'
 import { tenantUrl } from '@/lib/brand'
 import type { Business } from '@/lib/businesses/model'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { maybeOne } from '@/lib/supabase/read'
 import { generateToken, hashToken, isWellFormedToken } from '@/lib/tokens'
 import { payPath } from '@/lib/payments/links'
 
@@ -13,32 +14,36 @@ import { payPath } from '@/lib/payments/links'
  * same manage and pay pages.
  */
 
-export type LinkPurpose = 'email'
+/** Why a link was issued: an email, a signed-in customer paying from /account, a reminder */
+export type LinkPurpose = 'email' | 'account' | 'reminder'
 
 /** The business's verified primary custom domain, for links in emails. */
 export async function primaryDomainOf(businessId: string): Promise<string | null> {
-  const { data } = await createAdminClient()
+  const domain = await maybeOne(createAdminClient()
     .from('domains')
     .select('hostname')
     .eq('business_id', businessId)
     .eq('is_primary', true)
     .not('verified_at', 'is', null)
-    .maybeSingle()
-  return data?.hostname ?? null
+    .maybeSingle(), 'primary domain')
+  return domain?.hostname ?? null
 }
 
 export function manageUrl(business: Pick<Business, 'slug'>, token: string, primaryDomain?: string | null): string {
   return tenantUrl(business.slug, `/booking/${token}`, primaryDomain)
 }
 
-/** The booking behind a manage token, only within its own business; null for anything else. */
+/**
+ * The booking behind a manage token, only within its own business; null for a token that opens
+ * nothing. A failed read throws: callers act on null (not found, a new hold released).
+ */
 export async function bookingIdForToken(businessId: string, token: string): Promise<string | null> {
   if (!isWellFormedToken(token)) return null
   const hash = hashToken(token)
   const db = createAdminClient()
-  const { data: first } = await db.from('bookings').select('id').eq('business_id', businessId).eq('manage_token_hash', hash).maybeSingle()
+  const first = await maybeOne(db.from('bookings').select('id').eq('business_id', businessId).eq('manage_token_hash', hash).maybeSingle(), 'booking for token')
   if (first) return first.id
-  const { data: issued } = await db.from('booking_links').select('booking_id').eq('business_id', businessId).eq('token_hash', hash).maybeSingle()
+  const issued = await maybeOne(db.from('booking_links').select('booking_id').eq('business_id', businessId).eq('token_hash', hash).maybeSingle(), 'booking link for token')
   return issued?.booking_id ?? null
 }
 

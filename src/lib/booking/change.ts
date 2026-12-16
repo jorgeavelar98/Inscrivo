@@ -7,7 +7,7 @@ import type { AuditEntry, BookingStatus, PaymentSnapshot } from './status'
 import type { PricingSnapshot } from './pricing'
 
 /**
- * The one way the app changes a booking's status or price (ESLint keeps the database functions'
+ * The one way the app changes a booking's status, price or time (ESLint keeps the database functions'
  * names out of every other file). Each change:
  * - is made on the booking as the caller read it: `expectedStatus`, and `expectedVersion` when
  *   the caller computed something from the row (a payment snapshot, a decision shown to the
@@ -18,7 +18,7 @@ import type { PricingSnapshot } from './pricing'
  * A change comes back as the booking's new version (to chain another change on what was just
  * written), a refusal as the action error code it maps to; anything unexpected throws.
  */
-export type ChangeRefusal = 'changed' | 'slot_taken' | 'window_full' | 'not_found'
+export type ChangeRefusal = 'changed' | 'slot_taken' | 'window_full' | 'daily_cap' | 'not_available' | 'not_found'
 export type ChangeResult = { ok: true; version: number } | { ok: false; refusal: ChangeRefusal }
 
 type ChangedBusiness = Pick<Business, 'id' | 'slug'>
@@ -34,6 +34,9 @@ function refusal(error: { message: string; code?: string }): ChangeRefusal | nul
   if (error.message.includes('WRONG_STATUS') || error.message.includes('STALE')) return 'changed'
   if (error.message.includes('SLOT_TAKEN')) return 'slot_taken'
   if (error.message.includes('WINDOW_FULL')) return 'window_full'
+  if (error.message.includes('DAILY_CAP_REACHED')) return 'daily_cap'
+  // The staff member left the business, or stopped taking bookings, since the times were shown
+  if (error.message.includes('STAFF_INVALID')) return 'not_available'
   if (error.code === 'P0002') return 'not_found'
   return null
 }
@@ -70,6 +73,31 @@ export async function changeBookingPrice(
     p_audit: change.audit as unknown as Json,
   })
   const result = settle('change price', data, error)
+  if (result.ok) await closeUnpayableSessions(business, { bookingId: change.bookingId })
+  return result
+}
+
+/**
+ * Moves an appointment to another time (the customer rescheduling): its own length and buffer,
+ * the staff member who takes it, and the day. The database refuses a booking that changed since
+ * the caller read it, a day at its cap and a time someone else has (reschedule_booking). The
+ * status and payment don't change, and open card sessions are checked again like after any change.
+ */
+export async function changeBookingTime(
+  business: ChangedBusiness,
+  change: { bookingId: string; expectedVersion: number; staffId: string; startsAt: string; endsAt: string; localDate: string; bufferAfterMin: number; audit: AuditEntry },
+): Promise<ChangeResult> {
+  const { data, error } = await createAdminClient().rpc('reschedule_booking', {
+    p_booking_id: change.bookingId,
+    p_expected_version: change.expectedVersion,
+    p_staff_id: change.staffId,
+    p_starts_at: change.startsAt,
+    p_ends_at: change.endsAt,
+    p_local_date: change.localDate,
+    p_buffer_min: change.bufferAfterMin,
+    p_audit: change.audit as unknown as Json,
+  })
+  const result = settle('move booking', data, error)
   if (result.ok) await closeUnpayableSessions(business, { bookingId: change.bookingId })
   return result
 }

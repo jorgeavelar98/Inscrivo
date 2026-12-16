@@ -43,6 +43,8 @@ export interface TimeOffRow {
 }
 
 export interface BookingBusyRow {
+  /** The booking's id, so a booking being moved can leave itself out */
+  id?: string
   staffId: string | null
   type: 'appointment' | 'preorder' | 'quote'
   status: BookingStatus
@@ -124,6 +126,68 @@ export interface AvailabilityContext {
 
 /** Turns database rows into the availability engine's input. */
 export function buildAvailabilityInput(ctx: AvailabilityContext): AppointmentAvailabilityInput {
+  return availabilityInput(ctx, {
+    weekdays: ctx.item.availableWeekdays,
+    leadTimeMin: ctx.item.leadTimeMin,
+    bufferAfterMin: ctx.item.bufferAfterMin,
+    durationFor: (p) => priceLine({ item: ctx.item, selections: ctx.selections, quantity: 1, staffOverride: p.override }).durationMin,
+  })
+}
+
+/** A booking being moved, as it was booked */
+export interface MovedBooking {
+  id: string
+  /** The visit's own length (ends_at − starts_at) */
+  durationMin: number
+  /** Its buffer after the visit (the end of blocked_range − ends_at) */
+  bufferAfterMin: number
+}
+
+export interface RescheduleContext extends Omit<AvailabilityContext, 'item' | 'selections' | 'providers'> {
+  booking: MovedBooking
+  /** The service's day and notice rules today; null when the item is gone (no extra rules) */
+  item: Pick<CatalogItem, 'availableWeekdays' | 'leadTimeMin'> | null
+  /** Who can take it: the booking's own provider, or everyone offering the service ("any") */
+  providers: Pick<Provider, 'id'>[]
+}
+
+/**
+ * Where a booking can move to: the business's rules as in /book (notice, horizon, hours, time off,
+ * the daily cap), for the visit as booked (its own length and buffer, not today's catalog, so the
+ * price and visit stay what the customer agreed to), with its own time and its place in the
+ * day's cap left out. create_booking's guards hold the same way: reschedule_booking checks the
+ * cap (place_conflict, leaving the booking out) and the overlap constraint.
+ */
+export function rescheduleAvailabilityInput(ctx: RescheduleContext): AppointmentAvailabilityInput {
+  return availabilityInput(
+    { ...ctx, bookings: ctx.bookings.filter((b) => b.id !== ctx.booking.id) },
+    { weekdays: ctx.item?.availableWeekdays ?? null, leadTimeMin: ctx.item?.leadTimeMin ?? null, bufferAfterMin: ctx.booking.bufferAfterMin, durationFor: () => ctx.booking.durationMin },
+  )
+}
+
+/**
+ * Who a moved booking can be with: its own provider while they're still active (they took it,
+ * even if they stopped offering the service since), or anyone who offers the service now, when
+ * that is someone else too. Each id list is in the business's order.
+ */
+export function moveProviders(opts: { staff: StaffRow[]; offering: Pick<Provider, 'id'>[]; staffId: string | null }): { own: StaffRow | null; anyone: string[] | null } {
+  const own = opts.staff.find((s) => s.isActive && s.id === opts.staffId) ?? null
+  const ids = opts.offering.map((p) => p.id)
+  const others = ids.some((id) => id !== own?.id)
+  return { own, anyone: others ? ids : null }
+}
+
+interface ServiceShape {
+  weekdays: number[] | null
+  leadTimeMin: number | null
+  bufferAfterMin: number
+  durationFor: (provider: Pick<Provider, 'id'> & Partial<Pick<Provider, 'override'>>) => number
+}
+
+function availabilityInput(
+  ctx: Pick<AvailabilityContext, 'timezone' | 'now' | 'from' | 'to' | 'settings' | 'schedules' | 'timeOff' | 'bookings'> & { providers: (Pick<Provider, 'id'> & Partial<Pick<Provider, 'override'>>)[] },
+  service: ServiceShape,
+): AppointmentAvailabilityInput {
   const providerIds = new Set(ctx.providers.map((p) => p.id))
   const hours = (staffId: string | null): WeeklyHoursRow[] =>
     ctx.schedules.filter((s) => s.staffId === staffId).map((s) => ({ weekday: s.weekday, start: s.start.slice(0, 5), end: s.end.slice(0, 5) }))
@@ -154,15 +218,11 @@ export function buildAvailabilityInput(ctx: AvailabilityContext): AppointmentAva
       maxDaysAhead: ctx.settings.maxDaysAhead,
       dailyCap: ctx.settings.dailyCap,
     },
-    serviceWeekdays: ctx.item.availableWeekdays,
-    serviceLeadTimeMin: ctx.item.leadTimeMin,
-    bufferAfterMin: ctx.item.bufferAfterMin,
+    serviceWeekdays: service.weekdays,
+    serviceLeadTimeMin: service.leadTimeMin,
+    bufferAfterMin: service.bufferAfterMin,
     businessHours: hours(null),
-    staff: ctx.providers.map((p) => ({
-      id: p.id,
-      hours: hours(p.id),
-      durationMin: priceLine({ item: ctx.item, selections: ctx.selections, quantity: 1, staffOverride: p.override }).durationMin,
-    })),
+    staff: ctx.providers.map((p) => ({ id: p.id, hours: hours(p.id), durationMin: service.durationFor(p) })),
     busy,
     dailyCounts,
   }
@@ -183,8 +243,9 @@ export function pickStaffForAny(freeStaffIds: string[], bookings: BookingBusyRow
   return best
 }
 
-/** How the deposit is collected. `card` is Phase 5 (Stripe); until then it is never available. */
-export type DepositCollection = 'none' | 'card' | 'manual' | 'later'
+/** How the deposit is collected: nothing to pay, by card now, by a manual method, or by the business later */
+export const DEPOSIT_COLLECTIONS = ['none', 'card', 'manual', 'later'] as const
+export type DepositCollection = (typeof DEPOSIT_COLLECTIONS)[number]
 /** What a customer may pick when a deposit is due now */
 export type DepositChoice = 'card' | 'manual'
 

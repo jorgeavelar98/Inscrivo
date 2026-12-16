@@ -10,7 +10,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 export interface ActivityActor {
   userId: string | null
   email: string | null
-  via: 'member' | 'operator' | 'system'
+  /** customer: from their own booking link or /account (no member account; userId is null) */
+  via: 'member' | 'operator' | 'system' | 'customer'
 }
 
 export function actorOf(ctx: { user: { id: string; email?: string | null }; via: 'member' | 'operator' }): ActivityActor {

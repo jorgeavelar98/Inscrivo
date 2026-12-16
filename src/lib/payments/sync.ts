@@ -2,6 +2,7 @@ import 'server-only'
 import type Stripe from 'stripe'
 import type { Json } from '@/lib/db/types'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { maybeOne } from '@/lib/supabase/read'
 import { recordActivity } from '@/lib/activity'
 import { expireBusiness } from '@/lib/cache'
 import type { StripeHandle } from './stripe'
@@ -78,26 +79,24 @@ export async function syncStripeResource(handle: StripeHandle, target: { ref: St
  * arriving for its earlier payments.
  */
 async function businessForAccount(accountId: string, livemode: boolean): Promise<string | null> {
-  const { data } = await createAdminClient().from('stripe_accounts').select('business_id').eq('account_id', accountId).eq('livemode', livemode).maybeSingle()
-  return data?.business_id ?? null
+  const account = await maybeOne(createAdminClient().from('stripe_accounts').select('business_id').eq('account_id', accountId).eq('livemode', livemode).maybeSingle(), 'business for account')
+  return account?.business_id ?? null
 }
 
 async function businessRef(businessId: string): Promise<{ id: string; slug: string } | null> {
-  const { data } = await createAdminClient().from('businesses').select('id, slug').eq('id', businessId).maybeSingle()
-  return data
+  return maybeOne(createAdminClient().from('businesses').select('id, slug').eq('id', businessId).maybeSingle(), 'business')
 }
 
 /** The deposit a Stripe payment intent paid, only within this business and its account. */
 async function depositFor(businessId: string, accountId: string, intentId: string) {
-  const { data } = await createAdminClient()
+  return maybeOne(createAdminClient()
     .from('payments')
     .select('id, booking_id')
     .eq('business_id', businessId)
     .eq('stripe_account_id', accountId)
     .eq('stripe_payment_intent_id', intentId)
     .eq('kind', 'deposit')
-    .maybeSingle()
-  return data
+    .maybeSingle(), 'deposit for payment intent')
 }
 
 function intentOf(value: string | { id: string } | null | undefined): string | null {
@@ -119,7 +118,7 @@ async function syncRefund(handle: StripeHandle, r: { account: string; businessId
   let rowId: string | null = r.refund.metadata?.refund_row_id ?? null
   if (rowId) {
     // Trust the id only for a refund row of this very deposit
-    const { data: row } = await createAdminClient().from('payments').select('id').eq('id', rowId).eq('refund_of', deposit.id).maybeSingle()
+    const row = await maybeOne(createAdminClient().from('payments').select('id').eq('id', rowId).eq('refund_of', deposit.id).maybeSingle(), 'refund row')
     if (!row) rowId = null
   }
   await settleRefund(handle, {

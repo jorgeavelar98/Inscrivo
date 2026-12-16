@@ -18,10 +18,15 @@ import { useToast } from '@/components/ui/Toast'
 import { SaveBar } from '@/components/dashboard/SaveBar'
 import { ListEditor } from '@/components/dashboard/ListEditor'
 import { NavLink } from '@/components/ui/navigation'
+import { Button } from '@/components/ui/Button'
+import { Icon } from '@/components/ui/Icon'
 import type { CardSetup } from '@/lib/payments/accounts'
 
 const DEPOSIT_TYPES = ['none', 'fixed', 'percent', 'full'] as const
 const REFUND_AMOUNTS = ['full', 'percent', 'fixed'] as const
+const LATE_CANCEL = ['block', 'allow'] as const
+const REQUEST_WITHDRAW = ['anytime', 'window'] as const
+const MAX_REMINDERS = 3
 
 /** Whole numbers from a number input; empty stays null so "no limit" can be expressed. */
 const intOrNull = (value: string) => (value.trim() === '' ? null : Math.max(0, Math.round(Number(value))))
@@ -109,7 +114,50 @@ export function BookingRulesForm({ businessId, slug, initial, businessEmail, app
             <FormField label={r.cancellationWindow} error={err('cancellationWindowHours') && m.common.checkField}>
               {(p) => <Input {...p} type="number" min={0} className="sm:w-40" value={v.cancellationWindowHours} onChange={(e) => set({ cancellationWindowHours: intOrNull(e.target.value) ?? 0 })} />}
             </FormField>
-            <Switch checked={v.allowCustomerReschedule} onCheckedChange={(allowCustomerReschedule) => set({ allowCustomerReschedule })} label={r.allowReschedule} />
+            <FormField label={r.lateCancelLabel}>
+              {() => (
+                <Select aria-label={r.lateCancelLabel} value={v.lateCancel}
+                  options={LATE_CANCEL.map((o) => ({ value: o, label: r.lateCancel[o] }))}
+                  onChange={(lateCancel) => set({ lateCancel })} />
+              )}
+            </FormField>
+            <FormField label={r.requestWithdrawLabel} hint={r.requestWithdrawHint}>
+              {() => (
+                <Select aria-label={r.requestWithdrawLabel} value={v.requestWithdraw}
+                  options={REQUEST_WITHDRAW.map((o) => ({ value: o, label: r.requestWithdraw[o] }))}
+                  onChange={(requestWithdraw) => set({ requestWithdraw })} />
+              )}
+            </FormField>
+            {appointments && <Switch checked={v.allowCustomerReschedule} onCheckedChange={(allowCustomerReschedule) => set({ allowCustomerReschedule })} label={r.allowReschedule} description={r.allowRescheduleHint} />}
+          </div>
+        </FormSection>
+
+        <FormSection title={r.remindersTitle} description={r.remindersHint}>
+          <div className="flex flex-col gap-3">
+            {err('reminderHoursBefore') && <Alert tone="danger">{r.duplicateReminder}</Alert>}
+            {v.reminderHoursBefore.length === 0 && <p className="text-sm text-muted">{r.noReminders}</p>}
+            {v.reminderHoursBefore.map((hours, i) => (
+              <div key={i} className="flex items-end gap-2">
+                <FormField label={fmt(r.reminderN, { n: i + 1 })} error={err(`reminderHoursBefore.${i}`) && r.reminderRange} className="min-w-0 flex-1 sm:flex-none">
+                  {(p) => (
+                    <Input {...p} type="number" min={1} max={168} inputMode="numeric" className="sm:w-40" value={hours}
+                      onChange={(e) => set({ reminderHoursBefore: v.reminderHoursBefore.map((h, j) => (j === i ? intOrNull(e.target.value) ?? 0 : h)) })} />
+                  )}
+                </FormField>
+                <span className="pb-2.5 text-sm text-muted">{r.hoursBefore}</span>
+                <Button variant="ghost" size="sm" aria-label={r.removeReminder} className="mb-1"
+                  onClick={() => set({ reminderHoursBefore: v.reminderHoursBefore.filter((_, j) => j !== i) })}>
+                  <Icon name="trash" className="h-4 w-4" />
+                </Button>
+              </div>
+            ))}
+            {v.reminderHoursBefore.length < MAX_REMINDERS && (
+              <Button variant="secondary" size="sm" className="self-start"
+                onClick={() => set({ reminderHoursBefore: [...v.reminderHoursBefore, v.reminderHoursBefore.includes(24) ? 2 : 24] })}>
+                <Icon name="plus" className="h-4 w-4" />
+                {r.addReminder}
+              </Button>
+            )}
           </div>
         </FormSection>
 

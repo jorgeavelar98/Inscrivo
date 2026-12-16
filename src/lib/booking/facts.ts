@@ -5,7 +5,7 @@ import type { Business } from '@/lib/businesses/model'
 import { cardDepositsAvailable } from '@/lib/payments/deposit'
 import { bookingEmailFacts, type BookingEmailFacts } from './emails'
 import { emailDeposit } from './deposit-facts'
-import { manageLink } from './links'
+import { manageLink, type LinkPurpose } from './links'
 import type { DashboardBooking } from './dashboard'
 
 /**
@@ -28,10 +28,10 @@ export function dashboardUrl(business: Business, f: BookingEmailFacts): string {
  * booking's link from manageLink: the customer's own token when the sender has it (the first try,
  * in memory), otherwise a new one. Owner-only emails pass `withLink: false`.
  */
-export async function bookingFacts(business: Business, booking: DashboardBooking, opts: { token?: string | null; withLink?: boolean } = {}): Promise<BookingEmailFacts> {
+export async function bookingFacts(business: Business, booking: DashboardBooking, opts: { token?: string | null; withLink?: boolean; purpose?: LinkPurpose } = {}): Promise<BookingEmailFacts> {
   const [link, cardAvailable, providers] = await Promise.all([
     // Only customer emails carry the link: none is issued for owner-only emails or a customer without an email
-    booking.customer.email && opts.withLink !== false ? manageLink(business, booking.id, { token: opts.token, purpose: 'email' }) : null,
+    booking.customer.email && opts.withLink !== false ? manageLink(business, booking.id, { token: opts.token, purpose: opts.purpose ?? 'email' }) : null,
     cardDepositsAvailable(business),
     // A solo provider isn't named anywhere, so the emails don't name them either
     booking.type === 'appointment' ? staffCount(business.id) : 0,

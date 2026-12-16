@@ -1,6 +1,7 @@
 import 'server-only'
 import { cookies, headers } from 'next/headers'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { maybeOne } from '@/lib/supabase/read'
 import { BUSINESS_COLUMNS, toBusiness, type Business, type BusinessRow } from '@/lib/businesses/model'
 import { hashToken, isWellFormedToken } from '@/lib/tokens'
 import { env } from '@/lib/env'
@@ -16,6 +17,9 @@ import { holdEnd, type AuditEntry, type BookingStatus, type HoldEnd, type Paymen
 import type { PricingSnapshot } from './pricing'
 import { readSnapshotLines, type SnapshotLine } from './prep'
 import { bookingIdForToken } from './links'
+import { findCustomerByBooker } from './customers'
+import { cardSummary, type CardSummary } from '@/lib/payments/summary'
+import { stripeMode } from '@/lib/payments/stripe'
 
 /**
  * Server helpers for the public booking flow. It runs without a member session, so it reads and
@@ -23,7 +27,7 @@ import { bookingIdForToken } from './links'
  * suspended, and have the booking entitlement.
  */
 export async function loadBookableBusiness(businessId: string): Promise<Business | null> {
-  const { data: row } = await createAdminClient().from('businesses').select(BUSINESS_COLUMNS).eq('id', businessId).maybeSingle<BusinessRow>()
+  const row = await maybeOne(createAdminClient().from('businesses').select(BUSINESS_COLUMNS).eq('id', businessId).maybeSingle<BusinessRow>(), 'bookable business')
   if (!row || row.status === 'suspended') return null
   const business = toBusiness(row)
   return business.entitlements.booking ? business : null
@@ -38,13 +42,13 @@ export interface VerifiedBooker {
 export async function getVerifiedBooker(businessId: string): Promise<VerifiedBooker | null> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value
   if (!isWellFormedToken(token)) return null
-  const { data } = await createAdminClient()
+  const data = await maybeOne(createAdminClient()
     .from('booking_verifications')
     .select('channel, destination')
     .eq('business_id', businessId)
     .eq('session_hash', hashToken(token))
     .gt('session_expires_at', new Date().toISOString())
-    .maybeSingle()
+    .maybeSingle(), 'verified booker')
   return data ? { channel: data.channel as Channel, destination: data.destination } : null
 }
 
@@ -121,13 +125,8 @@ export async function loadBookingFlow(business: Business, slug: string | null): 
 async function bookerProfile(businessId: string): Promise<BookingFlowData['booker']> {
   const booker = await getVerifiedBooker(businessId)
   if (!booker) return null
-  const { data } = await createAdminClient()
-    .from('customers')
-    .select('name, phone')
-    .eq('business_id', businessId)
-    .eq(booker.channel === 'email' ? 'email' : 'phone', booker.destination)
-    .maybeSingle()
-  return { ...booker, name: data?.name ?? null, phone: data?.phone ?? null }
+  const customer = await findCustomerByBooker(createAdminClient(), businessId, booker)
+  return { ...booker, name: customer?.name ?? null, phone: customer?.phone ?? null }
 }
 
 export interface OrderFlowData {
@@ -191,18 +190,26 @@ export interface ManagedBooking {
   status: BookingStatus
   startsAt: string
   endsAt: string
+  staffId: string | null
   staffName: string | null
+  customerId: string
   serviceName: string
   options: string[]
   /** Every line (orders have several); serviceName and options are the first's */
   lines: SnapshotLine[]
   pricing: PricingSnapshot
   payment: PaymentSnapshot
+  /** Its card deposit in this deployment's mode (cardSummary), or null */
+  card: CardSummary | null
   /** A booking held for a card payment: when the hold ends */
   holdExpiresAt: string | null
   /** A booking whose card hold ended: how (holdEnd), so the pay page tells it right */
   holdEnd: HoldEnd | null
+  /** How many audit entries it has (the next change's email occurrence), never the entries */
+  auditLength: number
   updatedAt: string
+  /** bookings.version: a customer's change is made only on the booking as their page showed it */
+  version: number
 }
 
 /**
@@ -211,16 +218,30 @@ export interface ManagedBooking {
  */
 export async function loadBookingByToken(businessId: string, token: string): Promise<ManagedBooking | null> {
   const bookingId = await bookingIdForToken(businessId, token)
-  if (!bookingId) return null
+  return bookingId ? loadManagedBooking(businessId, bookingId) : null
+}
+
+const PAYMENT_COLUMNS = 'id, kind, method, status, amount_cents, refunded_cents, dispute_status, unapplied_reason, refund_of, livemode'
+
+/**
+ * A booking or order as its customer sees it, by id within its business: the caller has already
+ * checked the customer may open it (a manage link, or their sign-in on /account).
+ */
+export async function loadManagedBooking(businessId: string, bookingId: string): Promise<ManagedBooking | null> {
   const db = createAdminClient()
-  const { data } = await db
-    .from('bookings')
-    .select('id, type, reference, status, starts_at, ends_at, staff_id, items_snapshot, pricing_snapshot, payment_snapshot, hold_expires_at, audit, updated_at')
-    .eq('business_id', businessId)
-    .eq('id', bookingId)
-    .in('type', ['appointment', 'preorder'])
-    .abortSignal(new AbortController().signal)
-    .maybeSingle()
+  const [{ data, error }, payments] = await Promise.all([
+    db
+      .from('bookings')
+      .select('id, type, reference, status, starts_at, ends_at, staff_id, customer_id, items_snapshot, pricing_snapshot, payment_snapshot, hold_expires_at, audit, updated_at, version')
+      .eq('business_id', businessId)
+      .eq('id', bookingId)
+      .in('type', ['appointment', 'preorder'])
+      .abortSignal(new AbortController().signal)
+      .maybeSingle(),
+    db.from('payments').select(PAYMENT_COLUMNS).eq('business_id', businessId).eq('booking_id', bookingId).abortSignal(new AbortController().signal),
+  ])
+  if (error) throw new Error(`load booking: ${error.message}`)
+  if (payments.error) throw new Error(`load booking payments: ${payments.error.message}`)
   if (!data || !data.starts_at || !data.ends_at) return null
   // Several providers are only named when the business has a choice of them
   const { data: staff } = await db.from('staff').select('id, name').eq('business_id', businessId).eq('is_active', true)
@@ -232,15 +253,21 @@ export async function loadBookingByToken(businessId: string, token: string): Pro
     status: data.status as BookingStatus,
     startsAt: data.starts_at,
     endsAt: data.ends_at,
+    staffId: data.staff_id,
     staffName: (staff?.length ?? 0) > 1 ? staff?.find((s) => s.id === data.staff_id)?.name ?? null : null,
+    customerId: data.customer_id,
     serviceName: lines[0]?.name ?? '',
     options: lines[0]?.options ?? [],
     lines,
     pricing: data.pricing_snapshot as unknown as PricingSnapshot,
     payment: data.payment_snapshot as unknown as PaymentSnapshot,
+    // This deployment's Stripe mode only, like every reader of card money
+    card: cardSummary(payments.data ?? [], stripeMode()),
     holdExpiresAt: data.hold_expires_at,
     // Derived here, so the customer's pages never get the audit itself
     holdEnd: holdEnd(data.status as BookingStatus, (data.audit ?? []) as unknown as AuditEntry[]),
+    auditLength: Array.isArray(data.audit) ? data.audit.length : 0,
     updatedAt: data.updated_at,
+    version: data.version,
   }
 }

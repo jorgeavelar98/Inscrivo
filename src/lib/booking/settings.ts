@@ -56,6 +56,16 @@ export const bookingSettingsSchema = z.object({
   /** Customers can cancel or reschedule until this many hours before the start */
   cancellationWindowHours: z.number().int().min(0).max(24 * 30).default(24),
   allowCustomerReschedule: z.boolean().default(true),
+  /**
+   * A customer canceling a confirmed booking after the window: blocked (they contact the
+   * business), or allowed with nothing refunded automatically (refundOnCancel)
+   */
+  lateCancel: z.enum(['block', 'allow']).default('block'),
+  /**
+   * A request the business hasn't answered yet: withdrawn any time before it starts with its card
+   * deposit refunded in full, or under the same window and refund rule as a confirmed booking
+   */
+  requestWithdraw: z.enum(['anytime', 'window']).default('anytime'),
   policies: z.array(policySchema).max(20).default([]),
   /** Hours before the start to send reminders */
   reminderHoursBefore: z.array(z.number().int().min(1).max(24 * 7)).max(3).default([24]),
@@ -110,10 +120,10 @@ export const POLICY_PRESETS: Policy[] = [
   { key: 'right_to_refuse', title: 'Right to refuse service', body: 'We reserve the right to refuse or cancel service at our discretion.' },
 ]
 
-/** The fields the dashboard's Booking rules tab edits (hold time and reminders wait for Phases 5 and 6). */
+/** The fields the dashboard's Booking rules tab edits (the hold time isn't editable). */
 export const BOOKING_RULE_KEYS = [
   'slotIntervalMin', 'minNoticeMin', 'maxDaysAhead', 'dailyCap', 'approval', 'cancellationWindowHours',
-  'allowCustomerReschedule', 'policies', 'deposit', 'depositRefund', 'payments', 'notifyOwnerEmail',
+  'allowCustomerReschedule', 'lateCancel', 'requestWithdraw', 'reminderHoursBefore', 'policies', 'deposit', 'depositRefund', 'payments', 'notifyOwnerEmail',
 ] as const
 export type BookingRules = Pick<BookingSettings, (typeof BOOKING_RULE_KEYS)[number]>
 
@@ -137,6 +147,7 @@ export const bookingRulesSchema = bookingSettingsSchema
       if (r.payments[method].enabled && !r.payments[method].handle.trim()) ctx.addIssue({ code: 'custom', message: 'handle', path: ['payments', method, 'handle'] })
     }
     if (new Set(r.policies.map((p) => p.title.trim().toLowerCase())).size !== r.policies.length) ctx.addIssue({ code: 'custom', message: 'duplicate', path: ['policies'] })
+    if (new Set(r.reminderHoursBefore).size !== r.reminderHoursBefore.length) ctx.addIssue({ code: 'custom', message: 'duplicate', path: ['reminderHoursBefore'] })
   })
 
 /** The rules tab's values merged into the stored settings, keeping what the tab doesn't edit. */

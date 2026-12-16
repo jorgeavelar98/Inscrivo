@@ -47,10 +47,23 @@ describe('booking rules', () => {
   })
 
   it('keeps settings the tab does not edit', () => {
-    const stored = parseBookingSettings({ holdMinutes: 30, reminderHoursBefore: [48, 2] })
-    const merged = mergeBookingRules(stored, bookingRulesSchema.parse(pickRules({ dailyCap: 6 })))
+    const stored = parseBookingSettings({ holdMinutes: 30, preorderLeadTimeMin: 600 })
+    const merged = mergeBookingRules(stored, bookingRulesSchema.parse(pickRules({ dailyCap: 6, reminderHoursBefore: [48, 2] })))
     expect(merged.holdMinutes).toBe(30)
+    expect(merged.preorderLeadTimeMin).toBe(600)
     expect(merged.reminderHoursBefore).toEqual([48, 2])
     expect(merged.dailyCap).toBe(6)
+  })
+
+  it('defaults stored settings to blocking late cancels and letting requests be withdrawn', () => {
+    const stored = parseBookingSettings({ cancellationWindowHours: 48 })
+    expect(stored.lateCancel).toBe('block')
+    expect(stored.requestWithdraw).toBe('anytime')
+    expect(stored.reminderHoursBefore).toEqual([24])
+  })
+
+  it('refuses the same reminder time twice', () => {
+    expect(bookingRulesSchema.safeParse(pickRules({ reminderHoursBefore: [24, 24] })).success).toBe(false)
+    expect(bookingRulesSchema.safeParse(pickRules({ reminderHoursBefore: [] })).success).toBe(true)
   })
 })

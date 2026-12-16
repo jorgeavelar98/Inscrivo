@@ -22,7 +22,7 @@ import {
   CODE_TTL_MIN, MAX_CODES_PER_REQUESTER_HOUR, SESSION_COOKIE, SESSION_DAYS, canSendCode, checkCode, codeHashInput, destinationSchema, formatCode, maskDestination,
 } from './verification'
 import { getBookingSetup, getBusyRows, providersForItem } from './data'
-import { bookingReference, buildAvailabilityInput, pickStaffForAny, planBooking, shouldAskProvider, type DepositCollection } from './plan'
+import { DEPOSIT_COLLECTIONS, bookingReference, buildAvailabilityInput, pickStaffForAny, planBooking, shouldAskProvider, type DepositCollection } from './plan'
 import { INTAKE_MAX_BYTES, INTAKE_TYPES, answersInputSchema, checkAnswers, intakeFolder, type IntakeType } from './intake'
 import { auditEntry, type BookingStatus } from './status'
 import type { PricingSnapshot } from './pricing'
@@ -30,7 +30,7 @@ import type { ManualMethod } from './settings'
 import { notifyBookingPlaced } from './notify'
 import { upsertCustomer } from './customers'
 import { cardDepositsAvailable } from '@/lib/payments/deposit'
-import { checkoutForHold, holdUntil, refuseUnofferedChoice } from '@/lib/payments/submit'
+import { checkoutForHold, holdUntil, pickShown, refuseChangedCollection } from '@/lib/payments/submit'
 
 const BOOKING_UPLOADS_BUCKET = 'booking-uploads'
 
@@ -268,8 +268,8 @@ const submitSchema = z.object({
   notes: z.string().trim().max(1000).nullable().default(null),
   answers: answersInputSchema.default([]),
   acceptPolicies: z.boolean(),
-  /** Card or the business's manual methods, when both are offered */
-  choice: z.enum(['card', 'manual']).nullable().default(null),
+  /** How the page showed the deposit being paid: the customer is booked only that way (refuseChangedCollection) */
+  collection: z.enum(DEPOSIT_COLLECTIONS),
 })
 
 export interface BookingResult {
@@ -328,10 +328,10 @@ export async function submitBooking(input: unknown) {
     // A solo provider isn't named anywhere in the flow, so the emails don't name them either
     const showProvider = shouldAskProvider(providers)
 
-    const planned = planBooking({ item, selections: data.selections, provider, settings, cardAvailable: await cardDepositsAvailable(business), choice: data.choice })
+    const planned = planBooking({ item, selections: data.selections, provider, settings, cardAvailable: await cardDepositsAvailable(business), choice: pickShown(data.collection) })
     if (!planned.ok) throw new ActionError('invalid', 'Options', Object.fromEntries(planned.problems.map((p) => [`selections.${p.groupId}`, [p.code]])))
     const { plan } = planned
-    refuseUnofferedChoice(plan.deposit, data.choice)
+    refuseChangedCollection(plan.deposit, data.collection)
 
     const admin = createAdminClient()
     const customerId = await upsertCustomer(admin, business.id, booker, data.name, data.phone, await getLocale())

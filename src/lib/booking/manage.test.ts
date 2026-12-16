@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { ownerActions, ownerActionsFor, planOwnerAction, refundBlocksClose, statusEmailFor, statusTone } from './manage'
+import { ownerActions, ownerActionsFor, planOwnerAction, refundBlocksClose, refusalRecovery, statusEmailFor, statusTone } from './manage'
+import { ERROR_CODES } from '@/lib/actions'
 import { hasPermission, type Role } from '@/lib/rbac'
 import type { PaymentSnapshot } from './status'
 import { emailDeposit } from './deposit-facts'
@@ -109,5 +110,17 @@ describe('owner actions', () => {
     expect(planOwnerAction(estimate, 'confirm').ok).toBe(false)
     expect(planOwnerAction(estimate, 'deposit_received').ok).toBe(false)
     expect(ownerActions({ ...estimate, isEstimate: false })).toEqual(['deposit_received', 'confirm', 'decline', 'cancel'])
+  })
+})
+
+describe('refusalRecovery', () => {
+  it('reads the booking again when it moved on, and the times again when only the time went', () => {
+    for (const code of ['changed', 'outside_window', 'not_found'] as const) expect(refusalRecovery(code)).toBe('refresh')
+    for (const code of ['slot_taken', 'daily_cap', 'window_full', 'not_available'] as const) expect(refusalRecovery(code)).toBe('reload_times')
+  })
+
+  it('changes nothing for any other refusal', () => {
+    const known = new Set(['changed', 'outside_window', 'not_found', 'slot_taken', 'daily_cap', 'window_full', 'not_available'])
+    for (const code of ERROR_CODES.filter((c) => !known.has(c))) expect(refusalRecovery(code)).toBeNull()
   })
 })

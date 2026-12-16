@@ -1,5 +1,5 @@
 import { ActionError } from '@/lib/actions'
-import type { BookingPlan, DepositChoice } from '@/lib/booking/plan'
+import type { BookingPlan, DepositChoice, DepositCollection } from '@/lib/booking/plan'
 import type { BookingStatus } from '@/lib/booking/status'
 import { cardHold } from './hold'
 
@@ -9,13 +9,20 @@ export function holdUntil(status: BookingStatus, holdMinutes: number, now: Date)
 }
 
 /**
- * The customer is never booked with a way to pay other than the one their page showed: a choice
- * the plan doesn't collect now (card turned off or Stripe unavailable since the page loaded,
- * nothing left to pay with now, a forged request) is refused with `payment_changed`, rather than
- * silently booked as "the business collects it later". The booking and order flows then reload
- * their options and ask the customer to check them (they keep everything else entered). Only a
- * booking with no deposit at all ignores the choice: there is nothing to pay.
+ * The booking and order submits send the deposit collection their page showed (`shown`), and the
+ * customer is booked only that way. When the server's plan now collects it differently (cards
+ * turned off or on since the page loaded, a deposit added, nothing left to pay with now, a forged
+ * request), the submit is refused with `payment_changed`, never booked another way: a customer
+ * told "the business collects it later" is never sent to Stripe, and one who picked card is never
+ * booked as "collected later". The flows then reload their options and send the customer back to
+ * the deposit step (everything else entered stays). Only a booking with nothing to pay goes ahead
+ * whatever was shown.
  */
-export function refuseUnofferedChoice(deposit: BookingPlan['deposit'], choice: DepositChoice | null): void {
-  if (choice && deposit.collection !== 'none' && deposit.collection !== choice) throw new ActionError('payment_changed')
+export function refuseChangedCollection(deposit: BookingPlan['deposit'], shown: DepositCollection): void {
+  if (deposit.collection !== 'none' && deposit.collection !== shown) throw new ActionError('payment_changed')
+}
+
+/** The customer's pick to plan with: the collection their page showed, when it is one they could pick */
+export function pickShown(shown: DepositCollection): DepositChoice | null {
+  return shown === 'card' || shown === 'manual' ? shown : null
 }

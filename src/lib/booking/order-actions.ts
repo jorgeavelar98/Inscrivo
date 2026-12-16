@@ -11,10 +11,10 @@ import { horizonEnd } from '@/lib/availability/appointments'
 import { addDays } from '@/lib/time'
 import { getLocale } from '@/lib/i18n/server'
 import { cardDepositsAvailable } from '@/lib/payments/deposit'
-import { checkoutForHold, holdUntil, refuseUnofferedChoice } from '@/lib/payments/submit'
+import { checkoutForHold, holdUntil, pickShown, refuseChangedCollection } from '@/lib/payments/submit'
 import { getVerifiedBooker, loadBookableBusiness } from './public'
 import { getOrderSetup, getPickupBusy } from './data'
-import { bookingReference, type DepositCollection } from './plan'
+import { DEPOSIT_COLLECTIONS, bookingReference, type DepositCollection } from './plan'
 import { cartSchema, planOrder, problemKey } from './order'
 import { auditEntry, type BookingStatus } from './status'
 import type { PricingSnapshot } from './pricing'
@@ -84,8 +84,8 @@ const submitSchema = z.object({
   phone: z.string().trim().max(40).nullable().default(null),
   notes: z.string().trim().max(1000).nullable().default(null),
   acceptPolicies: z.boolean(),
-  /** Card or the business's manual methods, when both are offered */
-  choice: z.enum(['card', 'manual']).nullable().default(null),
+  /** How the page showed the deposit being paid: the customer is booked only that way (refuseChangedCollection) */
+  collection: z.enum(DEPOSIT_COLLECTIONS),
 })
 
 export interface OrderResult {
@@ -116,13 +116,13 @@ export async function submitOrder(input: unknown) {
     if (settings.policies.length && !data.acceptPolicies) throw new ActionError('invalid', 'Policies not accepted', { acceptPolicies: ['required'] })
 
     const setup = await getOrderSetup(business.id)
-    const planned = planOrder({ businessId: business.id, items: setup.items, cart: data.cart, settings, cardAvailable: await cardDepositsAvailable(business), choice: data.choice })
+    const planned = planOrder({ businessId: business.id, items: setup.items, cart: data.cart, settings, cardAvailable: await cardDepositsAvailable(business), choice: pickShown(data.collection) })
     if (!planned.ok) {
       const unavailable = planned.problems.some((p) => p.field === 'item')
       throw new ActionError(unavailable ? 'not_available' : 'invalid', 'Cart', Object.fromEntries(planned.problems.map((p) => [problemKey(p), [p.code]])))
     }
     const { plan } = planned
-    refuseUnofferedChoice(plan.deposit, data.choice)
+    refuseChangedCollection(plan.deposit, data.collection)
     // Never the client's number: a mismatch only tells the customer to look again
     if (plan.pricing.totalCents !== data.expectedTotalCents) throw new ActionError('price_changed')
 

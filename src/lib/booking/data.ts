@@ -83,6 +83,7 @@ export async function getBusyRows(businessId: string, from: LocalDate, to: Local
   for (const b of [...(byRange.data ?? []), ...(byDate.data ?? [])]) {
     const r = parseTstzRange(b.blocked_range as string | null)
     seen.set(b.id, {
+      id: b.id,
       staffId: b.staff_id,
       type: b.type as BookingBusyRow['type'],
       status: b.status as BookingStatus,

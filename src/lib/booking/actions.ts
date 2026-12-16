@@ -7,6 +7,7 @@ import { actorOf, recordActivity } from '@/lib/activity'
 import { updateBusiness } from '@/lib/businesses/update'
 import { expireBusiness } from '@/lib/cache'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { maybeOne } from '@/lib/supabase/read'
 import { bookingRulesSchema, mergeBookingRules, type BookingRules } from './settings'
 import { BOOKING_STATUSES, TRANSITIONS, auditEntry, type BookingStatus } from './status'
 import { OWNER_ACTIONS, managedRow, planOwnerAction } from './manage'
@@ -144,8 +145,9 @@ export async function adjustOrderPrice(input: z.input<typeof adjustSchema>) {
     if (confirm && booking.status !== 'pending') throw new ActionError('changed')
 
     const admin = createAdminClient()
-    const { data: row } = await admin.from('bookings').select('pricing_snapshot').eq('id', bookingId).eq('business_id', businessId).single()
-    const before = row?.pricing_snapshot as unknown as PricingSnapshot
+    const row = await maybeOne(admin.from('bookings').select('pricing_snapshot').eq('id', bookingId).eq('business_id', businessId).maybeSingle(), 'booking pricing')
+    if (!row) throw new ActionError('not_found')
+    const before = row.pricing_snapshot as unknown as PricingSnapshot
     const next = adjustPricing(before, booking.payment, finalCents, note || null, ctx.business.bookingSettings.deposit)
     const priceAudit = auditEntry({ actor: 'owner', actorId: ctx.user.id, action: 'price_adjusted', from: booking.status, to: booking.status, note: note || null })
     // The new deposit was computed from the booking as read: a payment recorded since refuses it

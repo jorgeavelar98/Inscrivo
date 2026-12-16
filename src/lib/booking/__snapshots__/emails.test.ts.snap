@@ -109,6 +109,71 @@ Open bookings: https://app.example.com/test-nails/bookings
 Sent by Inscrivo for Test Nails."
 `;
 
+exports[`customer changes and reminders > confirms the customer’s own cancel, with the refund on its way and a way to book again 1`] = `
+"You canceled your booking
+
+Your booking with Test Nails for Sun, Mar 14, 10:00 AM is canceled.
+
+$20 of your card deposit is being refunded. We’ll email you once it’s on its way back.
+
+Service: Gel manicure (Long, Chrome)
+When: Sun, Mar 14, 10:00 AM
+With: Tina
+Total: $65
+Deposit: $20
+Booking code: K7P2QX
+
+Book again: https://test-nails.example.com/book
+
+Questions? Reply to this email or contact Test Nails at (555) 010-2030.
+
+Sent by Inscrivo for Test Nails."
+`;
+
+exports[`customer changes and reminders > reminds the customer, with the deposit still owed and how to change it 1`] = `
+"See you soon
+
+A reminder of your appointment with Test Nails, Sun, Mar 14, 10:00 AM.
+
+Pay the $20 deposit by card online.
+
+Need to change or cancel? You can from your booking’s page.
+
+Service: Gel manicure (Long, Chrome)
+When: Sun, Mar 14, 10:00 AM
+With: Tina
+Total: $65
+Deposit: $20
+Booking code: K7P2QX
+
+Pay deposit · $20: https://test-nails.example.com/booking/tok/pay
+
+Questions? Reply to this email or contact Test Nails at (555) 010-2030.
+
+Sent by Inscrivo for Test Nails."
+`;
+
+exports[`customer changes and reminders > tells the business what the customer’s cancel did with the money 1`] = `
+"A customer canceled
+
+Ana canceled booking K7P2QX for Sun, Mar 14, 10:00 AM from their booking link.
+
+We refunded $10 of their card deposit, by your refund rule.
+
+By your refund rule, $10 of their card deposit isn’t refunded.
+
+Service: Gel manicure (Long, Chrome)
+When: Sun, Mar 14, 10:00 AM
+With: Tina
+Total: $65
+Deposit: $20
+Booking code: K7P2QX
+
+Open bookings: https://app.example.com/test-nails/bookings
+
+Sent by Inscrivo for Test Nails."
+`;
+
 exports[`payment emails > confirms a refund, with how long it takes 1`] = `
 "Your refund is on its way
 

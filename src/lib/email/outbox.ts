@@ -42,16 +42,22 @@ const RETRY_BASE_MIN = 1
 const RETRY_MAX_MIN = 60
 const BATCH = 50
 
-/** Queues each job once (an existing key is left as it is). Throws if the database refuses. */
-export async function queueEmails(jobs: readonly EmailJob[]): Promise<void> {
-  if (!jobs.length) return
-  const { error } = await createAdminClient()
+/**
+ * Queues each job once (an existing key is left as it is) and returns the keys queued by this call,
+ * so a caller that asks again and again (the reminder tick) sends only what is new. Throws if the
+ * database refuses.
+ */
+export async function queueEmails(jobs: readonly EmailJob[]): Promise<string[]> {
+  if (!jobs.length) return []
+  const { data, error } = await createAdminClient()
     .from('notification_log')
     .upsert(
       jobs.map((j) => ({ business_id: j.businessId, booking_id: j.bookingId, kind: j.kind, channel: 'email', idempotency_key: j.key, params: (j.params ?? {}) as NonNullable<Json> })),
       { onConflict: 'idempotency_key', ignoreDuplicates: true },
     )
+    .select('idempotency_key')
   if (error) throw new Error(`queue emails: ${error.message}`)
+  return (data ?? []).map((r) => r.idempotency_key)
 }
 
 /** Sends the queued email now if it is due and nobody else holds it. Never throws: what fails stays queued. */

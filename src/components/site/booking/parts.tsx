@@ -110,7 +110,7 @@ export function OptionGroupsPicker({ groups, selections, onChange, showErrors, p
  * business. `laterText` replaces "the business will contact you" (orders priced later get their
  * deposit with the final price). `kind` picks appointment or order wording.
  */
-export function DepositStep({ deposit, totalCents, settings, businessName, laterText, choice, onChoose, kind = 'appointment' }: {
+export function DepositStep({ deposit, totalCents, settings, businessName, laterText, choice, onChoose, kind = 'appointment', requested = false }: {
   deposit: BookingPlan['deposit']
   totalCents: number
   settings: BookingSettings
@@ -119,6 +119,8 @@ export function DepositStep({ deposit, totalCents, settings, businessName, later
   choice: DepositChoice | null
   onChoose: (choice: DepositChoice) => void
   kind?: 'appointment' | 'order'
+  /** The business confirms it itself: until then it can be withdrawn (requestWithdraw) */
+  requested?: boolean
 }) {
   const { m, locale } = useTranslation()
   const b = m.book
@@ -129,7 +131,9 @@ export function DepositStep({ deposit, totalCents, settings, businessName, later
   const manualNames = enabledManualMethods(settings).map((method) => METHOD_LABELS[method]).join(', ')
   const picked = choice && deposit.options.includes(choice) ? choice : deposit.collection
   // The business's refund rule for card deposits, stated before the customer pays
-  const refundTerms = refundPolicyText(settings.depositRefund, settings.cancellationWindowHours, b.refundPolicy, (cents) => formatMoney(cents, locale))
+  const refundTerms = refundPolicyText(settings.depositRefund, settings.cancellationWindowHours, { ...b.refundPolicy, request: fmt(b.refundPolicy.request, { business: businessName }) }, (cents) => formatMoney(cents, locale), {
+    request: requested && settings.requestWithdraw === 'anytime',
+  })
   return (
     <div>
       <StepTitle>{b.depositTitle}</StepTitle>

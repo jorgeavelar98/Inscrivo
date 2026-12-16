@@ -12,7 +12,7 @@ import type { WeeklyHoursRow } from '@/lib/availability/appointments'
 import type { Closure } from '@/lib/hours/model'
 import { brandCssVars } from '@/lib/branding/css'
 import { catalogNavOptions, priceLabel } from '@/lib/catalog/present'
-import { getPrimaryAction, getSiteNav } from '@/lib/site/nav'
+import { getPrimaryAction, getSiteNav, type SiteNavLink } from '@/lib/site/nav'
 import { mediaUrl } from '@/lib/media'
 import { fmt } from '@/lib/i18n/locale'
 import { Icon } from '@/components/ui/Icon'
@@ -46,7 +46,13 @@ export function SiteShell({ business, catalog, m, children }: { business: Busine
     <div style={brandCssVars(business.brand) as CSSProperties} className="flex min-h-full flex-1 flex-col bg-site-bg font-body text-site-text">
       {announcement && <AnnouncementBar text={announcement.text} tone={announcement.tone} storageKey={business.id} />}
       <NavigationScope>
-        <SiteHeader name={business.name} logoUrl={mediaUrl(business.brand.logo)} links={links} action={getPrimaryAction(business, m, { bookable: catalog.bookable, orderable: catalog.orderable })} />
+        <SiteHeader
+          name={business.name}
+          logoUrl={mediaUrl(business.brand.logo)}
+          links={links}
+          account={accountLink(business, m, catalog)}
+          action={getPrimaryAction(business, m, { bookable: catalog.bookable, orderable: catalog.orderable })}
+        />
         <main className="flex-1">
           <PendingContent fallback={<SitePageSkeleton />}>{children}</PendingContent>
         </main>
@@ -54,6 +60,12 @@ export function SiteShell({ business, catalog, m, children }: { business: Busine
       </NavigationScope>
     </div>
   )
+}
+
+/** "My bookings" (or "My orders"): a customer's own bookings, where the site takes them online */
+function accountLink(business: Business, m: Messages, catalog: PublicCatalogView): SiteNavLink | null {
+  if (!business.entitlements.booking || !(catalog.bookable || catalog.orderable)) return null
+  return { href: '/account', label: catalog.bookable ? m.site.myBookings : m.site.myOrders }
 }
 
 export function HomeView({ business, catalog, hours, closures, m, locale }: SiteData & { m: Messages; locale: string }) {

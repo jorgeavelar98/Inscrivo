@@ -326,6 +326,150 @@ export function ownerDisputeEmail(m: Messages, locale: string, f: BookingEmailFa
   }
 }
 
+// ── A customer's own changes, and reminders (Phase 6) ───────────────────────────────────────────
+
+/** What a customer's cancel did, as both emails tell it (the cancel action's plan and refund) */
+export interface CustomerCancelFacts {
+  /** A request the business hadn't answered */
+  withdraw: boolean
+  /** After the window (the business allows it): nothing refunded automatically */
+  late: boolean
+  /** Card money asked back for the customer */
+  refundCents: number
+  /** How asking Stripe went: sent, or not (the business refunds it from the booking) */
+  refund: 'sent' | 'refund_failed' | 'refund_too_large' | null
+  /** Card deposit money the business keeps (by its rule, or a late cancel) */
+  keptCardCents: number
+  /** A deposit the business received by hand (Zelle, cash…): theirs to return */
+  keptByHandCents: number
+}
+
+/** "Your booking" / "Tu reserva", to start a sentence */
+function Thing(m: Messages, f: BookingEmailFacts): string {
+  const t = thing(m, f)
+  return t.charAt(0).toUpperCase() + t.slice(1)
+}
+
+function cancelVars(f: BookingEmailFacts, locale: string, m: Messages) {
+  return { business: f.business.name, when: pickupWindow(f, locale), name: f.customer.name, thing: thing(m, f), Thing: Thing(m, f), ref: thingRef(m, f) }
+}
+
+/** To the customer once they canceled (or withdrew a request) themselves. */
+export function customerCanceledEmail(m: Messages, locale: string, f: BookingEmailFacts, c: CustomerCancelFacts, opts: { bookUrl?: string | null } = {}): BuiltEmail {
+  const e = m.changeEmail
+  const vars = cancelVars(f, locale, m)
+  const money = (cents: number) => ({ ...vars, amount: formatMoney(cents, locale) })
+  const paragraphs = [fmt(c.withdraw ? e.withdrawnBody : e.canceledBody, vars)]
+  if (c.refundCents > 0) paragraphs.push(fmt(c.refund === 'sent' ? e.refundComing : e.refundByBusiness, money(c.refundCents)))
+  if (c.keptCardCents > 0) paragraphs.push(fmt(e.depositKept, money(c.keptCardCents)))
+  if (c.keptByHandCents > 0) paragraphs.push(fmt(e.depositByHand, money(c.keptByHandCents)))
+  const again = f.order ? m.orderEmail.orderAgain : m.bookingEmail.bookAgain
+  return {
+    subject: fmt(c.withdraw ? e.withdrawnSubject : e.canceledSubject, vars),
+    content: {
+      lang: locale,
+      preheader: paragraphs[0],
+      heading: fmt(c.withdraw ? e.withdrawnHeading : e.canceledHeading, vars),
+      paragraphs,
+      details: details(m, f, locale),
+      ...(opts.bookUrl ? { cta: { label: again, url: opts.bookUrl } } : {}),
+      note: contactLine(m, f),
+      footer: footer(m, f),
+    },
+  }
+}
+
+/** To the business when a customer canceled (or withdrew a request) from their booking link. */
+export function ownerCustomerCanceledEmail(m: Messages, locale: string, f: BookingEmailFacts, c: CustomerCancelFacts, dashboardUrl: string): BuiltEmail {
+  const e = m.changeEmail
+  const vars = cancelVars(f, locale, m)
+  const money = (cents: number) => ({ ...vars, amount: formatMoney(cents, locale) })
+  const paragraphs = [fmt(c.withdraw ? e.ownerWithdrawnBody : e.ownerCanceledBody, vars)]
+  if (c.refundCents > 0) paragraphs.push(fmt(c.refund === 'sent' ? e.ownerRefundSent : e.ownerRefundFailed, money(c.refundCents)))
+  if (c.keptCardCents > 0) paragraphs.push(fmt(c.late ? e.ownerDepositKeptLate : e.ownerDepositKept, money(c.keptCardCents)))
+  if (c.keptByHandCents > 0) paragraphs.push(fmt(e.ownerDepositByHand, money(c.keptByHandCents)))
+  return {
+    subject: fmt(c.withdraw ? e.ownerWithdrawnSubject : e.ownerCanceledSubject, vars),
+    content: {
+      lang: locale,
+      preheader: paragraphs[0],
+      heading: c.withdraw ? e.ownerWithdrawnHeading : e.ownerCanceledHeading,
+      paragraphs,
+      details: details(m, f, locale),
+      cta: { label: f.order ? m.orderEmail.ownerOpen : m.bookingEmail.ownerOpen, url: dashboardUrl },
+      footer: footer(m, f),
+    },
+  }
+}
+
+/** To the customer once they moved their appointment: the new time, and the old one. */
+export function customerRescheduledEmail(m: Messages, locale: string, f: BookingEmailFacts, fromStartsAt: string): BuiltEmail {
+  const e = m.changeEmail
+  const vars = { business: f.business.name, when: when(f, locale), from: formatDateTime(fromStartsAt, f.business.timezone, locale), Thing: Thing(m, f) }
+  const body = fmt(e.rescheduledBody, vars)
+  const cta = customerCta(m, f, locale, false)
+  return {
+    subject: fmt(e.rescheduledSubject, vars),
+    content: { lang: locale, preheader: body, heading: e.rescheduledHeading, paragraphs: [body], details: details(m, f, locale), ...(cta ? { cta } : {}), note: contactLine(m, f), footer: footer(m, f) },
+  }
+}
+
+/** To the business when a customer moved their appointment. */
+export function ownerCustomerRescheduledEmail(m: Messages, locale: string, f: BookingEmailFacts, fromStartsAt: string, dashboardUrl: string): BuiltEmail {
+  const e = m.changeEmail
+  const vars = { name: f.customer.name, when: when(f, locale), from: formatDateTime(fromStartsAt, f.business.timezone, locale), ref: thingRef(m, f) }
+  const body = fmt(e.ownerRescheduledBody, vars)
+  return {
+    subject: fmt(e.ownerRescheduledSubject, vars),
+    content: { lang: locale, preheader: body, heading: e.ownerRescheduledHeading, paragraphs: [body], details: details(m, f, locale), cta: { label: m.bookingEmail.ownerOpen, url: dashboardUrl }, footer: footer(m, f) },
+  }
+}
+
+/**
+ * To the customer before a confirmed booking or a ready order. `canChange`: they can still cancel
+ * or move it themselves (their booking's page has the buttons); otherwise they contact the business.
+ */
+export function reminderEmail(m: Messages, locale: string, f: BookingEmailFacts, opts: { canChange: boolean }): BuiltEmail {
+  const e = m.changeEmail
+  const vars = { business: f.business.name, when: when(f, locale), window: pickupWindow(f, locale) }
+  const body = fmt(f.order ? e.orderReminderBody : e.reminderBody, vars)
+  const deposit = depositParagraphs(m, f, locale).filter(() => f.deposit.collection !== 'card')
+  const paragraphs = [body, ...deposit, ...(opts.canChange && f.manageUrl ? [f.order ? e.reminderChangeOrder : e.reminderChange] : [])]
+  const cta = customerCta(m, f, locale, deposit.length > 0)
+  return {
+    subject: fmt(f.order ? e.orderReminderSubject : e.reminderSubject, vars),
+    content: {
+      lang: locale,
+      preheader: body,
+      heading: f.order ? e.orderReminderHeading : e.reminderHeading,
+      paragraphs,
+      details: details(m, f, locale),
+      ...(cta ? { cta } : {}),
+      note: contactLine(m, f),
+      footer: footer(m, f),
+    },
+  }
+}
+
+/** To the business before a request it hasn't answered yet: confirm or decline it. */
+export function ownerPendingReminderEmail(m: Messages, locale: string, f: BookingEmailFacts, hours: number, dashboardUrl: string): BuiltEmail {
+  const e = m.changeEmail
+  const vars = { name: f.customer.name, when: pickupWindow(f, locale), ref: thingRef(m, f), hours: fmt(hours === 1 ? e.hour : e.hours, { n: hours }) }
+  const body = fmt(e.ownerPendingBody, vars)
+  return {
+    subject: fmt(e.ownerPendingSubject, vars),
+    content: {
+      lang: locale,
+      preheader: body,
+      heading: e.ownerPendingHeading,
+      paragraphs: [body],
+      details: details(m, f, locale),
+      cta: { label: f.order ? m.orderEmail.ownerOpen : m.bookingEmail.ownerOpen, url: dashboardUrl },
+      footer: footer(m, f),
+    },
+  }
+}
+
 /**
  * A booking or order as its emails describe it, from the dashboard's row. `overrides` carry what
  * an action has just changed (a status, a final price) and what the caller worked out: the

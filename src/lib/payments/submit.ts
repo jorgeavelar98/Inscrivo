@@ -3,7 +3,7 @@ import { ActionError } from '@/lib/actions'
 import type { Business } from '@/lib/businesses/model'
 import { getLocale } from '@/lib/i18n/server'
 import { releaseHold, startDepositCheckout } from './checkout'
-export { holdUntil, refuseUnofferedChoice } from './choice'
+export { holdUntil, pickShown, refuseChangedCollection } from './choice'
 
 /**
  * The card-deposit steps both submit actions share (/book and /order): the hold's expiry, the

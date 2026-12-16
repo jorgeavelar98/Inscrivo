@@ -19,7 +19,7 @@ import { cx } from '@/components/ui/cx'
 import { Icon } from '@/components/ui/Icon'
 import { StepProgress } from '@/components/ui/StepProgress'
 import { Spinner } from '@/components/ui/Spinner'
-import { siteButtonClasses } from '../primitives'
+import { SiteAlert, siteButtonClasses } from '../primitives'
 import { DetailsStep, type Booker } from '../booking/DetailsStep'
 import { PoliciesAgree } from '../booking/ExtrasStep'
 import { acceptPicked, forgetFiles, uploadDrafts } from '../booking/intake-files'
@@ -27,7 +27,7 @@ import { ChoiceCard, DepositStep, StepTitle } from '../booking/parts'
 import { ItemSheet, type SheetValue } from './ItemSheet'
 import { PickupStep, type PickupChoice } from './PickupStep'
 import { OrderDone } from './OrderDone'
-import { goToCheckout, payChoice } from '../booking/shared'
+import { goToCheckout, shownCollection } from '../booking/shared'
 import { cartFiles, loadCart, newEntryKey, saveCart, toCartLines, type CartEntry } from './cart'
 
 type StepId = 'menu' | 'pickup' | 'details' | 'policies' | 'deposit'
@@ -157,7 +157,7 @@ export function OrderFlow({ data }: { data: OrderFlowData }) {
       phone: phone.trim() || null,
       notes: notes.trim() || null,
       acceptPolicies: accepted,
-      choice: payChoice(plan),
+      collection: shownCollection(plan),
     })
     // A card deposit is paid next, on Stripe; the pickup time is held meanwhile
     if (res.ok && res.data.checkoutUrl) {
@@ -312,14 +312,10 @@ export function OrderFlow({ data }: { data: OrderFlowData }) {
             </div>
           )}
           {stepId === 'deposit' && plan && (
-            <DepositStep deposit={plan.deposit} totalCents={plan.pricing.totalCents} settings={settings} businessName={data.businessName} laterText={fmt(o.depositAfterPrice, { business: data.businessName })} choice={depositChoice} onChoose={setDepositChoice} kind="order" />
+            <DepositStep deposit={plan.deposit} totalCents={plan.pricing.totalCents} settings={settings} businessName={data.businessName} laterText={fmt(o.depositAfterPrice, { business: data.businessName })} choice={depositChoice} onChoose={setDepositChoice} kind="order" requested={plan.requiresApproval} />
           )}
 
-          {error && (
-            <p role="alert" className="mt-6 rounded-xl border border-site-border bg-site-surface px-4 py-3 text-sm font-medium">
-              {error}
-            </p>
-          )}
+          <SiteAlert className="mt-6">{error}</SiteAlert>
         </div>
 
         <aside className="hidden lg:block">

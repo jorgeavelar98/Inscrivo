@@ -10,12 +10,13 @@ import type { OutgoingEmail } from '@/lib/email/send'
 import { deliverEmail, queueEmails, type Delivery, type EmailBuilder, type EmailJob, type OutboxRow } from '@/lib/email/outbox'
 import type { Business } from '@/lib/businesses/model'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { customerPlacedEmail, depositPaidEmail, ownerDepositPaidEmail, ownerDisputeEmail, ownerNewBookingEmail, refundEmail, statusEmail, type BuiltEmail, type StatusEmailKind } from './emails'
+import { customerCanceledEmail, customerPlacedEmail, customerRescheduledEmail, ownerCustomerRescheduledEmail, ownerPendingReminderEmail, reminderEmail, depositPaidEmail, ownerCustomerCanceledEmail, ownerDepositPaidEmail, ownerDisputeEmail, ownerNewBookingEmail, refundEmail, statusEmail, type BuiltEmail, type CustomerCancelFacts, type StatusEmailKind } from './emails'
 import { bookingFacts, dashboardUrl, ownerAddress } from './facts'
 import { getBooking, type DashboardBooking } from './dashboard'
 import { loadBusiness } from '@/lib/businesses/load'
 import { ACTIVE_STATUSES, UPCOMING_STATUSES } from './status'
 import { disputeOpen } from '@/lib/payments/summary'
+import { customerActionsFor } from './manage'
 
 /**
  * Every booking email, as a job for the outbox (src/lib/email/outbox.ts): its kind and key, and
@@ -86,6 +87,24 @@ const depositHeld = (b: DashboardBooking) => b.payment.depositStatus === 'paid' 
 const bookUrl = (business: Business, order: boolean) => tenantUrl(business.slug, order ? '/order' : '/book')
 const str = (v: Json | undefined) => (typeof v === 'string' ? v : null)
 const num = (v: Json | undefined) => (typeof v === 'number' ? v : 0)
+const REFUND_RESULTS = ['sent', 'refund_failed', 'refund_too_large'] as const
+
+/** What the customer's cancel did, from its params (cancelMyBooking) */
+function cancelFacts(params: Params): CustomerCancelFacts {
+  const refund = REFUND_RESULTS.find((r) => r === params.refund) ?? null
+  return {
+    withdraw: params.withdraw === true,
+    late: params.late === true,
+    refundCents: num(params.refundCents),
+    refund,
+    keptCardCents: num(params.keptCardCents),
+    keptByHandCents: num(params.keptByHandCents),
+  }
+}
+
+/** Still upcoming at the time the email was queued for (a move's new time, a reminder's start) */
+const atScheduledTime = (c: TemplateContext) => upcoming(c.booking) && !!c.booking.startsAt && new Date(c.booking.startsAt).getTime() === new Date(str(c.params.startsAt) ?? 0).getTime()
+const movedTo = atScheduledTime
 
 const customerFacts = (c: TemplateContext) => bookingFacts(c.business, c.booking, { token: c.hints?.token })
 const ownerFacts = (c: TemplateContext) => bookingFacts(c.business, c.booking, { withLink: false })
@@ -122,6 +141,48 @@ const TEMPLATES: Record<string, Template> = {
     const f = await customerFacts(c)
     const email = refundEmail(c.customer.m, c.customer.locale, f, refund.amount_cents, { returned: deposit?.unapplied_reason ?? null, bookUrl: bookUrl(c.business, Boolean(f.order)) })
     return { to: c.booking.customer.email, email, replyTo: c.business.contact.email }
+  },
+  // The customer canceled (or withdrew a request) themselves: only while it is still canceled
+  async customer_canceled_self(c) {
+    if (c.booking.status !== 'canceled' || !c.booking.customer.email) return null
+    const f = await customerFacts(c)
+    const email = customerCanceledEmail(c.customer.m, c.customer.locale, f, cancelFacts(c.params), { bookUrl: bookUrl(c.business, Boolean(f.order)) })
+    return { to: c.booking.customer.email, email, replyTo: c.business.contact.email }
+  },
+  async owner_customer_canceled(c) {
+    if (c.booking.status !== 'canceled') return null
+    const f = await ownerFacts(c)
+    return { to: ownerAddress(c.business), email: ownerCustomerCanceledEmail(c.owner.m, c.owner.locale, f, cancelFacts(c.params), dashboardUrl(c.business, f)), replyTo: f.customer.email }
+  },
+  // The customer moved their appointment: only while it's still upcoming at that new time
+  async customer_rescheduled(c) {
+    if (!movedTo(c) || !c.booking.customer.email) return null
+    const email = customerRescheduledEmail(c.customer.m, c.customer.locale, await customerFacts(c), str(c.params.fromStartsAt) ?? c.booking.startsAt ?? '')
+    return { to: c.booking.customer.email, email, replyTo: c.business.contact.email }
+  },
+  async owner_customer_rescheduled(c) {
+    if (!movedTo(c)) return null
+    const f = await ownerFacts(c)
+    return { to: ownerAddress(c.business), email: ownerCustomerRescheduledEmail(c.owner.m, c.owner.locale, f, str(c.params.fromStartsAt) ?? f.startsAt, dashboardUrl(c.business, f)), replyTo: f.customer.email }
+  },
+  // Before the visit or pickup (reminder-tick.ts): only while it's still on, at the time the key was for
+  async reminder(c) {
+    if (!['confirmed', 'ready'].includes(c.booking.status) || !atScheduledTime(c) || !c.booking.customer.email) return null
+    // A new link, recorded as the reminder's (the customer's own token never travels with a tick)
+    const f = await bookingFacts(c.business, c.booking, { purpose: 'reminder' })
+    const { bookingSettings: s } = c.business
+    const actions = customerActionsFor(
+      { status: c.booking.status, type: c.booking.type, startsAt: c.booking.startsAt, payment: c.booking.payment, card: null },
+      { cancellationWindowHours: s.cancellationWindowHours, lateCancel: s.lateCancel, requestWithdraw: s.requestWithdraw, allowCustomerReschedule: s.allowCustomerReschedule, depositRefund: s.depositRefund },
+    )
+    const email = reminderEmail(c.customer.m, c.customer.locale, f, { canChange: actions.cancel.ok || actions.reschedule.ok })
+    return { to: c.booking.customer.email, email, replyTo: c.business.contact.email }
+  },
+  // A request still unanswered before it starts: the business, to confirm or decline it
+  async owner_pending(c) {
+    if (c.booking.status !== 'pending' || !atScheduledTime(c)) return null
+    const f = await ownerFacts(c)
+    return { to: ownerAddress(c.business), email: ownerPendingReminderEmail(c.owner.m, c.owner.locale, f, num(c.params.hours), dashboardUrl(c.business, f)), replyTo: f.customer.email }
   },
   async owner_dispute(c) {
     // As Stripe last reported it: settled before the alert went out (the business already

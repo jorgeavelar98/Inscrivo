@@ -120,6 +120,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"booking_reminders": {
+                  Row: {
+                    "booking_id": string,"business_id": string,"due_at": string | null,"revision": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "booking_id": string,"business_id": string,"due_at"?: string | null,"revision"?: number
+                  }
+                  Update: {
+                    "booking_id"?: string,"business_id"?: string,"due_at"?: string | null,"revision"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "booking_reminders_booking_id_fkey"
+      columns: ["booking_id"]
+isOneToOne: true
+      referencedRelation: "bookings"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "booking_reminders_business_id_fkey"
+      columns: ["business_id"]
+isOneToOne: false
+      referencedRelation: "businesses"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"booking_verifications": {
                   Row: {
                     "attempts": number,"business_id": string,"channel": string,"code_hash": string,"created_at": string,"destination": string,"expires_at": string,"id": string,"requester_hash": string | null,"session_expires_at": string | null,"session_hash": string | null,"verified_at": string | null
@@ -260,14 +286,14 @@ isOneToOne: false
                   ]
                 },"calendar_feeds": {
                   Row: {
-                    "business_id": string,"created_at": string,"created_by": string | null,"id": string,"revoked_at": string | null,"staff_id": string | null,"token_hash": string
+                    "business_id": string,"created_at": string,"created_by": string | null,"id": string,"last_fetched_at": string | null,"revoked_at": string | null,"staff_id": string | null,"token_hash": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "business_id": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"revoked_at"?: string | null,"staff_id"?: string | null,"token_hash": string
+                    "business_id": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"last_fetched_at"?: string | null,"revoked_at"?: string | null,"staff_id"?: string | null,"token_hash": string
                   }
                   Update: {
-                    "business_id"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"revoked_at"?: string | null,"staff_id"?: string | null,"token_hash"?: string
+                    "business_id"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"last_fetched_at"?: string | null,"revoked_at"?: string | null,"staff_id"?: string | null,"token_hash"?: string
                   }
                   Relationships: [
                     {
@@ -332,14 +358,14 @@ isOneToOne: false
                   ]
                 },"customers": {
                   Row: {
-                    "business_id": string,"created_at": string,"email": string | null,"id": string,"locale": string | null,"name": string,"notes": string | null,"phone": string | null,"updated_at": string,"user_id": string | null
+                    "business_id": string,"created_at": string,"email": string | null,"id": string,"locale": string | null,"name": string,"notes": string | null,"phone": string | null,"phone_verified_at": string | null,"updated_at": string,"user_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "business_id": string,"created_at"?: string,"email"?: string | null,"id"?: string,"locale"?: string | null,"name": string,"notes"?: string | null,"phone"?: string | null,"updated_at"?: string,"user_id"?: string | null
+                    "business_id": string,"created_at"?: string,"email"?: string | null,"id"?: string,"locale"?: string | null,"name": string,"notes"?: string | null,"phone"?: string | null,"phone_verified_at"?: string | null,"updated_at"?: string,"user_id"?: string | null
                   }
                   Update: {
-                    "business_id"?: string,"created_at"?: string,"email"?: string | null,"id"?: string,"locale"?: string | null,"name"?: string,"notes"?: string | null,"phone"?: string | null,"updated_at"?: string,"user_id"?: string | null
+                    "business_id"?: string,"created_at"?: string,"email"?: string | null,"id"?: string,"locale"?: string | null,"name"?: string,"notes"?: string | null,"phone"?: string | null,"phone_verified_at"?: string | null,"updated_at"?: string,"user_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -693,6 +719,11 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"claim_due_reminders":
+{ Args: { "p_lease"?: string,"p_limit"?: number,"p_now"?: string }; Returns: {
+              "booking_id": string,"revision": number
+            }[]
+                           },
 "claim_email":
 { Args: { "p_abandon_after"?: string,"p_key": string }; Returns: {
               "attempts": number,
@@ -749,6 +780,9 @@ isOneToOne: false
 "reorder_staff":
 { Args: { "p_business_id": string,"p_ids": (string)[] }; Returns: number
                            },
+"reschedule_booking":
+{ Args: { "p_audit": Json,"p_booking_id": string,"p_buffer_min": number,"p_ends_at": string,"p_expected_version": number,"p_local_date": string,"p_staff_id": string,"p_starts_at": string }; Returns: number
+                           },
 "reserve_refund":
 { Args: { "p_actor": string,"p_actor_id"?: string,"p_amount": number,"p_note"?: string,"p_payment_id": string }; Returns: string
                            },
@@ -757,6 +791,9 @@ isOneToOne: false
                            },
 "save_staff_hours":
 { Args: { "p_business_id": string,"p_rows": Json,"p_staff_id": string }; Returns: number
+                           },
+"schedule_reminders":
+{ Args: { "p": Json }; Returns: number
                            },
 "settle_dispute":
 { Args: { "p": Json }; Returns: Json

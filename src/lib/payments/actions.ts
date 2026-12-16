@@ -6,6 +6,7 @@ import { ActionError, parseInput, runAction } from '@/lib/actions'
 import { actorOf, recordActivity } from '@/lib/activity'
 import { expireBusiness } from '@/lib/cache'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { maybeOne } from '@/lib/supabase/read'
 import { createConnectedAccount, getStripeAccount, onboardingLink, syncAccount, type StripeAccountRow } from './accounts'
 import { getStripe, stripeErrorSummary, type StripeHandle } from './stripe'
 import { assertRefundable, refundBookingDeposit, refundTarget } from './owner-refund'
@@ -120,7 +121,7 @@ export async function refundDeposit(input: unknown) {
   return runAction<{ result: 'succeeded' | 'pending' }>(async () => {
     const { businessId, bookingId, amountCents, note } = parseInput(refundSchema, input)
     const ctx = await requireBusinessAccess(businessId, 'payments:manage')
-    const { data: booking } = await ctx.db.from('bookings').select('reference').eq('business_id', businessId).eq('id', bookingId).maybeSingle()
+    const booking = await maybeOne(ctx.db.from('bookings').select('reference').eq('business_id', businessId).eq('id', bookingId).maybeSingle(), 'booking to refund')
     if (!booking) throw new ActionError('not_found')
     const target = await refundTarget(ctx, bookingId)
     assertRefundable(target, amountCents)
