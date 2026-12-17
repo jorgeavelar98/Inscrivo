@@ -59,6 +59,15 @@ export function subscriptionLabel(status: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
+/** The platform's own facts about the business, next to the operator's CRM fields (status, plan…). */
+export type BusinessStatus = 'draft' | 'active' | 'suspended'
+
+export const BUSINESS_STATUS_TONES: Record<BusinessStatus, Tone> = {
+  draft: 'neutral',
+  active: 'success',
+  suspended: 'danger',
+}
+
 /** A row on the Clients page: client_overview plus the operator token from client_secrets. */
 export interface Client {
   slug: string
@@ -76,6 +85,13 @@ export interface Client {
   notes: string | null
   created_at: string | null
   operator_token: string | null
+  /** The platform's own state: whether it's live, what it's on, and how much it's used */
+  status: BusinessStatus
+  plan: string
+  vertical: string
+  member_count: number
+  staff_count: number
+  booking_count: number
 }
 
 /** The columns the Clients page may change. */

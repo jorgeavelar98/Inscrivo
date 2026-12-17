@@ -25,6 +25,7 @@ export async function primaryDomainOf(businessId: string): Promise<string | null
     .eq('business_id', businessId)
     .eq('is_primary', true)
     .not('verified_at', 'is', null)
+    .is('removed_at', null)
     .maybeSingle(), 'primary domain')
   return domain?.hostname ?? null
 }

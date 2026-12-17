@@ -6,9 +6,13 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { closeUnpayableSessions } from '@/lib/payments/checkout'
 import type { TablesUpdate } from '@/lib/db/types'
 
-/** Every address a business answers on, for cache expiry. */
+/**
+ * Every address a business answers on, for cache expiry. Every domain the business has ever had
+ * (not just verified or live ones): a negative lookup is cached too, so adding or removing one
+ * must still flush it, or the dashboard's own change can be invisible for up to an hour.
+ */
 export async function businessAddresses(businessId: string, slug: string): Promise<string[]> {
-  const { data } = await createAdminClient().from('domains').select('hostname').eq('business_id', businessId)
+  const { data } = await createAdminClient().from('domains').select('hostname').eq('business_id', businessId).eq('kind', 'custom')
   return [slug, ...(data ?? []).map((d) => d.hostname)]
 }
 

@@ -2,16 +2,16 @@
  * Where uploads go in the business-media bucket, and who may put them there. Pure, so the rules
  * are tested and shared by the upload action and anything that validates stored paths.
  */
-import type { Permission } from '@/lib/rbac'
+import type { Feature } from '@/lib/features'
 
-/** Upload areas: <businessId>/<folder>/<random>.<ext>. Add one here (with its permission) to allow it. */
+/** Upload areas: <businessId>/<folder>/<random>.<ext>. Add one here (with its feature) to allow it. */
 export const MEDIA_FOLDERS = {
-  brand: 'website:write',
-  site: 'website:write',
-  gallery: 'website:write',
-  catalog: 'catalog:write',
-  staff: 'staff:write',
-} as const satisfies Record<string, Permission>
+  brand: 'website',
+  site: 'website',
+  gallery: 'website',
+  catalog: 'catalog',
+  staff: 'staff',
+} as const satisfies Record<string, Feature>
 export type MediaFolder = keyof typeof MEDIA_FOLDERS
 
 export const MEDIA_MAX_BYTES = 10 * 1024 * 1024

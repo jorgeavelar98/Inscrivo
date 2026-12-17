@@ -28,7 +28,7 @@ const saveRulesSchema = z.object({ businessId: z.string().uuid(), rules: booking
 export async function saveBookingRules(input: unknown) {
   return runAction(async () => {
     const { businessId, rules } = parseInput(saveRulesSchema, input)
-    const ctx = await requireBusinessAccess(businessId, 'settings:write')
+    const ctx = await requireBusinessAccess(businessId, { feature: 'bookingRules' })
     const before = ctx.business.bookingSettings
     // Card deposits need the business's Stripe account to be able to charge cards
     if (rules.payments.card && !before.payments.card && (await cardSetup(ctx.db, businessId, stripeMode())) !== 'ready') {
@@ -64,7 +64,8 @@ export async function transitionBooking(input: z.input<typeof transitionSchema>)
   return runAction<{ status: BookingStatus; emailed: boolean; refund: RefundOutcome | null }>(async () => {
     const { businessId, bookingId, action, expectedStatus, expectedVersion, message, refundCents } = parseInput(transitionSchema, input)
     const permission = action === 'deposit_received' ? 'bookings:manage' : (TRANSITIONS[action].permission ?? 'bookings:manage')
-    const ctx = await requireBusinessAccess(businessId, permission)
+    // The permission varies by action; the booking entitlement is the same for all of them
+    const ctx = await requireBusinessAccess(businessId, { feature: 'manageBookings', permission })
     const booking = await getBooking(ctx.db, businessId, bookingId)
     if (!booking) throw new ActionError('not_found')
     // Decided on the booking as the owner saw it: anything since (a card payment, another member) refuses
@@ -138,7 +139,7 @@ const adjustSchema = z.object({
 export async function adjustOrderPrice(input: z.input<typeof adjustSchema>) {
   return runAction<{ status: BookingStatus; emailed: boolean }>(async () => {
     const { businessId, bookingId, expectedStatus, expectedVersion, finalCents, note, message, confirm } = parseInput(adjustSchema, input)
-    const ctx = await requireBusinessAccess(businessId, 'bookings:manage')
+    const ctx = await requireBusinessAccess(businessId, { feature: 'manageBookings' })
     const booking = await getBooking(ctx.db, businessId, bookingId)
     if (!booking || booking.type !== 'preorder') throw new ActionError('not_found')
     if (booking.status !== expectedStatus || booking.version !== expectedVersion || !ADJUSTABLE_STATUSES.includes(booking.status)) throw new ActionError('changed')

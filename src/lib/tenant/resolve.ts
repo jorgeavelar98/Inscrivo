@@ -29,7 +29,9 @@ async function lookupAddress(address: { slug: string } | { hostname: string }): 
       .from('domains')
       .select('business_id')
       .eq('hostname', address.hostname)
+      .eq('kind', 'custom')
       .not('verified_at', 'is', null)
+      .is('removed_at', null)
       .maybeSingle()
     return { businessId: data?.business_id ?? null }
   }
@@ -56,6 +58,7 @@ async function loadBusiness(businessId: string): Promise<TenantLookup> {
       .eq('business_id', businessId)
       .eq('is_primary', true)
       .not('verified_at', 'is', null)
+      .is('removed_at', null)
       .maybeSingle(),
   ])
   if (!row || row.status === 'suspended') return { found: false }

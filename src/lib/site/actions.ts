@@ -15,7 +15,7 @@ const saveBrandSchema = z.object({ businessId: z.string().uuid(), brand: brandSc
 export async function saveBrand(input: unknown) {
   return runAction(async () => {
     const { businessId, brand } = parseInput(saveBrandSchema, input)
-    const ctx = await requireBusinessAccess(businessId, 'website:write')
+    const ctx = await requireBusinessAccess(businessId, { feature: 'website' })
     // Images must live under this business's folder
     for (const path of [brand.logo, brand.heroImage]) {
       if (path && !path.startsWith(`${businessId}/`)) throw new ActionError('invalid')
@@ -50,7 +50,7 @@ const saveContentSchema = z.object({
 export async function saveSiteContent(input: unknown) {
   return runAction(async () => {
     const data = parseInput(saveContentSchema, input)
-    const ctx = await requireBusinessAccess(data.businessId, 'website:write')
+    const ctx = await requireBusinessAccess(data.businessId, { feature: 'website' })
     const stored = ctx.business.site
     // The share image must be this business's own upload (or the one already saved)
     const ogImage = data.site.seo.ogImage
@@ -74,7 +74,7 @@ const saveSectionsSchema = z.object({ businessId: z.string().uuid(), values: sit
 export async function saveSiteSections(input: unknown) {
   return runAction(async () => {
     const { businessId, values } = parseInput(saveSectionsSchema, input)
-    const ctx = await requireBusinessAccess(businessId, 'website:write')
+    const ctx = await requireBusinessAccess(businessId, { feature: 'website' })
     const stored = ctx.business.site
     if (foreignImages(businessId, values, stored).length) throw new ActionError('invalid', 'Images must be uploaded to this business')
     const site = mergeSections(stored, values)

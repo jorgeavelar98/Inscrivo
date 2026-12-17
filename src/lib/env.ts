@@ -24,6 +24,8 @@ export const env = {
   vercelToken: () => process.env.VERCEL_PERSONAL_ACCESS_TOKEN ?? null,
   vercelProjectId: () => process.env.VERCEL_PROJECT_ID ?? null,
   vercelTeamId: () => process.env.VERCEL_TEAM_ID ?? null,
+  /** Places API (New), server-restricted. /ops → Onboard is off without it. */
+  googlePlacesApiKey: () => process.env.GOOGLE_PLACES_API_KEY ?? null,
   /** Comma-separated emails allowed into /ops; unset means nobody (see src/lib/operator-access.ts) */
   operatorEmails: () => process.env.OPERATOR_EMAILS ?? '',
   /** Phone codes for booking verification (Twilio); off until the switch and all Twilio variables are set */

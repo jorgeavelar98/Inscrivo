@@ -3,7 +3,10 @@
  * features through `getEntitlements` now so turning on billing later is a data change.
  */
 export interface Entitlements {
-  /** The full website: extra sections and pages, SEO controls */
+  /**
+   * The website's paid extras (more sections and pages, SEO controls). The basic site editor is
+   * open to every plan, so nothing gates on this yet: the first real extra declares its own feature.
+   */
   website: boolean
   booking: boolean
   customDomain: boolean

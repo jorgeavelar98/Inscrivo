@@ -1,7 +1,4 @@
-import { notFound } from 'next/navigation'
-import { getBusinessContext } from '@/lib/auth/access'
-import { getBookingOffers } from '@/lib/booking/dashboard'
-import { meetsNeed } from '@/lib/booking/offers'
+import { getFeatureContext } from '@/lib/auth/access'
 import { getMessages } from '@/lib/i18n/server'
 import { closureFromRow, upcomingClosures } from '@/lib/hours/model'
 import { sortWindows, toWallTime } from '@/lib/pickup/model'
@@ -17,8 +14,7 @@ export async function generateMetadata() {
 /** Pickup times for food preorders: weekly windows with capacity, ordering rules and closed days. */
 export default async function PickupPage({ params }: PageProps<'/app/[biz]/pickup'>) {
   const { biz } = await params
-  const { business, db, can } = await getBusinessContext(biz, '/pickup')
-  if (!can('hours:write') || !business.entitlements.booking || !meetsNeed('preorders', await getBookingOffers(db, business.id))) notFound()
+  const { business, db } = await getFeatureContext(biz, '/pickup', 'pickup')
   const tz = business.timezone
   const [windows, timeOff] = await Promise.all([
     db.from('pickup_windows').select('id, weekday, start_time, end_time, capacity').eq('business_id', business.id).eq('is_active', true),

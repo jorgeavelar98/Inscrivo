@@ -20,10 +20,23 @@ interface Scope {
   title: string
   hint: string
   feed: FeedSummary | undefined
+  /** A staff feed kept only so it isn't stranded: no new link, only Turn off (see the page) */
+  retired: boolean
 }
 
 /** Settings → Calendar: a feed for the business and one per staff member, each made, renewed or turned off here. */
-export function CalendarFeeds({ businessId, feeds, staff }: { businessId: string; feeds: FeedSummary[]; staff: { id: string; name: string }[] }) {
+export function CalendarFeeds({
+  businessId,
+  feeds,
+  staff,
+  staffFeedsAllowed,
+}: {
+  businessId: string
+  feeds: FeedSummary[]
+  /** Staff already filtered to those with a live feed, when staffFeedsAllowed is false (see the page) */
+  staff: { id: string; name: string }[]
+  staffFeedsAllowed: boolean
+}) {
   const { m, locale } = useTranslation()
   const t = m.calendarSettings
   const { run, pending, running } = useActionRunner()
@@ -32,8 +45,8 @@ export function CalendarFeeds({ businessId, feeds, staff }: { businessId: string
   const [url, setUrl] = useState<string | null>(null)
 
   const scopes: Scope[] = [
-    { key: 'business', staffId: null, title: t.business, hint: t.businessHint, feed: feeds.find((f) => !f.staffId) },
-    ...staff.map((s) => ({ key: s.id, staffId: s.id, title: s.name, hint: fmt(t.staffHint, { name: s.name }), feed: feeds.find((f) => f.staffId === s.id) })),
+    { key: 'business', staffId: null, title: t.business, hint: t.businessHint, feed: feeds.find((f) => !f.staffId), retired: false },
+    ...staff.map((s) => ({ key: s.id, staffId: s.id, title: s.name, hint: fmt(t.staffHint, { name: s.name }), feed: feeds.find((f) => f.staffId === s.id), retired: !staffFeedsAllowed })),
   ]
   const when = (iso: string) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
 
@@ -57,13 +70,15 @@ export function CalendarFeeds({ businessId, feeds, staff }: { businessId: string
                   <span className="font-semibold text-primary">{scope.title}</span>
                   <Badge tone={scope.feed ? 'success' : 'neutral'}>{scope.feed ? t.on : t.off}</Badge>
                 </div>
-                <p className="text-sm text-muted">{scope.hint}</p>
+                <p className="text-sm text-muted">{scope.retired ? t.staffFeedRetired : scope.hint}</p>
                 {scope.feed && <p className="text-xs text-muted">{scope.feed.lastFetchedAt ? fmt(t.synced, { when: when(scope.feed.lastFetchedAt) }) : t.neverSynced}</p>}
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">
                 {scope.feed ? (
                   <>
-                    <Button variant="secondary" size="sm" loading={running === `create:${scope.key}`} disabled={pending} onClick={() => setRenewing(scope)}>{t.newLink}</Button>
+                    {!scope.retired && (
+                      <Button variant="secondary" size="sm" loading={running === `create:${scope.key}`} disabled={pending} onClick={() => setRenewing(scope)}>{t.newLink}</Button>
+                    )}
                     <Button variant="ghost" size="sm" loading={running === `off:${scope.key}`} disabled={pending} onClick={() => setStopping(scope)}>{t.turnOff}</Button>
                   </>
                 ) : (

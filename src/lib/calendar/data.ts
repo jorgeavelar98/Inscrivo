@@ -101,7 +101,10 @@ export async function feedFile(feed: LiveFeed, now = new Date()): Promise<string
     const { error: markError } = await db.from('calendar_feeds').update({ last_fetched_at: now.toISOString() }).eq('id', feed.id)
     if (markError) console.error('[calendar] mark fetched:', markError.message)
   }
-  return buildIcs(events, { name: feed.staff ? `${business.name} · ${feed.staff.name}` : business.name, refreshMinutes: REFRESH_MINUTES })
+  // A solo business's only "staff" row is the owner, sometimes named after the business itself
+  // (onboarding gives every business one); don't repeat the name back to itself in the title.
+  const staffSuffix = feed.staff && feed.staff.name !== business.name ? ` · ${feed.staff.name}` : ''
+  return buildIcs(events, { name: `${business.name}${staffSuffix}`, refreshMinutes: REFRESH_MINUTES })
 }
 
 export interface FeedSummary {

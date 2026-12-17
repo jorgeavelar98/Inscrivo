@@ -30,7 +30,10 @@ function stripeOrFail(): StripeHandle {
 
 async function context(input: unknown): Promise<BusinessContext> {
   const { businessId } = parseInput(businessInput, input)
-  return requireBusinessAccess(businessId, 'payments:manage')
+  // The deposits entitlement and the booking rules that make a deposit possible, same as the 3
+  // Payments pages. refundDeposit (the booking-detail "Refund" action) skips this on purpose:
+  // money already collected must stay refundable even if deposits are turned off afterwards.
+  return requireBusinessAccess(businessId, { feature: 'payments' })
 }
 
 /** Starts or resumes Stripe onboarding and returns the one-time Stripe link to open. */

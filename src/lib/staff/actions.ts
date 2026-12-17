@@ -28,7 +28,7 @@ const createSchema = z.object({ businessId, name: z.string().trim().min(1).max(S
 export async function createStaff(input: unknown) {
   return runAction<{ id: string }>(async () => {
     const { businessId: id, name } = parseInput(createSchema, input)
-    const ctx = await requireBusinessAccess(id, 'staff:write')
+    const ctx = await requireBusinessAccess(id, { feature: 'staff' })
     const rows = await staffRows(ctx)
     if (staffLimitReached(rows.filter((r) => r.is_active).length, ctx.business.entitlements.staffCount, true)) throw new ActionError('staff_limit')
     const created = check(
@@ -50,7 +50,7 @@ const updateSchema = z.object({ businessId, id: staffId, profile: staffProfileSc
 export async function updateStaff(input: unknown) {
   return runAction(async () => {
     const { businessId: bizId, id, profile } = parseInput(updateSchema, input)
-    const ctx = await requireBusinessAccess(bizId, 'staff:write')
+    const ctx = await requireBusinessAccess(bizId, { feature: 'staff' })
     const rows = await staffRows(ctx)
     const current = rows.find((r) => r.id === id)
     if (!current) throw new ActionError('not_found')
@@ -77,7 +77,7 @@ const reorderSchema = z.object({ businessId, ids: z.array(staffId).min(1).max(50
 export async function reorderStaff(input: unknown) {
   return runAction(async () => {
     const { businessId: id, ids } = parseInput(reorderSchema, input)
-    const ctx = await requireBusinessAccess(id, 'staff:write')
+    const ctx = await requireBusinessAccess(id, { feature: 'staff' })
     const { error } = await ctx.db.rpc('reorder_staff', { p_business_id: id, p_ids: ids })
     if (error) throw new Error(`reorder staff: ${error.message}`)
     expireBusiness(id)
@@ -91,7 +91,7 @@ const servicesSchema = z.object({ businessId, staffId, itemIds: z.array(z.string
 export async function saveStaffServices(input: unknown) {
   return runAction(async () => {
     const { businessId: bizId, staffId: sid, itemIds } = parseInput(servicesSchema, input)
-    const ctx = await requireBusinessAccess(bizId, 'staff:write')
+    const ctx = await requireBusinessAccess(bizId, { feature: 'staff' })
     if (!(await ownStaff(ctx, sid))) throw new ActionError('not_found')
     const wanted = new Set(itemIds)
     const items = check(await ctx.db.from('catalog_items').select('id').eq('business_id', bizId).eq('booking_mode', 'appointment').is('archived_at', null), 'items')
@@ -123,7 +123,7 @@ const hoursSchema = z.object({ businessId, staffId, week: weekHoursSchema.nullab
 export async function saveStaffHours(input: unknown) {
   return runAction(async () => {
     const { businessId: bizId, staffId: sid, week } = parseInput(hoursSchema, input)
-    const ctx = await requireBusinessAccess(bizId, 'staff:write')
+    const ctx = await requireBusinessAccess(bizId, { feature: 'staff' })
     const rows = week ? rowsFromWeek(week) : []
     // No rows is how "same as the business's hours" is stored, so an all-closed week of their own
     // would silently become business hours; leave goes in time off instead
@@ -146,7 +146,7 @@ const addTimeOffSchema = z.object({ businessId, staffId, closure: closureInputSc
 export async function addStaffTimeOff(input: unknown) {
   return runAction<Closure>(async () => {
     const { businessId: bizId, staffId: sid, closure } = parseInput(addTimeOffSchema, input)
-    const ctx = await requireBusinessAccess(bizId, 'staff:write')
+    const ctx = await requireBusinessAccess(bizId, { feature: 'staff' })
     if (!(await ownStaff(ctx, sid))) throw new ActionError('not_found')
     const row = check(
       await ctx.db
@@ -167,7 +167,7 @@ const removeTimeOffSchema = z.object({ businessId, staffId, id: z.string().uuid(
 export async function removeStaffTimeOff(input: unknown) {
   return runAction(async () => {
     const { businessId: bizId, staffId: sid, id } = parseInput(removeTimeOffSchema, input)
-    const ctx = await requireBusinessAccess(bizId, 'staff:write')
+    const ctx = await requireBusinessAccess(bizId, { feature: 'staff' })
     const { error, count } = await ctx.db.from('time_off').delete({ count: 'exact' }).eq('id', id).eq('business_id', bizId).eq('staff_id', sid)
     if (error) throw new Error(`remove time off: ${error.message}`)
     if (!count) throw new ActionError('not_found')

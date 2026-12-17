@@ -5,11 +5,13 @@ import { stripeErrorSummary } from '@/lib/payments/stripe'
 import { deliverDueEmails } from '@/lib/email/outbox'
 import { buildBookingEmail } from '@/lib/booking/email-jobs'
 import { queueDueReminders } from '@/lib/booking/reminder-tick'
+import { reconcileDomains } from '@/lib/domains/tick'
 
 /**
  * The scheduled tick (vercel.json `schedules.tick`, every 5 minutes): expires stale payment
  * holds and reconciles card payments (src/lib/payments/tick.ts), sends the booking emails still
- * due (src/lib/email/outbox.ts), and queues the reminders now due (src/lib/booking/reminder-tick.ts).
+ * due (src/lib/email/outbox.ts), queues the reminders now due (src/lib/booking/reminder-tick.ts),
+ * and finishes domain checks and removals the dashboard started (src/lib/domains/tick.ts).
  * Each step runs on its own, so one failing never stops the others. The route is public, so it answers only to
  * `Authorization: Bearer <CRON_SECRET>`, which Vercel sends to scheduled path targets; without
  * CRON_SECRET set it refuses everything.
@@ -20,13 +22,18 @@ export async function GET(request: Request) {
   }
   // One deadline for every step: none starts work past it, so the run ends inside the function limit
   const deadline = tickDeadline()
-  const [payments, emails, reminders] = await Promise.all([
-    step('payments', () => runPaymentTick(new Date(), { deadline })),
+  const now = new Date()
+  const [payments, emails, reminders, domains] = await Promise.all([
+    step('payments', () => runPaymentTick(now, { deadline })),
     step('emails', () => deliverDueEmails(buildBookingEmail, { deadline })),
     step('reminders', () => queueDueReminders({ deadline })),
+    step('domains', () => reconcileDomains(now, { deadline })),
   ])
-  const ok = payments.ok && emails.ok && reminders.ok
-  return Response.json({ ok, payments: payments.result, emails: emails.result, reminders: reminders.result }, { status: ok ? 200 : 500 })
+  const ok = payments.ok && emails.ok && reminders.ok && domains.ok
+  return Response.json(
+    { ok, payments: payments.result, emails: emails.result, reminders: reminders.result, domains: domains.result },
+    { status: ok ? 200 : 500 },
+  )
 }
 
 async function step<T>(name: string, run: () => Promise<T>): Promise<{ ok: true; result: T } | { ok: false; result: null }> {

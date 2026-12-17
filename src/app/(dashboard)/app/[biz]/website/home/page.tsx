@@ -1,12 +1,10 @@
-import { notFound } from 'next/navigation'
-import { getBusinessContext } from '@/lib/auth/access'
+import { getFeatureContext } from '@/lib/auth/access'
 import { getCatalogView } from '@/lib/catalog/data'
 import { HomeEditor } from './HomeEditor'
 
 export default async function HomePage({ params }: PageProps<'/app/[biz]/website/home'>) {
   const { biz } = await params
-  const { business, can } = await getBusinessContext(biz, '/website/home')
-  if (!can('website:write')) notFound()
+  const { business } = await getFeatureContext(biz, '/website/home', 'website')
   const { bookable, orderable } = await getCatalogView(business)
   const { hero, cta, orderLinks } = business.site
   return (

@@ -4,7 +4,7 @@ import { tenantUrl } from '@/lib/brand'
 import type { Client } from '@/lib/clients'
 
 const CLIENT_COLUMNS =
-  'slug, name, owner_name, owner_emails, owner_phone, custom_domain, subscription_status, subscription_tier, monthly_price_cents, stripe_setup_fee_paid, lead_status, notes, created_at'
+  'slug, name, owner_name, owner_emails, owner_phone, custom_domain, subscription_status, subscription_tier, monthly_price_cents, stripe_setup_fee_paid, lead_status, notes, created_at, status, plan, vertical, member_count, staff_count, booking_count'
 
 /**
  * Every business, newest first, from inscrivo.client_overview: public.businesses joined to the

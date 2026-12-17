@@ -1,7 +1,5 @@
-import { notFound } from 'next/navigation'
-import { getBusinessContext } from '@/lib/auth/access'
-import { ORDER_FILTERS, countPendingBookings, getBookingOffers, listOrders, ordersForDay, type OrderFilter } from '@/lib/booking/dashboard'
-import { meetsNeed } from '@/lib/booking/offers'
+import { getFeatureContext } from '@/lib/auth/access'
+import { ORDER_FILTERS, countPendingBookings, listOrders, ordersForDay, type OrderFilter } from '@/lib/booking/dashboard'
 import { buildPrepSheet } from '@/lib/booking/prep'
 import { getMessages } from '@/lib/i18n/server'
 import { isLocalDate, localDateOf } from '@/lib/time'
@@ -18,8 +16,7 @@ const TABS: OrdersTab[] = ['list', 'prep']
 export default async function OrdersPage({ params, searchParams }: PageProps<'/app/[biz]/orders'>) {
   const { biz } = await params
   const sp = await searchParams
-  const { business, db, can, role } = await getBusinessContext(biz, '/orders')
-  if (!can('bookings:read') || !business.entitlements.booking || !meetsNeed('orders', await getBookingOffers(db, business.id))) notFound()
+  const { business, db, role } = await getFeatureContext(biz, '/orders', 'orders')
   const m = await getMessages()
 
   const tab = TABS.find((t) => t === sp.tab) ?? 'list'

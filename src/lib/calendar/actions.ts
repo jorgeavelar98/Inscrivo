@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { requireBusinessAccess } from '@/lib/auth/access'
 import { ActionError, parseInput, runAction } from '@/lib/actions'
 import { actorOf, recordActivity } from '@/lib/activity'
+import { getBookingOffers } from '@/lib/booking/dashboard'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { generateToken, hashToken } from '@/lib/tokens'
 import { feedUrl } from './data'
@@ -22,11 +23,15 @@ const scopeInput = z.object({ businessId: z.string().uuid(), staffId: z.string()
 export async function createFeed(raw: unknown) {
   return runAction<{ url: string }>(async () => {
     const { businessId, staffId } = parseInput(scopeInput, raw)
-    const ctx = await requireBusinessAccess(businessId, 'settings:write')
+    const ctx = await requireBusinessAccess(businessId, { feature: 'calendarFeeds' })
     const admin = createAdminClient()
     if (staffId) {
       const { data: staff } = await ctx.db.from('staff').select('id').eq('id', staffId).eq('business_id', businessId).eq('is_active', true).maybeSingle()
       if (!staff) throw new ActionError('not_found')
+      // Per-staff feeds only make sense once the business takes appointments (see calendarStaffFeedsAllowed):
+      // a food- or quote-only business has nothing staff-scoped to subscribe to.
+      const offers = await getBookingOffers(ctx.db, businessId)
+      if (!offers.appointments) throw new ActionError('not_available')
     }
     const token = generateToken()
     // One live feed per scope (calendar_feeds_one_live_idx): the old URL stops as the new one starts.
@@ -52,7 +57,7 @@ const offInput = z.object({ businessId: z.string().uuid(), feedId: z.string().uu
 export async function turnOffFeed(raw: unknown) {
   return runAction(async () => {
     const { businessId, feedId } = parseInput(offInput, raw)
-    const ctx = await requireBusinessAccess(businessId, 'settings:write')
+    const ctx = await requireBusinessAccess(businessId, { feature: 'calendarFeeds' })
     const { data, error } = await createAdminClient()
       .from('calendar_feeds')
       .update({ revoked_at: new Date().toISOString() })

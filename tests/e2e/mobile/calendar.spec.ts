@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { adminClient } from '../../db/local'
-import { APP, NAILS, NAILS_ID, expectNoHorizontalScroll, openDialog } from '../helpers'
+import { APP, BAKERY, BAKERY_ID, NAILS, NAILS_ID, expectNoHorizontalScroll, openDialog } from '../helpers'
 
 /**
  * Settings → Calendar on a phone: get the business's feed link, see it work, get a new one (the
@@ -48,5 +48,24 @@ test('the owner gets a calendar link, renews it and turns it off', async ({ page
     expect((await page.request.get(second)).status()).toBe(404)
   } finally {
     await admin.from('calendar_feeds').delete().eq('business_id', NAILS_ID).gte('created_at', startedAt)
+  }
+})
+
+/**
+ * Test Bakery takes preorders only. Its one staff row (the owner, from onboarding) offers no
+ * appointments, so its per-staff feed shouldn't appear at all: only "All bookings" does.
+ */
+test('a preorder-only business offers no per-staff calendar feed', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'phone-390', 'one business feed: one project')
+  const admin = adminClient()
+  const { data: staff, error } = await admin.from('staff').insert({ business_id: BAKERY_ID, name: 'Test Bakery' }).select('id').single()
+  if (error) throw error
+  try {
+    await page.goto(`${APP}/${BAKERY}/settings/calendar`)
+    await expect(page.getByRole('listitem').filter({ hasText: 'All bookings' })).toBeVisible()
+    await expect(page.getByRole('listitem').filter({ hasText: 'Test Bakery' })).toHaveCount(0)
+    await expectNoHorizontalScroll(page)
+  } finally {
+    await admin.from('staff').delete().eq('id', staff.id)
   }
 })

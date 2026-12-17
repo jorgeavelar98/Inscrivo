@@ -1,7 +1,4 @@
-import { notFound } from 'next/navigation'
-import { getBusinessContext } from '@/lib/auth/access'
-import { getBookingOffers } from '@/lib/booking/dashboard'
-import { meetsNeed } from '@/lib/booking/offers'
+import { getFeatureContext } from '@/lib/auth/access'
 import { getMessages } from '@/lib/i18n/server'
 import { getStripe } from '@/lib/payments/stripe'
 import { HISTORY_FILTERS, listPaymentHistory, type HistoryFilter } from '@/lib/payments/history'
@@ -15,8 +12,7 @@ export async function generateMetadata() {
 
 export default async function PaymentHistoryPage({ params, searchParams }: PageProps<'/app/[biz]/payments/history'>) {
   const [{ biz }, query] = await Promise.all([params, searchParams])
-  const { business, db, can } = await getBusinessContext(biz, '/payments/history')
-  if (!can('payments:manage') || !business.entitlements.deposits || !meetsNeed('bookingRules', await getBookingOffers(db, business.id))) notFound()
+  const { business, db } = await getFeatureContext(biz, '/payments/history', 'payments')
   const m = await getMessages()
   const handle = getStripe()
   if (!handle) return <Alert tone="warning">{m.payments.notConfigured}</Alert>

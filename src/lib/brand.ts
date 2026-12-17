@@ -19,6 +19,8 @@ export const PLATFORM = {
   appHost: `app.${rootDomain}`,
   /** Domains that only exist to redirect here */
   legacyHosts: ['preordy.com', 'www.preordy.com'],
+  /** The hosting provider's own domains (every project is reachable there): never an owner's to bring */
+  hostingDomains: ['vercel.app'],
   email: {
     from: process.env.EMAIL_FROM ?? 'Inscrivo <bookings@inscrivo.com>',
     support: process.env.SUPPORT_EMAIL ?? 'hello@inscrivo.com',
@@ -26,6 +28,9 @@ export const PLATFORM = {
   /** Shown on free-tier tenant sites (removable with the removeBadge entitlement) */
   badge: { label: 'Powered by Inscrivo' },
 } as const
+
+/** What `isPlatformHostname` (src/lib/domains/model.ts) asks about: every hostname that is the platform's, not an owner's. */
+export const PLATFORM_HOSTS = { rootDomain: PLATFORM.rootDomain, legacyHosts: PLATFORM.legacyHosts, hostingDomains: PLATFORM.hostingDomains }
 
 export function marketingUrl(path = '/'): string {
   return `${protocol}://${rootDomain}${path}`

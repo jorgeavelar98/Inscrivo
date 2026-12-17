@@ -12,6 +12,28 @@ test('the Website tabs show the live preview beside the editor', async ({ page }
   expect(box.x).toBeGreaterThan(page.viewportSize()!.width / 2)
 })
 
+test('Domains has no live preview, even on desktop', async ({ page }) => {
+  await page.goto(`${APP}/${NAILS}/website/domains`)
+  await expect(page.locator('iframe')).toHaveCount(0)
+})
+
+test('the live preview follows the tab on client navigation, not only on a full load', async ({ page }) => {
+  const frame = page.locator('iframe[src="/_preview"]')
+  const tabs = page.getByRole('navigation', { name: 'Website' })
+  // Opened on an editor tab: the preview is there, and goes when Domains is tapped
+  await page.goto(`${APP}/${NAILS}/website/home`)
+  await expect(frame).toBeVisible()
+  await tabs.getByRole('link', { name: 'Domains' }).click()
+  await expect(page).toHaveURL(/\/website\/domains/)
+  await expect(frame).toHaveCount(0)
+  // And the other way round: opened on Domains, the preview appears when an editor tab is tapped
+  await page.goto(`${APP}/${NAILS}/website/domains`)
+  await expect(frame).toHaveCount(0)
+  await tabs.getByRole('link', { name: 'Content' }).click()
+  await expect(page).toHaveURL(/\/website\/content/)
+  await expect(frame).toBeVisible()
+})
+
 test('desktop keeps the sidebar and has no bottom tab bar', async ({ page }) => {
   await page.goto(`${APP}/${NAILS}/bookings`)
   await expect(page.locator('aside').getByRole('link', { name: 'Bookings' })).toBeVisible()

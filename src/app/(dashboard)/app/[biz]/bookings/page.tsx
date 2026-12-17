@@ -1,7 +1,4 @@
-import { notFound } from 'next/navigation'
-import { getBusinessContext } from '@/lib/auth/access'
-import { getBookingOffers } from '@/lib/booking/dashboard'
-import { meetsNeed } from '@/lib/booking/offers'
+import { getFeatureContext } from '@/lib/auth/access'
 import { getMessages } from '@/lib/i18n/server'
 import { addDays, isLocalDate, localDateOf } from '@/lib/time'
 import { LIST_FILTERS, bookingsBetween, calendarSetup, countPendingBookings, listBookings, weekStart, type ListFilter } from '@/lib/booking/dashboard'
@@ -18,8 +15,7 @@ const VIEWS: BookingsViewKind[] = ['list', 'day', 'week']
 export default async function BookingsPage({ params, searchParams }: PageProps<'/app/[biz]/bookings'>) {
   const { biz } = await params
   const sp = await searchParams
-  const { business, db, can, role } = await getBusinessContext(biz, '/bookings')
-  if (!can('bookings:read') || !business.entitlements.booking || !meetsNeed('bookings', await getBookingOffers(db, business.id))) notFound()
+  const { business, db, role } = await getFeatureContext(biz, '/bookings', 'bookings')
   const m = await getMessages()
 
   const view = VIEWS.find((v) => v === sp.view) ?? 'list'

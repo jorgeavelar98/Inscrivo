@@ -5,6 +5,9 @@
 import { execSync } from 'node:child_process'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '@/lib/db/types'
+import type { Entitlements } from '@/lib/entitlements'
+import { FEATURES, featureAllowed, featureGranted, featureNeedsOffers, type Feature } from '@/lib/features'
+import type { Permission, Role } from '@/lib/rbac'
 
 let cached: Record<string, string> | null = null
 
@@ -82,3 +85,56 @@ export async function changeBookingSettings(businessId: string, change: (setting
 
 /** Card deposits turned on or off (booking_settings.payments.card) */
 export const cardDeposits = (on: boolean) => (settings: Settings): Settings => ({ ...settings, payments: { ...((settings.payments ?? {}) as Settings), card: on } })
+
+/**
+ * The real `allowsFor` in src/lib/auth/access.ts, for tests that stub `requireBusinessAccess` /
+ * `getBusinessContext` (so one copy of the rule can't drift from the production one, or from the
+ * other mock). `can` should already be keyed to the stubbed role.
+ */
+export function mockAllows(role: Role, entitlements: Entitlements, db: SupabaseClient<Database>, businessId: string): (feature: Feature, permission?: Permission) => Promise<boolean> {
+  let offers: ReturnType<typeof import('@/lib/booking/dashboard').getBookingOffers> | null = null
+  return async (feature, permission) => {
+    const base = { role, entitlements }
+    if (!featureGranted(feature, base, permission)) return false
+    if (!featureNeedsOffers(feature)) return true
+    // Imported dynamically: it carries `server-only`, and this file is also imported by Playwright
+    // e2e specs (for adminClient/SEED), which must never load it even transitively.
+    offers ??= import('@/lib/booking/dashboard').then(({ getBookingOffers }) => getBookingOffers(db, businessId))
+    return featureAllowed(feature, { ...base, offers: await offers }, permission)
+  }
+}
+
+/**
+ * A stand-in for `requireBusinessAccess` (there is no request to sign in through): the same two
+ * checks as the real one, for a permission gate and a `{ feature }` gate alike, so every DB test
+ * that stubs it behaves like production and none keeps its own copy. `business` builds the
+ * business object an action reads (its entitlements decide `allows`).
+ */
+export function mockRequireAccess(o: {
+  role: () => Role
+  userId: () => string
+  business: (businessId: string, db: SupabaseClient<Database>) => Promise<{ entitlements: Entitlements }>
+}) {
+  return async (businessId: string, gate: Permission | { feature: Feature; permission?: Permission }) => {
+    const { ActionError } = await import('@/lib/actions')
+    const { hasPermission } = await import('@/lib/rbac')
+    const role = o.role()
+    const can = (p: Permission) => hasPermission(role, p)
+    const permission = typeof gate === 'string' ? gate : (gate.permission ?? FEATURES[gate.feature].permission)
+    if (permission && !can(permission)) throw new ActionError('forbidden')
+    const db = adminClient()
+    const business = await o.business(businessId, db)
+    const allows = mockAllows(role, business.entitlements, db, businessId)
+    if (typeof gate !== 'string' && !(await allows(gate.feature, gate.permission))) throw new ActionError('not_available')
+    return { user: { id: o.userId(), email: SEED.ownerEmail }, business, role, via: 'member' as const, db, can, allows }
+  }
+}
+
+/** The entitlements of a business row, for a `mockRequireAccess` `business` that reads some columns of it. */
+export async function businessWith<C extends string>(db: SupabaseClient<Database>, businessId: string, columns: C) {
+  const { getEntitlements } = await import('@/lib/entitlements')
+  const { data, error } = await db.from('businesses').select(`plan, entitlements, ${columns}`).eq('id', businessId).single()
+  if (error) throw error
+  const row = data as unknown as { plan: string; entitlements: unknown } & Record<string, unknown>
+  return { ...row, id: businessId, entitlements: getEntitlements(row.plan, row.entitlements) } as { id: string; entitlements: Entitlements } & Record<string, unknown>
+}

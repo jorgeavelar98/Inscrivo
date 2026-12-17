@@ -70,7 +70,7 @@ isOneToOne: false
           Views: {
             "client_overview": {
                   Row: {
-                    "created_at": string,"custom_domain": string | null,"id": string,"lead_status": string | null,"monthly_price_cents": number | null,"name": string,"notes": string | null,"owner_emails": (string)[] | null,"owner_name": string | null,"owner_phone": string | null,"slug": string,"stripe_setup_fee_paid": boolean | null,"subscription_status": string | null,"subscription_tier": string | null
+                    "booking_count": number | null,"created_at": string,"custom_domain": string | null,"entitlements": NonNullable<Json>,"id": string,"lead_status": string | null,"member_count": number | null,"monthly_price_cents": number | null,"name": string,"notes": string | null,"owner_emails": (string)[] | null,"owner_name": string | null,"owner_phone": string | null,"plan": string,"slug": string,"staff_count": number | null,"status": string,"stripe_setup_fee_paid": boolean | null,"subscription_status": string | null,"subscription_tier": string | null,"vertical": string
                   }
                   ComputedFields: never
                   Relationships: [
@@ -378,14 +378,14 @@ isOneToOne: false
                   ]
                 },"domains": {
                   Row: {
-                    "business_id": string,"created_at": string,"hostname": string,"id": string,"is_primary": boolean,"kind": string,"updated_at": string,"verification": NonNullable<Json>,"verified_at": string | null
+                    "apex_name": string | null,"business_id": string,"check_attempts": number,"checked_at": string | null,"checks_started_at": string,"claimed_until": string | null,"created_at": string,"hostname": string,"id": string,"is_primary": boolean,"kind": string,"misconfigured": boolean | null,"next_check_at": string | null,"removed_at": string | null,"updated_at": string,"vercel_added_at": string | null,"verification": NonNullable<Json>,"verified_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "business_id": string,"created_at"?: string,"hostname": string,"id"?: string,"is_primary"?: boolean,"kind"?: string,"updated_at"?: string,"verification"?: NonNullable<Json>,"verified_at"?: string | null
+                    "apex_name"?: string | null,"business_id": string,"check_attempts"?: number,"checked_at"?: string | null,"checks_started_at"?: string,"claimed_until"?: string | null,"created_at"?: string,"hostname": string,"id"?: string,"is_primary"?: boolean,"kind"?: string,"misconfigured"?: boolean | null,"next_check_at"?: string | null,"removed_at"?: string | null,"updated_at"?: string,"vercel_added_at"?: string | null,"verification"?: NonNullable<Json>,"verified_at"?: string | null
                   }
                   Update: {
-                    "business_id"?: string,"created_at"?: string,"hostname"?: string,"id"?: string,"is_primary"?: boolean,"kind"?: string,"updated_at"?: string,"verification"?: NonNullable<Json>,"verified_at"?: string | null
+                    "apex_name"?: string | null,"business_id"?: string,"check_attempts"?: number,"checked_at"?: string | null,"checks_started_at"?: string,"claimed_until"?: string | null,"created_at"?: string,"hostname"?: string,"id"?: string,"is_primary"?: boolean,"kind"?: string,"misconfigured"?: boolean | null,"next_check_at"?: string | null,"removed_at"?: string | null,"updated_at"?: string,"vercel_added_at"?: string | null,"verification"?: NonNullable<Json>,"verified_at"?: string | null
                   }
                   Relationships: [
                     {
@@ -767,6 +767,11 @@ isOneToOne: false
                            },
 "finish_stripe_event":
 { Args: { "p_error"?: string,"p_id": string,"p_max_attempts"?: number,"p_retry_at"?: string }; Returns: undefined
+                           },
+"missing_subdomains":
+{ Args: { "p_limit": number,"p_root": string }; Returns: {
+              "business_id": string,"hostname": string
+            }[]
                            },
 "record_card_payment":
 { Args: { "p": Json }; Returns: Json

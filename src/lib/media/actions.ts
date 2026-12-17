@@ -22,7 +22,7 @@ const uploadSchema = z.object({
 export async function createMediaUpload(input: unknown) {
   return runAction(async () => {
     const { businessId, folder, contentType } = parseInput(uploadSchema, input)
-    const ctx = await requireBusinessAccess(businessId, MEDIA_FOLDERS[folder])
+    const ctx = await requireBusinessAccess(businessId, { feature: MEDIA_FOLDERS[folder] })
     const path = newMediaPath(businessId, folder, contentType)
     const { data, error } = await ctx.db.storage.from(MEDIA_BUCKET).createSignedUploadUrl(path)
     if (error || !data) throw new Error(`signed upload: ${error?.message ?? 'no data'}`)

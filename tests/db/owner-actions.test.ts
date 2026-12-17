@@ -79,17 +79,14 @@ const handle = { stripe: stripe as unknown as Stripe, config: { livemode: false,
 vi.mock('@/lib/payments/stripe', async (original) => ({ ...(await original<object>()), getStripe: () => handle, stripeMode: () => false }))
 
 vi.mock('@/lib/auth/access', async () => {
-  const { ActionError } = await import('@/lib/actions')
-  const { hasPermission } = await import('@/lib/rbac')
   const { loadBookableBusiness } = await import('@/lib/booking/public')
-  const { adminClient: local } = await import('./local')
+  const { mockRequireAccess } = await import('./local')
   return {
-    requireBusinessAccess: async (businessId: string, permission: Parameters<typeof hasPermission>[1]) => {
-      const can = (p: Parameters<typeof hasPermission>[1]) => hasPermission(mocks.role, p)
-      if (!can(permission)) throw new ActionError('forbidden')
-      const business = await loadBookableBusiness(businessId)
-      return { user: { id: ownerId, email: SEED.ownerEmail }, business, role: mocks.role, via: 'member', db: local(), can }
-    },
+    requireBusinessAccess: mockRequireAccess({
+      role: () => mocks.role,
+      userId: () => ownerId,
+      business: async (id) => (await loadBookableBusiness(id))!,
+    }),
   }
 })
 

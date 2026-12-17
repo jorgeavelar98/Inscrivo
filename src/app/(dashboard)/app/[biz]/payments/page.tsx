@@ -1,7 +1,4 @@
-import { notFound } from 'next/navigation'
-import { getBusinessContext } from '@/lib/auth/access'
-import { getBookingOffers } from '@/lib/booking/dashboard'
-import { meetsNeed } from '@/lib/booking/offers'
+import { getFeatureContext } from '@/lib/auth/access'
 import { getMessages } from '@/lib/i18n/server'
 import { getStripe, stripeErrorSummary } from '@/lib/payments/stripe'
 import { getStripeAccount, needsSync, syncAccount } from '@/lib/payments/accounts'
@@ -15,9 +12,7 @@ export async function generateMetadata() {
 
 export default async function PaymentsPage({ params, searchParams }: PageProps<'/app/[biz]/payments'>) {
   const [{ biz }, query] = await Promise.all([params, searchParams])
-  const { business, db, can, via } = await getBusinessContext(biz, '/payments')
-  const offers = await getBookingOffers(db, business.id)
-  if (!can('payments:manage') || !business.entitlements.deposits || !meetsNeed('bookingRules', offers)) notFound()
+  const { business, db, via } = await getFeatureContext(biz, '/payments', 'payments')
   const m = await getMessages()
 
   const handle = getStripe()

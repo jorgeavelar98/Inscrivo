@@ -12,6 +12,7 @@ const pages = [
   `${NAILS}/website/home`,
   `${NAILS}/website/content`,
   `${NAILS}/website/about`,
+  `${NAILS}/website/domains`,
   `${NAILS}/settings/booking`,
   `${NAILS}/settings/team`,
   `${NAILS}/settings/calendar`,

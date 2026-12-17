@@ -11,6 +11,7 @@ import { OPS_LOGIN_PATH } from '@/lib/operator-access'
 const OPERATOR_SECTIONS: ShellSection[] = [
   { href: '/ops', label: 'Clients', icon: 'users', exact: true },
   { href: '/ops/leads', label: 'Leads', icon: 'target' },
+  { href: '/ops/onboard', label: 'Onboard', icon: 'sparkles' },
 ]
 
 const signOutToLogin = signOut.bind(null, OPS_LOGIN_PATH)

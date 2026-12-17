@@ -1,7 +1,10 @@
-import type { Business } from '@/lib/businesses/model'
-import type { Permission } from '@/lib/rbac'
+import type { BookingOffers } from '@/lib/booking/offers'
 
-/** Settings → Calendar, in the tabs and on the page alike: owners and admins of a business that takes bookings */
-export function calendarFeedsAllowed(business: Pick<Business, 'entitlements'>, can: (p: Permission) => boolean): boolean {
-  return business.entitlements.booking && can('settings:write')
+/**
+ * Per-staff feeds only make sense once a business takes appointments: a food-only or quote-only
+ * business has one staff row (the owner, from onboarding) with nothing of its own to subscribe
+ * to, so its feed just repeats "All bookings" under the business's own name.
+ */
+export function calendarStaffFeedsAllowed(offers: Pick<BookingOffers, 'appointments'>): boolean {
+  return offers.appointments
 }

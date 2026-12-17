@@ -13,6 +13,8 @@ import { ActionError } from '@/lib/actions'
 import { isOperator } from '@/lib/operator-auth'
 import { actorOf, recordActivity } from '@/lib/activity'
 import type { AccessVia } from '@/lib/team/rules'
+import { getBookingOffers } from '@/lib/booking/dashboard'
+import { FEATURES, featureAllowed, featureGranted, featureNeedsOffers, type Feature } from '@/lib/features'
 import { getUser, requireUser } from './session'
 
 export type { AccessVia } from '@/lib/team/rules'
@@ -67,6 +69,31 @@ export interface BusinessContext {
    */
   db: Db
   can: (permission: Permission) => boolean
+  /**
+   * The full check for a gated dashboard feature (permission, entitlement, and what the business
+   * offers; see src/lib/features.ts). Booking offers are fetched at most once per context, and
+   * only for a feature that declares one, so a page that names no feature costs nothing extra.
+   * `permission` stands in for the feature's own, for an action whose permission varies.
+   */
+  allows: (feature: Feature, permission?: Permission) => Promise<boolean>
+}
+
+/**
+ * Builds `allows` once resolution knows the role and business; shared by both entry points below.
+ * The check itself is `featureGranted` / `featureAllowed` (src/lib/features.ts), the one place
+ * permission, entitlement and what the business offers are decided, so the nav, pages and actions
+ * can't drift. Only the offers query is lazy: a feature that fails its permission or entitlement,
+ * or declares no `needs` (settings, catalog, hours…), never pays for it.
+ */
+function allowsFor(role: Role, business: Business, db: Db): BusinessContext['allows'] {
+  let offers: ReturnType<typeof getBookingOffers> | null = null
+  return async (feature, permission) => {
+    const base = { role, entitlements: business.entitlements }
+    if (!featureGranted(feature, base, permission)) return false
+    if (!featureNeedsOffers(feature)) return true
+    offers ??= getBookingOffers(db, business.id)
+    return featureAllowed(feature, { ...base, offers: await offers }, permission)
+  }
 }
 
 async function resolveAccess(userId: string, businessId: string): Promise<{ role: Role; via: AccessVia } | null> {
@@ -104,15 +131,46 @@ export const getBusinessContext = cache(async (slug: string, path = ''): Promise
   const access = await resolveAccess(user.id, row.id)
   if (!access) notFound()
   const { role, via } = access
-  return { user, business: toBusiness(row), role, via, db: await clientFor(via), can: (p) => hasPermission(role, p) }
+  const business = toBusiness(row)
+  const db = await clientFor(via)
+  return { user, business, role, via, db, can: (p) => hasPermission(role, p), allows: allowsFor(role, business, db) }
 })
 
 /**
- * For server actions: the caller must be an active member of `businessId` with `permission`, or a
- * platform operator. Operator actions are written to the business's activity log. Throws
- * ActionError so runAction() turns it into a result.
+ * What an action requires of the caller: one permission, or a whole gated feature
+ * (src/lib/features.ts), with `permission` replacing the feature's own for an action whose
+ * permission varies (confirm vs cancel).
  */
-export async function requireBusinessAccess(businessId: string, permission?: Permission): Promise<BusinessContext> {
+export type AccessGate = Permission | { feature: Feature; permission?: Permission }
+
+/**
+ * For dashboard pages that belong to a gated feature: `getBusinessContext`, then a 404 unless the
+ * feature is allowed (permission, entitlement, and what the business offers). The page names the
+ * feature once instead of repeating the check, the same way an action does with `{ feature }`.
+ */
+export async function getFeatureContext(slug: string, path: string, feature: Feature): Promise<BusinessContext> {
+  const ctx = await getBusinessContext(slug, path)
+  if (!(await ctx.allows(feature))) notFound()
+  return ctx
+}
+
+/**
+ * Which of `features` the caller may use: what a tabbed section's layout passes to its tab bar
+ * (`GatedSectionTabs`), so the tabs, their pages and their actions all ask `ctx.allows`.
+ */
+export async function allowedFeatures(ctx: Pick<BusinessContext, 'allows'>, features: readonly Feature[]): Promise<Feature[]> {
+  const flags = await Promise.all(features.map((f) => ctx.allows(f)))
+  return features.filter((_, i) => flags[i])
+}
+
+/**
+ * For server actions: the caller must be an active member of `businessId` who passes `gate`, or a
+ * platform operator. The gate is required, so an action can't forget it: a permission, or
+ * `{ feature }` for a gated feature (permission, then entitlement and offers: `forbidden` for the
+ * first, `not_available` for the rest). Every operator call is written to the business's activity
+ * log, whichever gate it passed. Throws ActionError so runAction() turns it into a result.
+ */
+export async function requireBusinessAccess(businessId: string, gate: AccessGate): Promise<BusinessContext> {
   // In parallel: the business row is only used once access is confirmed below
   const [user, { data: row }] = await Promise.all([
     getUser(),
@@ -122,9 +180,18 @@ export async function requireBusinessAccess(businessId: string, permission?: Per
   const access = await resolveAccess(user.id, businessId)
   if (!access) throw new ActionError('forbidden')
   const { role, via } = access
-  if (permission && !hasPermission(role, permission)) throw new ActionError('forbidden')
   if (!row) throw new ActionError('not_found')
-  const ctx: BusinessContext = { user, business: toBusiness(row), role, via, db: await clientFor(via), can: (p) => hasPermission(role, p) }
-  if (via === 'operator' && permission) await recordActivity(businessId, actorOf(ctx), 'operator.access', { permission })
+  const business = toBusiness(row)
+  const db = await clientFor(via)
+  const ctx: BusinessContext = { user, business, role, via, db, can: (p) => hasPermission(role, p), allows: allowsFor(role, business, db) }
+  if (typeof gate === 'string') {
+    if (!ctx.can(gate)) throw new ActionError('forbidden')
+  } else {
+    // The permission first (`forbidden`), then the entitlement and what the business offers (`not_available`)
+    const permission = gate.permission ?? FEATURES[gate.feature].permission
+    if (permission && !ctx.can(permission)) throw new ActionError('forbidden')
+    if (!(await ctx.allows(gate.feature, gate.permission))) throw new ActionError('not_available')
+  }
+  if (via === 'operator') await recordActivity(businessId, actorOf(ctx), 'operator.access', typeof gate === 'string' ? { permission: gate } : { feature: gate.feature })
   return ctx
 }

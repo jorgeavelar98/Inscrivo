@@ -15,15 +15,13 @@ vi.mock('@/lib/supabase/admin', async () => {
   return { createAdminClient: () => local() }
 })
 vi.mock('@/lib/auth/access', async () => {
-  const { ActionError } = await import('@/lib/actions')
-  const { hasPermission } = await import('@/lib/rbac')
-  const { adminClient: local } = await import('./local')
+  const { mockRequireAccess, businessWith } = await import('./local')
   return {
-    requireBusinessAccess: async (_businessId: string, permission: Parameters<typeof hasPermission>[1]) => {
-      const can = (p: Parameters<typeof hasPermission>[1]) => hasPermission(mocks.role, p)
-      if (!can(permission)) throw new ActionError('forbidden')
-      return { user: { id: ownerId, email: SEED.ownerEmail }, role: mocks.role, via: 'member', db: local(), can }
-    },
+    requireBusinessAccess: mockRequireAccess({
+      role: () => mocks.role,
+      userId: () => ownerId,
+      business: (id, db) => businessWith(db, id, 'slug'),
+    }),
   }
 })
 vi.mock('@/lib/activity', async (original) => ({ ...(await original<object>()), recordActivity: async () => {} }))
@@ -39,6 +37,9 @@ let staffId = ''
 let otherStaffId = ''
 let customerId = ''
 const EMAIL = `feeds.test.${Date.now()}@example.com`
+// Test Bakery (preorders only, no appointment service): the business a staff feed shouldn't offer
+const BAKERY_ID = '44444444-4444-4444-8444-444444444444'
+let bakeryStaffId = ''
 
 async function book(startIso: string, status: string, staff: string) {
   const start = new Date(startIso)
@@ -79,12 +80,17 @@ beforeAll(async () => {
   const { data: c, error } = await admin.from('customers').insert({ business_id: SEED.businessId, name: 'Fiona Feed', email: EMAIL, phone: '+15550104477' }).select('id').single()
   if (error) throw error
   customerId = c.id
+  const { data: bakeryStaff, error: bakeryStaffError } = await admin.from('staff').insert({ business_id: BAKERY_ID, name: 'Test Bakery' }).select('id').single()
+  if (bakeryStaffError) throw bakeryStaffError
+  bakeryStaffId = bakeryStaff.id
 })
 
 afterAll(async () => {
   if (bookings.length) await admin.from('bookings').delete().in('id', bookings)
   await admin.from('calendar_feeds').delete().eq('business_id', SEED.businessId).gte('created_at', startedAt)
+  await admin.from('calendar_feeds').delete().eq('business_id', BAKERY_ID).gte('created_at', startedAt)
   await admin.from('staff').delete().eq('id', otherStaffId)
+  await admin.from('staff').delete().eq('id', bakeryStaffId)
   await admin.from('customers').delete().eq('id', customerId)
 })
 
@@ -153,6 +159,12 @@ describe('calendar feeds', () => {
     } finally {
       await admin.from('staff').update({ is_active: true }).eq('id', otherStaffId)
     }
+  })
+
+  it('refuses a staff feed for a business that takes no appointments (preorders only)', async () => {
+    expect(await createFeed({ businessId: BAKERY_ID, staffId: bakeryStaffId })).toMatchObject({ ok: false, error: 'not_available' })
+    // The business-wide feed still works
+    expect((await createFeed({ businessId: BAKERY_ID, staffId: null })).ok).toBe(true)
   })
 
   it('marks when a calendar last fetched it, at most hourly', async () => {

@@ -10,7 +10,7 @@ import { mediaUrl } from '@/lib/media'
 import { OPS_HOME } from '@/lib/operator-access'
 import { hasPermission } from '@/lib/rbac'
 import { countPendingBookings, getBookingOffers } from '@/lib/booking/dashboard'
-import { meetsNeed } from '@/lib/booking/offers'
+import { featureAllowed } from '@/lib/features'
 
 /**
  * Draw under the iPhone's rounded corners and home indicator, so the bottom tab bar sits flush
@@ -45,12 +45,7 @@ export default async function BusinessLayout({ children, params }: LayoutProps<'
     readsBookings ? countPendingBookings(db, business.id, 'preorder') : 0,
     getSiteUrl(business.slug),
   ])
-  const allowedPaths = DASHBOARD_NAV.filter(
-    (e) =>
-      (!e.permission || hasPermission(role, e.permission)) &&
-      (!e.entitlement || business.entitlements[e.entitlement]) &&
-      meetsNeed(e.needs, offers),
-  ).map((e) => e.path)
+  const allowedPaths = DASHBOARD_NAV.filter((e) => !e.feature || featureAllowed(e.feature, { role, entitlements: business.entitlements, offers })).map((e) => e.path)
   const pendingBookings = allowedPaths.includes('/bookings') ? appointmentsPending : 0
   const pendingOrders = allowedPaths.includes('/orders') ? preordersPending : 0
   const current = { slug: business.slug, name: business.name, logoUrl: mediaUrl(business.brand.logo), color: business.brand.palette.primary }

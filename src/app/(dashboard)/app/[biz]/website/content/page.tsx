@@ -1,11 +1,9 @@
-import { notFound } from 'next/navigation'
-import { getBusinessContext } from '@/lib/auth/access'
+import { getFeatureContext } from '@/lib/auth/access'
 import { ContentForm } from './ContentForm'
 
 export default async function ContentPage({ params }: PageProps<'/app/[biz]/website/content'>) {
   const { biz } = await params
-  const { business, can } = await getBusinessContext(biz, '/website/content')
-  if (!can('website:write')) notFound()
+  const { business } = await getFeatureContext(biz, '/website/content', 'website')
   return (
     <ContentForm
       businessId={business.id}

@@ -17,7 +17,7 @@ const saveWindowsSchema = z.object({ businessId: z.string().uuid(), windows: win
 export async function savePickupWindows(input: unknown) {
   return runAction(async () => {
     const { businessId, windows } = parseInput(saveWindowsSchema, input)
-    const ctx = await requireBusinessAccess(businessId, 'hours:write')
+    const ctx = await requireBusinessAccess(businessId, { feature: 'pickup' })
     const stored = await ctx.db.from('pickup_windows').select('id, weekday, start_time, end_time, capacity, is_active').eq('business_id', businessId)
     if (stored.error) throw new Error(`pickup windows: ${stored.error.message}`)
     const current: StoredWindow[] = stored.data.map((w) => ({ id: w.id, weekday: w.weekday, start: toWallTime(w.start_time), end: toWallTime(w.end_time), capacity: w.capacity, isActive: w.is_active }))
@@ -66,7 +66,7 @@ const saveRulesSchema = z.object({ businessId: z.string().uuid(), rules: pickupR
 export async function savePickupRules(input: unknown) {
   return runAction(async () => {
     const { businessId, rules } = parseInput(saveRulesSchema, input)
-    const ctx = await requireBusinessAccess(businessId, 'hours:write')
+    const ctx = await requireBusinessAccess(businessId, { feature: 'pickup' })
     const before = ctx.business.bookingSettings
     await updateBusiness(ctx, { booking_settings: { ...before, ...rules } })
     await recordActivity(businessId, actorOf(ctx), 'pickup.rules', {

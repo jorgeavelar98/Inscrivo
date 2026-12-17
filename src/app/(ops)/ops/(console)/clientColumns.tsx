@@ -5,11 +5,13 @@ import { Icon } from '@/components/ui/Icon'
 import { formatCurrency, formatDate, toExternalUrl } from '@/lib/format'
 import { appUrl } from '@/lib/brand'
 import {
+  BUSINESS_STATUS_TONES,
   CLIENT_LEAD_STATUSES,
   CLIENT_LEAD_STATUS_LABELS,
   CLIENT_LEAD_STATUS_TONES,
   subscriptionLabel,
   subscriptionTone,
+  type BusinessStatus,
   type Client,
   type ClientPatch,
 } from '@/lib/clients'
@@ -63,6 +65,31 @@ export const CLIENT_COLUMNS: Column<Client, ClientState>[] = [
         </>
       )
     },
+  },
+  {
+    key: 'platform',
+    header: 'Platform',
+    cell: (client) => (
+      <>
+        <Badge tone={BUSINESS_STATUS_TONES[client.status as BusinessStatus] ?? 'neutral'}>{client.status}</Badge>
+        <div className="mt-1 text-xs capitalize text-muted">
+          {client.vertical} · {client.plan}
+        </div>
+      </>
+    ),
+  },
+  {
+    key: 'usage',
+    header: 'Usage',
+    className: 'whitespace-nowrap text-xs text-muted tabular-nums',
+    cell: (client) => (
+      <>
+        <div>{client.booking_count} bookings</div>
+        <div>
+          {client.member_count} members · {client.staff_count} staff
+        </div>
+      </>
+    ),
   },
   {
     key: 'lifecycle',

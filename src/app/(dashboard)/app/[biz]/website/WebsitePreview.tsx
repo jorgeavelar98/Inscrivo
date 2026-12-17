@@ -5,8 +5,10 @@ import { brandCssVars } from '@/lib/branding/css'
 import { applySiteDraft, type PreviewMessage, type SiteDraft } from '@/lib/site/preview'
 import { useMessages } from '@/lib/i18n/provider'
 import { Icon } from '@/components/ui/Icon'
+import { useActiveTab } from '@/components/dashboard/SectionTabs'
 import { useMediaQuery } from '@/components/ui/useMediaQuery'
 import type { SiteData } from '@/components/site/pages'
+import { WEBSITE_TABS } from './tabs'
 
 type Message = PreviewMessage<SiteData>
 
@@ -30,16 +32,20 @@ const SIDE_BY_SIDE = '(min-width: 80rem)'
 /**
  * The Website tabs' frame: the open tab beside a phone showing the site with its unsaved edits.
  * Desktop only: on smaller screens the phone (and its iframe) isn't mounted at all, and a note
- * points to the Preview site button, which opens the real site.
+ * points to the Preview site button, which opens the real site. Only on the tabs that edit the
+ * site (WEBSITE_TABS `preview`): decided here, from the current or tapped URL, because the layout
+ * above doesn't re-render when a tab changes.
  */
 export function WebsitePreview({ site, children }: { site: SiteData; children: ReactNode }) {
   const m = useMessages()
+  const tab = useActiveTab(`/${site.business.slug}/website`, WEBSITE_TABS)
   const wide = useMediaQuery(SIDE_BY_SIDE)
   const [draft, setDraft] = useState<SiteDraft | null>(null)
   const [page, setPage] = useState('/')
   const api = useMemo(() => ({ setDraft, setPage }), [])
   const data = useMemo(() => ({ ...site, business: applySiteDraft(site.business, draft) }), [site, draft])
 
+  if (tab && !tab.preview) return <>{children}</>
   return (
     <PreviewContext.Provider value={api}>
       {/* CSS decides the note's visibility, so it doesn't flash on desktop before the query runs */}

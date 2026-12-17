@@ -4,8 +4,18 @@
  */
 import { z } from 'zod'
 
+/**
+ * What people type for a web address ("www.joesnails.com", "joesnails.com/menu") gets `https://`;
+ * anything that already names a scheme is left alone, so it is checked as typed (and refused when it
+ * isn't http or https). Exported for the places that read a website from outside the site editor.
+ */
+export function withProtocol(value: string): string {
+  const text = value.trim()
+  return /^[a-z][a-z0-9+.-]*:/i.test(text) || !/^[^\s/]+\.[^\s/]+/.test(text) ? text : `https://${text}`
+}
+
 /** Web links only: these become hrefs on the tenant site, so `javascript:` and other schemes are refused */
-const url = z.url({ protocol: /^https?$/ }).max(500)
+const url = z.preprocess((v) => (typeof v === 'string' ? withProtocol(v) : v), z.url({ protocol: /^https?$/ }).max(500))
 const optionalText = (max: number) => z.string().max(max).nullable().default(null)
 
 export const SOCIAL_PLATFORMS = ['instagram', 'facebook', 'tiktok', 'yelp', 'google', 'whatsapp', 'linktree', 'website'] as const
