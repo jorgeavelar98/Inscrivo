@@ -11,7 +11,7 @@ export default async function HomePage({ params }: PageProps<'/app/[biz]/website
     <HomeEditor
       businessId={business.id}
       initial={{ hero, cta, orderLinks }}
-      context={{ name: business.name, tagline: business.site.tagline, phone: business.contact.phone, entitlements: business.entitlements, vertical: business.vertical, bookable, orderable }}
+      context={{ name: business.name, tagline: business.site.tagline, phone: business.contact.phone, entitlements: business.grants, vertical: business.vertical, bookable, orderable }}
     />
   )
 }

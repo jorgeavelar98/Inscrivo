@@ -17,10 +17,11 @@ vi.mock('@/lib/supabase/admin', async () => {
 vi.mock('@/lib/email/send', () => ({ sendEmail: mocks.send }))
 // Whether the business takes cards is decided by Stripe and its account; here it is a switch
 vi.mock('@/lib/payments/deposit', () => ({
-  cardDepositsAvailable: async () => {
+  cardAcceptanceCached: async () => {
     // 'throws': reading the business's Stripe account fails (the database is briefly unreachable)
     if (mocks.cards === 'throws') throw new Error('stripe_accounts read failed')
-    return mocks.cards
+    // On: every purpose; off: the owner's switch is off (a hold still finishes)
+    return mocks.cards ? { hold: true, later: true } : { hold: true, later: false }
   },
 }))
 

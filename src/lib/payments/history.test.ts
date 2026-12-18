@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { historyLabel } from './history'
+import { historyLabel, toEntry } from './history'
 
 const deposit = { kind: 'deposit' as const, status: 'succeeded', amountCents: 2000, refundedCents: 0, disputeStatus: null, unappliedReason: null }
 
@@ -25,5 +25,17 @@ describe('historyLabel', () => {
     expect(historyLabel({ ...refund, status: 'pending' }).key).toBe('refund_pending')
     expect(historyLabel({ ...refund, status: 'failed' })).toEqual({ key: 'refund_failed', tone: 'danger' })
     expect(historyLabel({ ...refund, status: 'canceled' }).key).toBe('refund_failed')
+  })
+})
+
+describe('toEntry', () => {
+  const row = { id: 'p1', kind: 'deposit', status: 'succeeded', amount_cents: 2000, refunded_cents: 500, application_fee_cents: 100, application_fee_refunded_cents: 25, dispute_status: null, unapplied_reason: null, actor: null, note: null, created_at: '2032-01-01T00:00:00Z', bookings: null }
+
+  it('carries the platform fee of a deposit and how much of it Stripe gave back', () => {
+    expect(toEntry(row)).toMatchObject({ feeCents: 100, feeReturnedCents: 25 })
+  })
+
+  it('shows no fee on a refund line', () => {
+    expect(toEntry({ ...row, kind: 'refund' })).toMatchObject({ feeCents: 0, feeReturnedCents: 0 })
   })
 })

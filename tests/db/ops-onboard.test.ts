@@ -7,7 +7,7 @@ import { adminClient, userClient } from './local'
  * operator. Google Places itself isn't called (no GOOGLE_PLACES_API_KEY in this environment):
  * searchBusinessPlaces/loadPlaceDraft refusing cleanly with that unset is exactly what's tested.
  */
-const mocks = vi.hoisted(() => ({ operator: true, operatorId: '' }))
+const mocks = vi.hoisted(() => ({ operator: true, operatorId: '', offer: null as null | 'refuse' | 'throw' }))
 vi.mock('@/lib/operator-auth', () => ({ isOperator: async () => mocks.operator }))
 vi.mock('@/lib/auth/session', () => ({ getUser: async () => (mocks.operator ? { id: mocks.operatorId, email: 'operator@example.com' } : null) }))
 vi.mock('@/lib/supabase/admin', async () => {
@@ -16,6 +16,18 @@ vi.mock('@/lib/supabase/admin', async () => {
 })
 vi.mock('@/lib/activity', async (original) => ({ ...(await original<object>()), recordActivity: async () => {} }))
 vi.mock('@/lib/cache', async (original) => ({ ...(await original<object>()), expireBusiness: () => {} }))
+// Lets a test make setting the offer refuse or fail, the way a database hiccup would
+vi.mock('@/lib/billing/operator', async (original) => {
+  const actual = await original<typeof import('@/lib/billing/operator')>()
+  return {
+    ...actual,
+    runOperatorBillingAction: async (...args: Parameters<typeof actual.runOperatorBillingAction>) => {
+      if (mocks.offer === 'refuse') return { ok: false as const, error: 'has_subscription', status: 409 }
+      if (mocks.offer === 'throw') throw new Error('offer insert failed')
+      return actual.runOperatorBillingAction(...args)
+    },
+  }
+})
 
 const { searchBusinessPlaces, loadPlaceDraft, createBusinessFromDraft } = await import('@/lib/ops/onboard')
 
@@ -55,7 +67,7 @@ describe('createBusinessFromDraft', () => {
   it('creates the business with the draft’s real hours, address and reviews, no owner yet', async () => {
     const slug = `ops-onboard-${Date.now()}`
     const result = await createBusinessFromDraft({ ...baseDraft, slug, ownerEmail: null })
-    expect(result).toMatchObject({ ok: true, data: { slug, invited: false } })
+    expect(result).toMatchObject({ ok: true, data: { slug, steps: { invite: { status: 'skipped' }, offer: { status: 'skipped' } } } })
     if (!result.ok) return
     const { data: row } = await admin.from('businesses').select('id, industry, address, site').eq('slug', slug).single()
     createdId = row!.id
@@ -93,12 +105,50 @@ describe('createBusinessFromDraft', () => {
     const slug = `ops-onboard-invite-${Date.now()}`
     const email = `ops-onboard-owner-${Date.now()}@example.com`
     const result = await createBusinessFromDraft({ ...baseDraft, slug, ownerEmail: email })
-    expect(result).toMatchObject({ ok: true, data: { slug, invited: true } })
+    expect(result).toMatchObject({ ok: true, data: { slug, steps: { invite: { status: 'done' }, offer: { status: 'skipped' } } } })
     if (!result.ok) return
     const { data: biz } = await admin.from('businesses').select('id').eq('slug', slug).single()
     createdId = biz!.id
     const { data: invites } = await admin.from('member_invites').select('email, role').eq('business_id', biz!.id)
     expect(invites).toEqual([{ email, role: 'owner' }])
+  })
+
+  it('offers a plan in the same step: the business is created as offered, with the operator logged', async () => {
+    const slug = `ops-onboard-offer-${Date.now()}`
+    const result = await createBusinessFromDraft({ ...baseDraft, slug, ownerEmail: null, offer: { plan: 'custom', monthlyCents: 4900, setupCents: 15000 } })
+    expect(result).toMatchObject({ ok: true, data: { steps: { offer: { status: 'done' } } } })
+    const { data: biz } = await admin.from('businesses').select('id').eq('slug', slug).single()
+    createdId = biz!.id
+    expect((await admin.from('billing_offers').select('plan, monthly_cents, setup_cents, created_by').eq('business_id', biz!.id).single()).data).toEqual({ plan: 'custom', monthly_cents: 4900, setup_cents: 15000, created_by: 'operator@example.com' })
+    expect((await admin.from('business_billing').select('billing_state').eq('business_id', biz!.id).single()).data!.billing_state).toBe('offered')
+  })
+
+  // The review's finding: a refused offer was only logged (the operator saw plain success), and one
+  // that threw failed the whole action after the business existed, so a retry hit slug_taken
+  it('reports an offer that was refused or failed, and never fails the business it follows', async () => {
+    for (const how of ['refuse', 'throw'] as const) {
+      mocks.offer = how
+      const slug = `ops-onboard-offer-${how}-${Date.now()}`
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const result = await createBusinessFromDraft({ ...baseDraft, slug, ownerEmail: null, offer: { plan: 'custom', monthlyCents: 4900, setupCents: null } })
+      log.mockRestore()
+      mocks.offer = null
+      expect(result).toMatchObject({ ok: true, data: { slug, steps: { invite: { status: 'skipped' }, offer: { status: 'failed', error: how === 'refuse' ? 'has_subscription' : 'unknown' } } } })
+      const { data: biz } = await admin.from('businesses').select('id').eq('slug', slug).single()
+      await admin.from('businesses').delete().eq('id', biz!.id)
+    }
+  })
+
+  it('leaves a business with no offer a demo, and refuses a custom offer without a price before creating anything', async () => {
+    const demo = `ops-onboard-demo-${Date.now()}`
+    expect((await createBusinessFromDraft({ ...baseDraft, slug: demo, ownerEmail: null })).ok).toBe(true)
+    const { data: biz } = await admin.from('businesses').select('id').eq('slug', demo).single()
+    createdId = biz!.id
+    expect((await admin.from('business_billing').select('billing_state').eq('business_id', biz!.id).single()).data!.billing_state).toBe('demo')
+    expect((await admin.from('billing_offers').select('id').eq('business_id', biz!.id)).data).toEqual([])
+    const bad = `ops-onboard-badoffer-${Date.now()}`
+    expect(await createBusinessFromDraft({ ...baseDraft, slug: bad, ownerEmail: null, offer: { plan: 'custom' } })).toMatchObject({ ok: false, error: 'invalid' })
+    expect((await admin.from('businesses').select('id').eq('slug', bad)).data).toEqual([])
   })
 
   it('falls back to a weekly template when Places found no hours', async () => {

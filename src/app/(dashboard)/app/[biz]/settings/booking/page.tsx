@@ -17,7 +17,7 @@ export default async function BookingRulesPage({ params }: PageProps<'/app/[biz]
   const { business, db, can, allows } = await getBusinessContext(biz, '/settings/booking')
   const [allowed, card] = await Promise.all([
     allows('bookingRules'),
-    business.entitlements.deposits ? cardSetup(db, business.id, stripeMode()) : Promise.resolve('unavailable' as const),
+    business.grants.deposits ? cardSetup(db, business.id, stripeMode()) : Promise.resolve('unavailable' as const),
   ])
   if (!allowed) notFound()
   // Already resolved inside allows('bookingRules') above; getBookingOffers is cache()-wrapped per request

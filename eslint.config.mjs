@@ -22,7 +22,7 @@ const LEAVING = [
 // In the payment, booking, email and business code a one-row read keeps its error (or goes through
 // maybeOne, src/lib/supabase/read.ts): a failed read taken for "no row" would release a hold, drop
 // an email or finish a Stripe event as not ours
-const ONE_ROW_SCOPE = ["src/lib/payments/**/*.ts", "src/lib/booking/**/*.ts", "src/lib/email/**/*.ts", "src/lib/businesses/**/*.ts"];
+const ONE_ROW_SCOPE = ["src/lib/payments/**/*.ts", "src/lib/booking/**/*.ts", "src/lib/email/**/*.ts", "src/lib/businesses/**/*.ts", "src/lib/billing/**/*.ts", "src/lib/platform/**/*.ts"];
 const ONE_ROW_MESSAGE = "Check the read's error, or use maybeOne from @/lib/supabase/read: a failed read must not look like a missing row.";
 const ONE_ROW_READS = [
   { selector: "VariableDeclarator[id.type='ObjectPattern'][init.type='AwaitExpression'][init.argument.callee.property.name=/^(maybeSingle|single)$/]:not(:has(ObjectPattern > Property[key.name='error']))", message: ONE_ROW_MESSAGE },
@@ -33,6 +33,10 @@ const ONE_ROW_READS = [
 // sendEmail directly only for sign-in codes and team invites, where the person waits on screen
 const EMAIL_SENDERS = ["src/lib/email/outbox.ts", "src/lib/booking/flow-actions.ts", "src/lib/team/actions.ts", "src/lib/email/send.ts", "src/**/*.test.ts"];
 const EMAIL_SENDER = [{ name: "@/lib/email/send", importNames: ["sendEmail"], message: "Queue booking emails in the outbox (src/lib/booking/email-jobs.ts), which retries them." }];
+// Billing decides from the settings as they are now: a mode switched in SQL by hand clears no cache.
+// Only the Plan page (a page, whose actions check again) reads the cached copy.
+const BILLING_FILES = ["src/lib/billing/**/*.{ts,tsx}"];
+const BILLING_CACHED_SETTINGS = [{ name: "@/lib/platform/settings", importNames: ["getPlatformSettings"], message: "Billing decides from getPlatformSettingsNow: the cached copy can be minutes old after a mode switch. Only pages read the cached one." }];
 
 const eslintConfig = defineConfig([
   ...nextVitals,
@@ -45,6 +49,17 @@ const eslintConfig = defineConfig([
     rules: {
       "no-restricted-imports": ["error", {
         paths: [{ name: "next/link", message: "Use NavLink from @/components/ui/navigation, which gives instant tap feedback." }, ...EMAIL_SENDER],
+      }],
+    },
+  },
+  // Billing reads the platform settings fresh (no-restricted-imports is one setting per file, so it
+  // repeats the rules above)
+  {
+    files: BILLING_FILES,
+    ignores: ["src/lib/billing/plan-page.ts", "src/**/*.test.ts"],
+    rules: {
+      "no-restricted-imports": ["error", {
+        paths: [{ name: "next/link", message: "Use NavLink from @/components/ui/navigation, which gives instant tap feedback." }, ...EMAIL_SENDER, ...BILLING_CACHED_SETTINGS],
       }],
     },
   },

@@ -15,12 +15,13 @@ import { bookingIdForToken, primaryDomainOf } from '@/lib/booking/links'
 import { changeBookingStatus } from '@/lib/booking/change'
 import { notifyDepositPaidLater, notifyRefundSucceeded } from './notify'
 import { canChargeCards, getStripeAccount } from './accounts'
-import { applicationFeeCents, DEPOSIT_FEE } from './fees'
+import { applicationFeeCents } from './fees'
+import { syncFeeReturned } from './fee-return'
 import { checkoutExpiresAt, payLaterExpiresAt } from './hold'
 import { sessionState } from './events'
 import { checkoutReturnUrls, manageTokenFromReturnUrl } from './links'
-import { cardDepositsAvailableNow } from './deposit'
-import { cardPayable, paymentPurpose, sessionPayable } from './owed'
+import { acceptanceOf, cardTermsNow, type CardTerms } from './deposit'
+import { ALL_CARDS, cardPayable, paymentPurpose, sessionPayable } from './owed'
 import { firstReconcileAt, UNSTARTED_GRACE_MIN } from './reconcile'
 import { refundRowStatus } from './refunds'
 import { getStripe, stripeErrorSummary, type StripeHandle } from './stripe'
@@ -70,18 +71,18 @@ function owedInput(b: BookingRow) {
 }
 
 /**
- * Whether the business takes card deposits now, for the one card rule (cardPayable,
- * sessionPayable), read fresh: a payment is never started or kept open on a page's or a cache's
- * copy. Only a deposit owed later asks; a hold finishes paying whatever the switch says now.
+ * What the business accepts by card now, and why not where it doesn't (cardTerms), for the one
+ * card rule (cardPayable, sessionPayable), read fresh: a payment is never started or kept open on
+ * a page's or a cache's copy. Asked for every purpose, a hold included: a locked or suspended
+ * business takes no card money at all.
  */
-async function takingCards(handle: StripeHandle, booking: BookingRow, now: Date): Promise<boolean> {
-  if (cardPayable(owedInput(booking), true, now)?.purpose !== 'later') return false
-  return cardDepositsAvailableNow(booking.business_id, handle.config.livemode)
+function termsNow(handle: StripeHandle, booking: BookingRow): Promise<CardTerms> {
+  return cardTermsNow(booking.business_id, handle.config.livemode)
 }
 
 /** Whether an open session may still be paid (sessionPayable), with the business's card state read fresh */
 async function stillPayable(handle: StripeHandle, booking: BookingRow | null, sessionCents: number | null, now: Date): Promise<boolean> {
-  return booking !== null && sessionPayable(owedInput(booking), sessionCents, await takingCards(handle, booking, now), now)
+  return booking !== null && sessionPayable(owedInput(booking), sessionCents, acceptanceOf(await termsNow(handle, booking)), now)
 }
 
 function requireHandle(): StripeHandle {
@@ -184,17 +185,19 @@ async function cancelUnstarted(rowId: string): Promise<void> {
  * sessions that can no longer be paid are closed: expired at Stripe, so a customer still on the
  * payment page can't pay a canceled booking, a deposit already received, or an old price. The rows
  * are marked due for the tick first (cheap, in the request), then settled after the response, so
- * the owner's tap doesn't wait for Stripe; if that fails, the tick finishes within minutes. Never
- * fails the change it follows.
+ * the owner's tap doesn't wait for Stripe; if that fails, the tick finishes within minutes. A
+ * follow-up: after a request it never fails the change it follows ('log', the default); a caller
+ * that is itself retried (the billing announce step, a Stripe event) passes 'throw', so failing to
+ * mark the sessions is retried with it.
  */
-export async function closeUnpayableSessions(business: Pick<Business, 'id' | 'slug'>, opts: { bookingId?: string; close?: SessionClose } = {}): Promise<void> {
+export async function closeUnpayableSessions(business: Pick<Business, 'id' | 'slug'>, opts: { bookingId?: string; close?: SessionClose; onFailure?: OnFailure } = {}): Promise<void> {
   const handle = getStripe()
   if (!handle) return
-  // A follow-up: if this fails, the tick still reads the session when it is due
+  // If this fails and is only logged, the tick still reads the session when it is due
   await followUp('close unpayable sessions', async () => {
     const rows = await markSessionsDue(business.id, handle.config.livemode, opts.bookingId)
     if (rows.length) after(() => settleSessions(handle, business, rows, opts.close))
-  }, undefined)
+  }, undefined, opts.onFailure)
 }
 
 /** The open card sessions of a business (or one booking), marked due for the tick's next read. */
@@ -260,17 +263,24 @@ export async function startDepositCheckout(opts: {
 
   const booking = await loadBooking(opts.business.id, opts.bookingId)
   if (!booking) throw new ActionError('not_found')
-  // The one card rule, on the booking and the business's settings as they are now: a deposit
-  // owed later is refused once the business stops taking cards, whatever the page showed
-  const owed = cardPayable(owedInput(booking), await takingCards(handle, booking, now), now)
-  if (!owed) throw new ActionError('not_available')
+  // The one card rule, on the booking and the business as they are now: a deposit owed later is
+  // refused once the business stops taking cards, and anything once it is locked or suspended,
+  // whatever the page showed. Refused with the business's reason when the booking does owe it
+  const terms = await termsNow(handle, booking)
+  const owed = cardPayable(owedInput(booking), acceptanceOf(terms), now)
+  if (!owed) {
+    const due = cardPayable(owedInput(booking), ALL_CARDS, now)
+    throw new ActionError((due && terms[due.purpose]) || 'not_available')
+  }
   const expiresAt = owed.purpose === 'hold'
     ? booking.hold_expires_at ? checkoutExpiresAt(new Date(booking.hold_expires_at), now) : null
     : payLaterExpiresAt(now)
   if (!expiresAt) throw new ActionError('hold_ended')
 
   const admin = createAdminClient()
-  const fee = applicationFeeCents(owed.cents, DEPOSIT_FEE)
+  // The business's rate as it is now (the operator may have just changed it), not what a page showed
+  const billing = await maybeOne(admin.from('business_billing').select('deposit_fee_bps').eq('business_id', booking.business_id).maybeSingle(), 'deposit fee of business')
+  const fee = applicationFeeCents(owed.cents, billing?.deposit_fee_bps ?? 0)
   const { data: row, error: rowError } = await admin
     .from('payments')
     .insert({
@@ -596,9 +606,16 @@ export interface ReservedRefund {
 export async function sendReservedRefund(handle: StripeHandle, row: ReservedRefund): Promise<RefundResult> {
   let refund: Stripe.Refund
   const fetchedAt = new Date()
+  // A deposit that carried the platform's fee gives it back with the refund (in proportion for a
+  // partial one). Asked only then: a charge with no fee has nothing to give back
+  const carried = await maybeOne(
+    createAdminClient().from('payments').select('application_fee_cents').eq('stripe_payment_intent_id', row.intentId).eq('kind', 'deposit').eq('livemode', handle.config.livemode).maybeSingle(),
+    'fee of refunded deposit',
+  )
+  const giveFeeBack = (carried?.application_fee_cents ?? 0) > 0
   try {
     refund = await handle.stripe.refunds.create(
-      { payment_intent: row.intentId, amount: row.amountCents, reason: 'requested_by_customer', metadata: { refund_row_id: row.id, ...(row.note ? { reason: row.note.slice(0, 200) } : {}) } },
+      { payment_intent: row.intentId, amount: row.amountCents, reason: 'requested_by_customer', ...(giveFeeBack ? { refund_application_fee: true } : {}), metadata: { refund_row_id: row.id, ...(row.note ? { reason: row.note.slice(0, 200) } : {}) } },
       { stripeAccount: row.accountId, idempotencyKey: `refund:${row.id}` },
     )
   } catch (stripeError) {
@@ -676,7 +693,13 @@ export async function settleRefund(
     } as unknown as Json,
   })
   if (error) throw new Error(`settle refund: ${error.message}`)
+  // What the customer must hear goes first: their refund email is queued before any bookkeeping,
+  // so a bookkeeping read that fails can't hold it back
   await afterSettle(settled, onFailure)
+  // What Stripe gave back of the platform's fee with it, for Payments → History: read from Stripe,
+  // never worked out here, and never failing the refund. From a Stripe event a failure fails the
+  // event, which is retried (the email above is already queued, and is sent once)
+  if (r.status === 'succeeded') await followUp('fee returned', () => syncFeeReturned(handle, r.intentId), undefined, onFailure)
 }
 
 /** What the pay page learns from syncing a booking's session */

@@ -13,6 +13,8 @@ export interface StripeConfig {
   connectWebhookSecret: string | null
   /** v2 event destination for account events (thin events) */
   accountEventsSecret: string | null
+  /** The platform's own events endpoint: subscriptions businesses pay Inscrivo (/api/stripe/billing) */
+  billingWebhookSecret: string | null
 }
 
 export class StripeModeError extends Error {}
@@ -44,6 +46,7 @@ export function readStripeConfig(env: Env): StripeConfig | null {
     livemode: mode === 'live',
     connectWebhookSecret: env[`STRIPE_CONNECT_WEBHOOK_SECRET${suffix}`]?.trim() || null,
     accountEventsSecret: env[`STRIPE_ACCOUNT_EVENTS_SECRET${suffix}`]?.trim() || null,
+    billingWebhookSecret: env[`STRIPE_WEBHOOK_SECRET${suffix}`]?.trim() || null,
   }
 }
 

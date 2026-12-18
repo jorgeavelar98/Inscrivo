@@ -16,7 +16,7 @@ vi.mock('@/lib/supabase/admin', async () => {
   return { createAdminClient: () => local() }
 })
 vi.mock('@/lib/email/send', () => ({ sendEmail: mocks.send }))
-vi.mock('@/lib/payments/deposit', () => ({ cardDepositsAvailable: async () => false }))
+vi.mock('@/lib/payments/deposit', () => ({ cardAcceptanceCached: async () => ({ hold: false, later: false }) }))
 
 const { queueDueReminders } = await import('@/lib/booking/reminder-tick')
 const { deliverDueEmails } = await import('@/lib/email/outbox')

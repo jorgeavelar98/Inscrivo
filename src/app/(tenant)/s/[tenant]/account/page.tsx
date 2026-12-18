@@ -2,17 +2,19 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { getTenantPage } from '@/lib/tenant/page'
 import { getCatalogView } from '@/lib/catalog/data'
-import { getVerifiedBooker } from '@/lib/booking/public'
+import { customerAllows, getVerifiedBooker } from '@/lib/booking/public'
+import { CUSTOMER_ACCESS_ERRORS, customerAccess } from '@/lib/booking/customer-access'
 import { signedInCustomer } from '@/lib/booking/customer'
 import { customerAccountRows } from '@/lib/booking/account'
 import { accountSections, type AccountEntry } from '@/lib/booking/account-list'
-import { cardDepositsAvailable } from '@/lib/payments/deposit'
+import { cardAcceptanceCached } from '@/lib/payments/deposit'
 import { env } from '@/lib/env'
 import { fmt, type Locale } from '@/lib/i18n/locale'
 import type { Messages } from '@/lib/i18n/messages'
 import { formatMoney } from '@/lib/money'
 import { formatDateTime } from '@/lib/time'
 import { Icon } from '@/components/ui/Icon'
+import { SiteAlert } from '@/components/site/primitives'
 import { SiteLink } from '@/components/site/SiteLink'
 import { AccountSignIn, AccountWho } from '@/components/site/booking/AccountSignIn'
 
@@ -29,7 +31,11 @@ export async function generateMetadata({ params }: PageProps<'/s/[tenant]/accoun
 export default async function AccountPage({ params }: PageProps<'/s/[tenant]/account'>) {
   const { business, m, locale } = await getTenantPage((await params).tenant)
   const view = await getCatalogView(business)
-  if (!business.entitlements.booking) notFound()
+  // A locked business, or one whose plan dropped booking, still shows what it already took: the
+  // customer can open each one and cancel it
+  if (await customerAllows(business, 'view')) notFound()
+  // Why nothing new can be booked here, when it can't (locked, or a plan without booking)
+  const closed = customerAccess(business, 'book')
   const title = view.bookable ? m.site.myBookings : m.site.myOrders
   const booker = await getVerifiedBooker(business.id)
   if (!booker) {
@@ -41,12 +47,13 @@ export default async function AccountPage({ params }: PageProps<'/s/[tenant]/acc
     )
   }
   const customer = await signedInCustomer(business.id)
-  const [rows, takingCards] = await Promise.all([customer ? customerAccountRows(business.id, customer.id) : [], cardDepositsAvailable(business)])
-  const { upcoming, past } = accountSections(rows, takingCards)
+  const [rows, cards] = await Promise.all([customer ? customerAccountRows(business.id, customer.id) : [], cardAcceptanceCached(business)])
+  const { upcoming, past } = accountSections(rows, cards)
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-12 sm:px-6">
       <h1 className="font-heading text-3xl font-bold">{title}</h1>
       <AccountWho businessId={business.id} destination={booker.destination} />
+      {closed && <SiteAlert className="mt-4">{m.errors[CUSTOMER_ACCESS_ERRORS[closed]]}</SiteAlert>}
       {!upcoming.length && !past.length ? (
         <div className="mt-8 rounded-xl border border-site-border bg-site-surface px-4 py-6 text-sm">
           <p className="font-semibold">{m.account.none}</p>
@@ -75,7 +82,8 @@ function Section({ title, entries, m, locale, timezone }: { title: string; entri
                 <span className="block text-sm text-site-muted">{formatDateTime(e.startsAt, timezone, locale)}</span>
                 <span className="mt-1 flex flex-wrap gap-x-3 text-xs font-semibold">
                   <span className="uppercase tracking-wider text-brand">{m.book.status[e.status]}</span>
-                  {e.payCents !== null && <span>{fmt(m.paymentEmail.payDepositCta, { amount: formatMoney(e.payCents, locale) })}</span>}
+                  {e.pay?.kind === 'pay' && <span>{fmt(m.paymentEmail.payDepositCta, { amount: formatMoney(e.pay.owed.cents, locale) })}</span>}
+                  {e.pay?.kind === 'held' && <span>{m.pay.heldOptions}</span>}
                 </span>
               </span>
               <Icon name="chevronRight" className="h-5 w-5 shrink-0 text-site-muted" />

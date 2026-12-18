@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { emailDeposit } from './deposit-facts'
 import { parseBookingSettings, type BookingSettings } from './settings'
-import type { OwedInput } from '@/lib/payments/owed'
+import { ALL_CARDS, type OwedInput } from '@/lib/payments/owed'
 
 const now = new Date('2026-12-14T12:00:00Z')
 const payUrl = 'https://shop.example.com/booking/tok/pay'
@@ -17,7 +17,7 @@ const withZelle: BookingSettings = {
   payments: { ...noManual.payments, zelle: { ...noManual.payments.zelle, enabled: true, handle: 'pay@shop.com', instructions: 'Add your code' } },
 }
 const deposit = (booking: Partial<OwedInput>, opts: { settings?: BookingSettings; cardAvailable?: boolean; payUrl?: string | null } = {}) =>
-  emailDeposit({ booking: { ...owed, ...booking }, settings: opts.settings ?? noManual, cardAvailable: opts.cardAvailable ?? true, payUrl: opts.payUrl === undefined ? payUrl : opts.payUrl, now })
+  emailDeposit({ booking: { ...owed, ...booking }, settings: opts.settings ?? noManual, cards: opts.cardAvailable ?? true ? ALL_CARDS : { hold: true, later: false }, payUrl: opts.payUrl === undefined ? payUrl : opts.payUrl, now })
 
 describe('emailDeposit', () => {
   it('offers card alone when the business has no manual method', () => {

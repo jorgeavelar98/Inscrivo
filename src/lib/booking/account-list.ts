@@ -1,4 +1,4 @@
-import { cardPayable } from '@/lib/payments/owed'
+import { payStep, type CardAcceptance, type PayStep } from '@/lib/payments/owed'
 import { ACTIVE_STATUSES, type BookingStatus, type PaymentSnapshot } from './status'
 
 /**
@@ -21,14 +21,14 @@ export interface AccountRow {
 }
 
 export interface AccountEntry extends AccountRow {
-  /** Card money owed now, by the one card rule; null when nothing can be paid by card */
-  payCents: number | null
+  /** Where its payment goes now (payStep): card money to pay, a hold the business can't take card money for, or nothing */
+  pay: PayStep
 }
 
-export function accountSections(rows: readonly AccountRow[], takingCards: boolean, now = new Date()): { upcoming: AccountEntry[]; past: AccountEntry[] } {
+export function accountSections(rows: readonly AccountRow[], cards: CardAcceptance, now = new Date()): { upcoming: AccountEntry[]; past: AccountEntry[] } {
   const entries = rows
     .filter((r) => r.status !== 'expired')
-    .map((r): AccountEntry => ({ ...r, payCents: cardPayable({ status: r.status, payment: r.payment, endsAt: r.endsAt, isEstimate: r.isEstimate }, takingCards, now)?.cents ?? null }))
+    .map((r): AccountEntry => ({ ...r, pay: payStep({ status: r.status, payment: r.payment, endsAt: r.endsAt, isEstimate: r.isEstimate }, cards, now) }))
   const coming = (r: AccountRow) => ACTIVE_STATUSES.includes(r.status) && new Date(r.endsAt).getTime() > now.getTime()
   const time = (r: AccountRow) => new Date(r.startsAt).getTime()
   return {

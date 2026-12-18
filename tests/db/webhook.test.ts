@@ -47,7 +47,7 @@ const stripe = {
   },
   disputes: { retrieve: vi.fn(async (id: string) => disputes.get(id)) },
 }
-const handle = { stripe: stripe as unknown as Stripe, config: { livemode: false, secretKey: 'sk_test_unused', connectWebhookSecret: null, accountEventsSecret: null } }
+const handle = { stripe: stripe as unknown as Stripe, config: { livemode: false, secretKey: 'sk_test_unused', connectWebhookSecret: null, accountEventsSecret: null, billingWebhookSecret: null } }
 
 /** An event as the webhook route hands it on: mapped to the object it names, then synced. */
 function deliver(type: string, object: Record<string, unknown>, account: string = ACCOUNT) {

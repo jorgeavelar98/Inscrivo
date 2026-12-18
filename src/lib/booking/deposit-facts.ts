@@ -1,4 +1,4 @@
-import { cardPayable, type OwedInput } from '@/lib/payments/owed'
+import { cardPayable, type CardAcceptance, type OwedInput } from '@/lib/payments/owed'
 import { enabledManualMethods, type BookingSettings } from './settings'
 import type { EmailDeposit } from './emails'
 
@@ -11,8 +11,8 @@ import type { EmailDeposit } from './emails'
 export function emailDeposit(input: {
   booking: OwedInput
   settings: BookingSettings
-  /** The business takes card deposits right now (cardDepositsAvailable) */
-  cardAvailable: boolean
+  /** What the business accepts by card right now (cardAcceptanceCached) */
+  cards: CardAcceptance
   /** The booking's pay page; required to offer the card */
   payUrl: string | null
   now?: Date
@@ -29,6 +29,6 @@ export function emailDeposit(input: {
 
   const methods = enabledManualMethods(settings).map((method) => ({ method, handle: settings.payments[method].handle, instructions: settings.payments[method].instructions }))
   // A held booking pays on its own pay page; its placed emails wait for that payment
-  const card = input.payUrl && cardPayable(booking, input.cardAvailable, input.now)?.purpose === 'later' ? input.payUrl : null
+  const card = input.payUrl && cardPayable(booking, input.cards, input.now)?.purpose === 'later' ? input.payUrl : null
   return { cents, collection: methods.length ? 'manual' : 'later', methods, payUrl: card }
 }

@@ -60,9 +60,9 @@ vi.mock('@/lib/booking/change', async (original) => {
 vi.mock('@/lib/cache', async (original) => ({ ...(await original<object>()), expireBusiness: mocks.expire }))
 vi.mock('@/lib/payments/deposit', async (original) => ({
   ...(await original<object>()),
-  cardDepositsAvailable: async () => {
+  cardAcceptanceCached: async () => {
     if (mocks.cards === 'throws') throw new Error('stripe_accounts read failed')
-    return mocks.cards
+    return mocks.cards ? { hold: true, later: true } : { hold: true, later: false }
   },
 }))
 
@@ -70,12 +70,14 @@ const ACCOUNT = 'acct_test_owner_actions'
 const madeRefund = (params: { amount: number; metadata?: Record<string, string> }) =>
   ({ id: `re_owner_${Date.now()}`, object: 'refund', status: 'succeeded', amount: params.amount, metadata: params.metadata ?? {}, livemode: false }) as unknown as Stripe.Refund
 const stripe = {
+  paymentIntents: { retrieve: vi.fn(async (): Promise<unknown> => ({})) },
+  applicationFees: { retrieve: vi.fn(async (): Promise<unknown> => ({})) },
   refunds: {
     create: vi.fn(async (params: { amount: number; metadata?: Record<string, string> }) => madeRefund(params)),
     list: vi.fn(async (): Promise<{ data: Stripe.Refund[] }> => ({ data: [] })),
   },
 }
-const handle = { stripe: stripe as unknown as Stripe, config: { livemode: false, secretKey: 'sk_test_unused', connectWebhookSecret: null, accountEventsSecret: null } }
+const handle = { stripe: stripe as unknown as Stripe, config: { livemode: false, secretKey: 'sk_test_unused', connectWebhookSecret: null, accountEventsSecret: null, billingWebhookSecret: null } }
 vi.mock('@/lib/payments/stripe', async (original) => ({ ...(await original<object>()), getStripe: () => handle, stripeMode: () => false }))
 
 vi.mock('@/lib/auth/access', async () => {
@@ -94,7 +96,7 @@ const { saveBookingRules, transitionBooking } = await import('@/lib/booking/acti
 const { BOOKING_RULE_KEYS } = await import('@/lib/booking/settings')
 const { loadBookableBusiness } = await import('@/lib/booking/public')
 const { disconnectStripe, refundDeposit } = await import('@/lib/payments/actions')
-const { retryUnsentRefund } = await import('@/lib/payments/checkout')
+const { retryUnsentRefund, settleRefund } = await import('@/lib/payments/checkout')
 
 const admin = adminClient()
 const created: string[] = []
@@ -165,6 +167,8 @@ beforeEach(() => {
   mocks.send.mockClear()
   stripe.refunds.create.mockReset().mockImplementation(async (params) => madeRefund(params))
   stripe.refunds.list.mockReset().mockResolvedValue({ data: [] })
+  stripe.paymentIntents.retrieve.mockReset().mockResolvedValue({})
+  stripe.applicationFees.retrieve.mockReset().mockResolvedValue({})
 })
 
 afterAll(async () => {
@@ -301,6 +305,70 @@ describe('owner actions on a booking that holds card money', () => {
     expect(stripe.refunds.create).toHaveBeenCalledTimes(1)
     expect(await statusOf(id)).toBe('canceled')
     expect(await refundedCents(id)).toBe(2000)
+  })
+})
+
+describe("the platform's fee on a refunded deposit", () => {
+  /** A paid deposit that carried a $1.00 platform fee */
+  async function feeBooking(startIso: string, feeCents: number) {
+    const id = await paidBooking(startIso)
+    await admin.from('payments').update({ application_fee_cents: feeCents }).eq('booking_id', id).eq('kind', 'deposit')
+    return id
+  }
+  const feeOf = async (id: string) => (await admin.from('payments').select('application_fee_cents, application_fee_refunded_cents').eq('booking_id', id).eq('kind', 'deposit').single()).data
+
+  it('asks Stripe to give the fee back with the refund only when the deposit carried one', async () => {
+    const plain = await paidBooking('2032-08-02T17:00:00Z')
+    await refundDeposit({ businessId: SEED.businessId, bookingId: plain, amountCents: 500 })
+    expect(stripe.refunds.create.mock.calls[0][0]).not.toHaveProperty('refund_application_fee')
+    stripe.refunds.create.mockClear()
+    const withFee = await feeBooking('2032-08-02T19:00:00Z', 100)
+    await refundDeposit({ businessId: SEED.businessId, bookingId: withFee, amountCents: 500 })
+    expect(stripe.refunds.create.mock.calls[0][0]).toMatchObject({ refund_application_fee: true, amount: 500 })
+  })
+
+  it('stores what Stripe says it gave back of the fee, not a figure of its own', async () => {
+    const id = await feeBooking('2032-08-03T17:00:00Z', 100)
+    // A $5 refund of a $20 deposit: Stripe returned $0.25 of the $1.00 fee
+    stripe.paymentIntents.retrieve.mockResolvedValueOnce({ latest_charge: { id: 'ch_fee', application_fee: 'fee_test_1' } })
+    stripe.applicationFees.retrieve.mockResolvedValueOnce({ id: 'fee_test_1', amount_refunded: 25 })
+    expect(await refundDeposit({ businessId: SEED.businessId, bookingId: id, amountCents: 500 })).toMatchObject({ ok: true })
+    expect(stripe.applicationFees.retrieve).toHaveBeenCalledWith('fee_test_1')
+    expect(await feeOf(id)).toEqual({ application_fee_cents: 100, application_fee_refunded_cents: 25 })
+  })
+
+  it('does not fail a refund Stripe made when reading the fee back fails', async () => {
+    const id = await feeBooking('2032-08-03T19:00:00Z', 100)
+    stripe.paymentIntents.retrieve.mockRejectedValueOnce(new Error('stripe is slow'))
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(await refundDeposit({ businessId: SEED.businessId, bookingId: id, amountCents: 500 })).toMatchObject({ ok: true, data: { result: 'succeeded' } })
+    log.mockRestore()
+    expect(await feeOf(id)).toEqual({ application_fee_cents: 100, application_fee_refunded_cents: 0 })
+  })
+
+  // The review's finding: from a Stripe event, a fee read that kept failing failed the event before
+  // the customer's refund email was queued, and once the event was given up the email never went
+  it('queues the customer’s refund email before reading the fee back, so a failing read can’t hold it', async () => {
+    const id = await feeBooking('2032-08-05T19:00:00Z', 100)
+    // Stripe takes the refund but hasn't finished it: no email yet
+    stripe.refunds.create.mockImplementationOnce(async (params) => ({ ...madeRefund(params), status: 'pending' }) as unknown as Stripe.Refund)
+    expect(await refundDeposit({ businessId: SEED.businessId, bookingId: id, amountCents: 500 })).toMatchObject({ ok: true })
+    const stripeRefundId = (await stripe.refunds.create.mock.results[0].value as { id: string }).id
+    const queued = async () => (await admin.from('notification_log').select('kind').eq('booking_id', id).eq('kind', 'customer_refund')).data ?? []
+    expect(await queued()).toEqual([])
+    // Its event says it went through, and the fee can't be read (the account was disconnected since)
+    stripe.paymentIntents.retrieve.mockRejectedValue(new Error('account not connected'))
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await expect(settleRefund(handle, { stripeRefundId, intentId: `pi_owner_${id}`, amountCents: 500, status: 'succeeded', fetchedAt: new Date() }, 'throw')).rejects.toThrow('account not connected')
+    log.mockRestore()
+    expect(await queued()).toEqual([{ kind: 'customer_refund' }])
+  })
+
+  it('shows a deposit with no fee as no fee, and skips Stripe', async () => {
+    const id = await paidBooking('2032-08-04T17:00:00Z')
+    stripe.paymentIntents.retrieve.mockClear()
+    await refundDeposit({ businessId: SEED.businessId, bookingId: id, amountCents: 500 })
+    expect(stripe.paymentIntents.retrieve).not.toHaveBeenCalled()
   })
 })
 

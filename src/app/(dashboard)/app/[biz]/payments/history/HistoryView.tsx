@@ -51,8 +51,14 @@ export function HistoryView({ filter, entries, timezone, livemode }: { filter: H
                       {e.unappliedReason && ` · ${p.returnedHint}`}
                       {e.note && ` · “${e.note}”`}
                     </span>
-                    <span className="mt-1.5 block">
+                    <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
                       <Badge tone={label.tone}>{p.labels[label.key]}</Badge>
+                      {e.feeCents > 0 && (
+                        <span className="text-xs text-muted">
+                          {p.fee.replace('{amount}', formatMoney(e.feeCents, locale))}
+                          {e.feeReturnedCents > 0 && ` · ${p.feeReturned.replace('{amount}', formatMoney(e.feeReturnedCents, locale))}`}
+                        </span>
+                      )}
                     </span>
                   </span>
                   <span className={`shrink-0 text-right text-sm font-semibold ${refund ? 'text-muted' : 'text-primary'}`}>

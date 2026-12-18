@@ -26,8 +26,8 @@ export interface InboxEvent {
   id: string
   type: string
   livemode: boolean
-  /** The connected account the event came from (v2 account events: the account they name) */
-  account: string
+  /** The connected account the event came from (v2 account events: the account they name); null for the platform's own events (billing) */
+  account: string | null
   ref: StripeResourceRef
 }
 
@@ -62,7 +62,8 @@ async function claimEvent(e: InboxEvent, now: Date): Promise<number | null> {
   const { data, error } = await createAdminClient().rpc('claim_stripe_event', {
     p_id: e.id,
     p_type: e.type,
-    p_account: e.account,
+    // Platform events have no connected account
+    p_account: e.account as string,
     p_livemode: e.livemode,
     p_resource_kind: e.ref.kind,
     p_resource_id: e.ref.id,

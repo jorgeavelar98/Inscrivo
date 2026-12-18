@@ -10,15 +10,20 @@ import { Spinner } from '@/components/ui/Spinner'
 import { siteButtonClasses } from '@/components/site/primitives'
 import { cx } from '@/components/ui/cx'
 import { goToCheckout } from '@/components/site/booking/shared'
+import { isBusinessRefusal } from '@/lib/booking/customer-access'
 
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 
-/** Pay by card (Stripe Checkout), and for a held booking a countdown and "let the time go". */
-export function PayActions({ businessId, token, amount, holdEndsAt, canRelease, manageHref, order }: {
+/**
+ * Pay by card (Stripe Checkout), and for a held booking a countdown and "let the time go".
+ * `canPay={false}`: a hold the business can't take card money for now, which can only be let go.
+ */
+export function PayActions({ businessId, token, amount, holdEndsAt, canPay = true, canRelease, manageHref, order }: {
   businessId: string
   token: string
   amount: string
   holdEndsAt: string | null
+  canPay?: boolean
   canRelease: boolean
   manageHref: string
   order: boolean
@@ -52,8 +57,8 @@ export function PayActions({ businessId, token, amount, holdEndsAt, canRelease, 
     if (res.ok && res.data.url) return goToCheckout(res.data.url, token)
     setBusy(null)
     // Nothing to pay by card anymore (paid, let go, a new price, or the business stopped taking
-    // cards): the page, read again, shows where the booking stands
-    if (res.ok || res.error === 'not_available') return router.refresh()
+    // cards, or can't take card money at all): the page, read again, shows where it stands and why
+    if (res.ok || res.error === 'not_available' || isBusinessRefusal(res.error)) return router.refresh()
     setError(m.errors[res.error] ?? m.errors.unknown)
     if (res.error === 'hold_ended') router.refresh()
   }
@@ -73,10 +78,12 @@ export function PayActions({ businessId, token, amount, holdEndsAt, canRelease, 
       {left !== null && left > 0 && (
         <p className="mb-4 text-sm font-semibold tabular-nums" role="timer" aria-live="off">{fmt(p.endsIn, { time: clock(left) })}</p>
       )}
-      <button type="button" onClick={pay} disabled={busy !== null} className={cx(siteButtonClasses('solid'), 'w-full sm:w-auto', busy && 'opacity-60')}>
-        {busy === 'pay' && <Spinner className="h-4 w-4" />}
-        {fmt(p.pay, { amount })}
-      </button>
+      {canPay && (
+        <button type="button" onClick={pay} disabled={busy !== null} className={cx(siteButtonClasses('solid'), 'w-full sm:w-auto', busy && 'opacity-60')}>
+          {busy === 'pay' && <Spinner className="h-4 w-4" />}
+          {fmt(p.pay, { amount })}
+        </button>
+      )}
       {error && <p role="alert" className="mt-4 rounded-xl border border-site-border bg-site-surface px-4 py-3 text-sm font-medium">{error}</p>}
 
       {canRelease && !confirming && (

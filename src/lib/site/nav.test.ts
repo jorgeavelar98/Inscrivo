@@ -25,8 +25,8 @@ describe('hasGalleryPage', () => {
 
 describe('getPrimaryAction', () => {
   const m = messages.en
-  const entitled = getEntitlements('free', null)
-  const noBooking = getEntitlements('free', { booking: false })
+  const entitled = getEntitlements('custom', null)
+  const noBooking = getEntitlements('custom', { booking: false })
   const biz = (site: unknown = {}, phone: string | null = '(555) 010-2030', entitlements = entitled, vertical: 'food' | 'beauty' | 'services' | 'other' = 'beauty') => ({
     contact: { email: null, phone },
     site: parseSite(site),

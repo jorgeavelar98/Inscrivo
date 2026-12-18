@@ -17,6 +17,8 @@ import { loadBusiness } from '@/lib/businesses/load'
 import { ACTIVE_STATUSES, UPCOMING_STATUSES } from './status'
 import { disputeOpen } from '@/lib/payments/summary'
 import { customerActionsFor } from './manage'
+import { customerRules } from './customer'
+import { buildBillingEmail, isBillingKind } from '@/lib/billing/email-jobs'
 
 /**
  * Every booking email, as a job for the outbox (src/lib/email/outbox.ts): its kind and key, and
@@ -170,10 +172,9 @@ const TEMPLATES: Record<string, Template> = {
     if (!['confirmed', 'ready'].includes(c.booking.status) || !atScheduledTime(c) || !c.booking.customer.email) return null
     // A new link, recorded as the reminder's (the customer's own token never travels with a tick)
     const f = await bookingFacts(c.business, c.booking, { purpose: 'reminder' })
-    const { bookingSettings: s } = c.business
     const actions = customerActionsFor(
       { status: c.booking.status, type: c.booking.type, startsAt: c.booking.startsAt, payment: c.booking.payment, card: null },
-      { cancellationWindowHours: s.cancellationWindowHours, lateCancel: s.lateCancel, requestWithdraw: s.requestWithdraw, allowCustomerReschedule: s.allowCustomerReschedule, depositRefund: s.depositRefund },
+      customerRules(c.business),
     )
     const email = reminderEmail(c.customer.m, c.customer.locale, f, { canChange: actions.cancel.ok || actions.reschedule.ok })
     return { to: c.booking.customer.email, email, replyTo: c.business.contact.email }
@@ -221,6 +222,8 @@ function templateFor(kind: string): Template | null {
 
 /** The outbox's builder for booking emails: the email as it should go out now, or null when it no longer applies. */
 export const buildBookingEmail: EmailBuilder<EmailHints> = async (row: OutboxRow, hints) => {
+  // The outbox has one builder: emails about a business's own subscription share its table (src/lib/billing/email-jobs.ts)
+  if (isBillingKind(row.kind)) return buildBillingEmail(row, undefined)
   const template = templateFor(row.kind)
   if (!template || !row.booking_id) return null
   const business = await loadBusiness(row.business_id)

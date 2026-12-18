@@ -12,6 +12,7 @@ const OPERATOR_SECTIONS: ShellSection[] = [
   { href: '/ops', label: 'Clients', icon: 'users', exact: true },
   { href: '/ops/leads', label: 'Leads', icon: 'target' },
   { href: '/ops/onboard', label: 'Onboard', icon: 'sparkles' },
+  { href: '/ops/settings', label: 'Settings', icon: 'settings' },
 ]
 
 const signOutToLogin = signOut.bind(null, OPS_LOGIN_PATH)

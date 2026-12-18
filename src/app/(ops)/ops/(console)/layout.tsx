@@ -2,6 +2,7 @@ import { headers } from 'next/headers'
 import { requireOperator } from '@/lib/operator-auth'
 import { OPS_HOME } from '@/lib/operator-access'
 import { REQUEST_PATH_HEADER } from '@/lib/routing'
+import { ToastProvider } from '@/components/ui/Toast'
 import OperatorShell from './_components/Sidebar'
 
 /**
@@ -13,5 +14,9 @@ import OperatorShell from './_components/Sidebar'
 export default async function OperatorConsoleLayout({ children }: { children: React.ReactNode }) {
   const path = (await headers()).get(REQUEST_PATH_HEADER) ?? OPS_HOME
   const email = await requireOperator(path)
-  return <OperatorShell email={email}>{children}</OperatorShell>
+  return (
+    <ToastProvider>
+      <OperatorShell email={email}>{children}</OperatorShell>
+    </ToastProvider>
+  )
 }

@@ -1,7 +1,9 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { createBusinessFromDraft, loadPlaceDraft, searchBusinessPlaces, type PlaceCandidate } from '@/lib/ops/onboard'
+import { createBusinessFromDraft, loadPlaceDraft, searchBusinessPlaces, type OnboardSteps, type PlaceCandidate } from '@/lib/ops/onboard'
+import type { StepOutcome } from '@/lib/follow-up'
+import { NavLink } from '@/components/ui/navigation'
 import type { BusinessDraft } from '@/lib/places/draft'
 import { VERTICALS, type Vertical } from '@/lib/businesses/model'
 import { slugify, slugProblem } from '@/lib/hosts'
@@ -16,11 +18,13 @@ import { Alert } from '@/components/ui/Alert'
 import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
 import { Icon, type IconName } from '@/components/ui/Icon'
+import { MoneyInput } from '@/components/ui/MoneyInput'
+import { PLANS, type Plan } from '@/lib/entitlements'
 
 const VERTICAL_LABELS: Record<Vertical, string> = { food: 'Food & bakery', beauty: 'Beauty & nails', services: 'Home & pro services', other: 'Something else' }
 const VERTICAL_ICONS: Record<Vertical, IconName> = { food: 'bag', beauty: 'sparkles', services: 'settings', other: 'store' }
 
-type Step = { kind: 'search' } | { kind: 'results'; candidates: PlaceCandidate[] } | { kind: 'draft'; draft: BusinessDraft } | { kind: 'done'; slug: string; invited: boolean }
+type Step = { kind: 'search' } | { kind: 'results'; candidates: PlaceCandidate[] } | { kind: 'draft'; draft: BusinessDraft } | { kind: 'done'; slug: string; steps: OnboardSteps }
 
 /**
  * /ops → Onboard: search a business on Google Places, review and edit what it mapped to, then
@@ -60,7 +64,11 @@ export function OnboardClient() {
         <Card className="space-y-3 p-6 text-center">
           <Icon name="check" className="mx-auto h-8 w-8 text-success" />
           <h2 className="text-lg font-bold text-primary">{step.slug} is live</h2>
-          <p className="text-sm text-muted">{step.invited ? 'The owner has been invited and will get an email to accept.' : 'No owner was invited — do that from Settings → Team when you have an email.'}</p>
+          <ul className="space-y-2 text-left text-sm">
+            {(Object.keys(STEP_COPY) as (keyof OnboardSteps)[]).map((key) => (
+              <StepLine key={key} outcome={step.steps[key]} copy={STEP_COPY[key]} fixHref={STEP_COPY[key].fixHref(step.slug)} />
+            ))}
+          </ul>
           <div className="flex justify-center gap-2 pt-2">
             <ButtonLink href={appUrl(`/${step.slug}`)} variant="dark">
               Open dashboard
@@ -103,8 +111,37 @@ export function OnboardClient() {
           )}
         </Card>
       )}
-      {step.kind === 'draft' && <DraftForm draft={step.draft} onBack={() => setStep({ kind: 'search' })} onError={setError} onDone={(slug, invited) => setStep({ kind: 'done', slug, invited })} />}
+      {step.kind === 'draft' && <DraftForm draft={step.draft} onBack={() => setStep({ kind: 'search' })} onError={setError} onDone={(slug, steps) => setStep({ kind: 'done', slug, steps })} />}
     </>
+  )
+}
+
+/** What each step after creating the business says, and where to do it by hand when it didn't happen. A new step is one entry. */
+const STEP_COPY: Record<keyof OnboardSteps, { done: string; skipped: string; failed: string; fix: string; fixHref: (slug: string) => string }> = {
+  invite: {
+    done: 'The owner has been invited and will get an email to accept.',
+    skipped: 'No owner was invited — do that from Settings → Team when you have an email.',
+    failed: 'The owner invite didn’t go out.',
+    fix: 'Invite from Settings → Team',
+    fixHref: (slug) => appUrl(`/${slug}/settings/team`),
+  },
+  offer: {
+    done: 'The plan is offered: the owner subscribes from Settings → Plan.',
+    skipped: 'No plan was offered: it stays a demo until you make an offer.',
+    failed: 'The offer wasn’t saved.',
+    fix: 'Make the offer from its billing page',
+    fixHref: (slug) => `/ops/billing/${slug}`,
+  },
+}
+
+function StepLine({ outcome, copy, fixHref }: { outcome: StepOutcome; copy: (typeof STEP_COPY)[keyof OnboardSteps]; fixHref: string }) {
+  if (outcome.status !== 'failed') return <li className="text-muted">{copy[outcome.status]}</li>
+  return (
+    <li>
+      <Alert tone="warning" title={copy.failed}>
+        <NavLink href={fixHref} className="font-semibold underline">{copy.fix}</NavLink>
+      </Alert>
+    </li>
   )
 }
 
@@ -114,7 +151,7 @@ function describeError(code: string): string {
   return 'Something went wrong. Please try again.'
 }
 
-function DraftForm({ draft, onBack, onError, onDone }: { draft: BusinessDraft; onBack: () => void; onError: (e: string | null) => void; onDone: (slug: string, invited: boolean) => void }) {
+function DraftForm({ draft, onBack, onError, onDone }: { draft: BusinessDraft; onBack: () => void; onError: (e: string | null) => void; onDone: (slug: string, steps: OnboardSteps) => void }) {
   const [name, setName] = useState(draft.name)
   const [slug, setSlug] = useState(slugify(draft.name))
   const [vertical, setVertical] = useState<Vertical>(draft.vertical)
@@ -127,7 +164,12 @@ function DraftForm({ draft, onBack, onError, onDone }: { draft: BusinessDraft; o
   const [state, setState] = useState(draft.address.state ?? '')
   const [postalCode, setPostalCode] = useState(draft.address.postalCode ?? '')
   const [ownerEmail, setOwnerEmail] = useState('')
+  // What to offer: nothing (it stays a demo), a fixed plan, or a custom price
+  const [offerPlan, setOfferPlan] = useState<Plan | 'none'>('none')
+  const [monthly, setMonthly] = useState<number | null>(null)
+  const [setupFee, setSetupFee] = useState<number | null>(null)
   const [pending, start] = useTransition()
+  const offerReady = offerPlan === 'none' || offerPlan !== 'custom' || (monthly !== null && monthly >= 100)
 
   const slugIssue = slugProblem(slug)
 
@@ -149,9 +191,10 @@ function DraftForm({ draft, onBack, onError, onDone }: { draft: BusinessDraft; o
         reviews: draft.reviews,
         ratings: draft.rating ? [draft.rating] : [],
         ownerEmail: ownerEmail.trim() || null,
+        offer: offerPlan === 'none' ? null : offerPlan === 'custom' ? { plan: 'custom', monthlyCents: monthly, setupCents: setupFee || null } : { plan: offerPlan },
       })
       if (!result.ok) return onError(result.error === 'slug_taken' ? 'That address is already taken.' : describeError(result.error))
-      onDone(result.data.slug, result.data.invited)
+      onDone(result.data.slug, result.data.steps)
     })
   }
 
@@ -212,11 +255,27 @@ function DraftForm({ draft, onBack, onError, onDone }: { draft: BusinessDraft; o
         {(p) => <Input {...p} type="email" value={ownerEmail} onChange={(e) => setOwnerEmail(e.target.value)} placeholder="owner@example.com" />}
       </FormField>
 
+      <div className="space-y-3 border-t border-border pt-3">
+        <div>
+          <span className="block text-sm font-medium text-primary">Plan to offer (optional)</span>
+          <p className="text-xs text-muted">The owner subscribes from Settings → Plan. Leave it on none to keep the business a demo.</p>
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <Select aria-label="Plan to offer" className="block" options={[{ value: 'none', label: 'None (demo)' }, ...PLANS.map((p) => ({ value: p, label: p[0].toUpperCase() + p.slice(1) }))]} value={offerPlan} onChange={setOfferPlan} />
+          {offerPlan === 'custom' && (
+            <>
+              <MoneyInput value={monthly} onChange={setMonthly} aria-label="Monthly amount" placeholder="Monthly" className="flex" />
+              <MoneyInput value={setupFee} onChange={setSetupFee} aria-label="Setup fee" placeholder="Setup fee (blank: none)" className="flex" />
+            </>
+          )}
+        </div>
+      </div>
+
       <div className="flex justify-between border-t border-border pt-4">
         <Button variant="secondary" onClick={onBack} disabled={pending}>
           Back
         </Button>
-        <Button variant="dark" loading={pending} disabled={!name.trim() || !slug || !!slugIssue} onClick={create}>
+        <Button variant="dark" loading={pending} disabled={!name.trim() || !slug || !!slugIssue || !offerReady} onClick={create}>
           Create business
         </Button>
       </div>

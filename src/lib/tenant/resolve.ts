@@ -5,6 +5,8 @@ import { BUSINESS_COLUMNS, toBusiness, type Business, type BusinessRow } from '@
 import { parseTenantKey } from '@/lib/routing'
 import { tenantUrl } from '@/lib/brand'
 import { cachedRead, tags } from '@/lib/cache'
+import { siteVisible } from '@/lib/billing/lock'
+import { getPlatformSettings } from '@/lib/platform/settings'
 
 export type TenantLookup =
   | { found: true; business: Business; primaryDomain: string | null }
@@ -79,10 +81,19 @@ export const resolveTenant = cache(async (key: string): Promise<TenantLookup> =>
   })()
   if (!found.businessId) return { found: false, redirectToSlug: found.redirectToSlug }
   const businessId = found.businessId
-  return cachedRead(() => loadBusiness(businessId), ['tenant-business', businessId], {
+  const lookup = await cachedRead(() => loadBusiness(businessId), ['tenant-business', businessId], {
     tags: [tags.business(businessId)],
     revalidate: 3600,
   })()
+  if (!lookup.found) return lookup
+  // A locked business keeps its site unless the lock takes it down (the business's own setting,
+  // else the platform's). Decided here, outside the business's cache, so the platform switch
+  // reaches every site within its own few minutes; locking a business flushes its cache at once.
+  const { billing, status } = lookup.business
+  if (billing.lockedAt && !siteVisible({ status, lockedAt: billing.lockedAt, lockTakesSiteDown: billing.lockTakesSiteDown }, (await getPlatformSettings()).lockTakesSiteDown)) {
+    return { found: false }
+  }
+  return lookup
 })
 
 /**

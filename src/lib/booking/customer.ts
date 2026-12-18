@@ -5,7 +5,8 @@ import type { Business } from '@/lib/businesses/model'
 import { bookingIdForToken } from './links'
 import { findCustomerByBooker, type BookerCustomer } from './customers'
 import { getVerifiedBooker, loadManagedBooking, type ManagedBooking } from './public'
-import type { CustomerRow, CustomerRules } from './manage'
+import { customerAccess, type CustomerAccessBusiness } from './customer-access'
+import { CUSTOMER_ACTIONS, type CustomerRow, type CustomerRules } from './manage'
 
 /**
  * How a customer reaches their own booking, to see it or change it: its manage link (the token
@@ -60,7 +61,14 @@ export function customerRow(b: Pick<ManagedBooking, 'status' | 'type' | 'startsA
   }
 }
 
-export function customerRules(settings: Business['bookingSettings']): CustomerRules {
-  const { cancellationWindowHours, lateCancel, requestWithdraw, allowCustomerReschedule, depositRefund } = settings
-  return { cancellationWindowHours, lateCancel, requestWithdraw, allowCustomerReschedule, depositRefund }
+/**
+ * The rules a customer's own change is planned against: the business's booking settings, and what
+ * the business lets its customers do at all right now (`customerAccess`, its lock and its plan).
+ * The one place both are read, so the manage page, the reschedule pages, the emails that offer the
+ * links and the server actions can't disagree about either.
+ */
+export function customerRules(business: Pick<Business, 'bookingSettings'> & CustomerAccessBusiness): CustomerRules {
+  const { cancellationWindowHours, lateCancel, requestWithdraw, allowCustomerReschedule, depositRefund } = business.bookingSettings
+  const access = Object.fromEntries(CUSTOMER_ACTIONS.map((a) => [a, customerAccess(business, a)])) as CustomerRules['access']
+  return { cancellationWindowHours, lateCancel, requestWithdraw, allowCustomerReschedule, depositRefund, access }
 }

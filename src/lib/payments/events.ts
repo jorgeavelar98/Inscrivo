@@ -8,7 +8,7 @@
  * event type in Stripe never breaks delivery.
  */
 
-export type StripeResourceKind = 'checkout_session' | 'charge' | 'refund' | 'dispute' | 'account'
+export type StripeResourceKind = 'checkout_session' | 'charge' | 'refund' | 'dispute' | 'account' | 'subscription'
 
 /** The Stripe object an event is about (stored on its inscrivo.stripe_events row). */
 export interface StripeResourceRef {
@@ -42,6 +42,52 @@ export function paymentEventResource(type: string, object: { id?: string | null;
       return null
   }
 }
+
+/**
+ * Billing events, from the platform's own endpoint (/api/stripe/billing): what businesses pay
+ * Inscrivo. Every one of them is about a subscription, whichever object carries the event: the
+ * subscription itself, the invoice a renewal made, or the Checkout session that started it. The
+ * event names that subscription (an id read off the event, not any state from it) and the sync
+ * reads the subscription from Stripe (src/lib/billing/sync.ts). A session or invoice that belongs
+ * to no subscription (a one-time payment) names nothing and is acknowledged.
+ */
+export function billingEventResource(type: string, object: unknown): StripeResourceRef | null {
+  if (!object || typeof object !== 'object') return null
+  const o = object as { id?: string | null; subscription?: unknown; mode?: string | null; parent?: { subscription_details?: { subscription?: unknown } | null } | null }
+  const idOf = (v: unknown): string | null => (typeof v === 'string' && v ? v : v && typeof v === 'object' && typeof (v as { id?: unknown }).id === 'string' ? (v as { id: string }).id : null)
+  let id: string | null
+  switch (type) {
+    case 'customer.subscription.created':
+    case 'customer.subscription.updated':
+    case 'customer.subscription.deleted':
+      id = idOf(o.id)
+      break
+    case 'invoice.paid':
+    case 'invoice.payment_failed':
+      id = idOf(o.parent?.subscription_details?.subscription)
+      break
+    case 'checkout.session.completed':
+    case 'checkout.session.async_payment_succeeded':
+    case 'checkout.session.async_payment_failed':
+      id = o.mode === 'subscription' ? idOf(o.subscription) : null
+      break
+    default:
+      return null
+  }
+  return id ? { kind: 'subscription', id } : null
+}
+
+/** The events the billing endpoint should be subscribed to (Stripe dashboard setup, docs/runbook-phase-8.md). */
+export const BILLING_EVENT_TYPES = [
+  'checkout.session.completed',
+  'checkout.session.async_payment_succeeded',
+  'checkout.session.async_payment_failed',
+  'customer.subscription.created',
+  'customer.subscription.updated',
+  'customer.subscription.deleted',
+  'invoice.paid',
+  'invoice.payment_failed',
+] as const
 
 /** The payment events the Connect endpoint should be subscribed to (Stripe dashboard setup). */
 export const PAYMENT_EVENT_TYPES = [

@@ -14,6 +14,7 @@ import { isOperator } from '@/lib/operator-auth'
 import { actorOf, recordActivity } from '@/lib/activity'
 import type { AccessVia } from '@/lib/team/rules'
 import { getBookingOffers } from '@/lib/booking/dashboard'
+import { isLocked, lockRefuses } from '@/lib/billing/lock'
 import { FEATURES, featureAllowed, featureGranted, featureNeedsOffers, type Feature } from '@/lib/features'
 import { getUser, requireUser } from './session'
 
@@ -88,7 +89,7 @@ export interface BusinessContext {
 function allowsFor(role: Role, business: Business, db: Db): BusinessContext['allows'] {
   let offers: ReturnType<typeof getBookingOffers> | null = null
   return async (feature, permission) => {
-    const base = { role, entitlements: business.entitlements }
+    const base = { role, entitlements: business.grants }
     if (!featureGranted(feature, base, permission)) return false
     if (!featureNeedsOffers(feature)) return true
     offers ??= getBookingOffers(db, business.id)
@@ -139,9 +140,11 @@ export const getBusinessContext = cache(async (slug: string, path = ''): Promise
 /**
  * What an action requires of the caller: one permission, or a whole gated feature
  * (src/lib/features.ts), with `permission` replacing the feature's own for an action whose
- * permission varies (confirm vs cancel).
+ * permission varies (confirm vs cancel). `whileLocked` marks the few actions a business whose
+ * subscription lapsed may still take (refunds: see lockRefuses); every other action is refused
+ * with `locked` once the business is locked.
  */
-export type AccessGate = Permission | { feature: Feature; permission?: Permission }
+export type AccessGate = Permission | { feature: Feature; permission?: Permission } | { permission: Permission; whileLocked: true }
 
 /**
  * For dashboard pages that belong to a gated feature: `getBusinessContext`, then a 404 unless the
@@ -186,12 +189,16 @@ export async function requireBusinessAccess(businessId: string, gate: AccessGate
   const ctx: BusinessContext = { user, business, role, via, db, can: (p) => hasPermission(role, p), allows: allowsFor(role, business, db) }
   if (typeof gate === 'string') {
     if (!ctx.can(gate)) throw new ActionError('forbidden')
-  } else {
+  } else if ('feature' in gate) {
     // The permission first (`forbidden`), then the entitlement and what the business offers (`not_available`)
     const permission = gate.permission ?? FEATURES[gate.feature].permission
     if (permission && !ctx.can(permission)) throw new ActionError('forbidden')
     if (!(await ctx.allows(gate.feature, gate.permission))) throw new ActionError('not_available')
+  } else if (!ctx.can(gate.permission)) {
+    throw new ActionError('forbidden')
   }
-  if (via === 'operator') await recordActivity(businessId, actorOf(ctx), 'operator.access', typeof gate === 'string' ? { permission: gate } : { feature: gate.feature })
+  // After who they are, so a stranger learns nothing about the lock
+  if (lockRefuses(gate, { locked: isLocked(business.billing), via })) throw new ActionError('locked')
+  if (via === 'operator') await recordActivity(businessId, actorOf(ctx), 'operator.access', typeof gate === 'string' ? { permission: gate } : 'feature' in gate ? { feature: gate.feature } : { permission: gate.permission })
   return ctx
 }

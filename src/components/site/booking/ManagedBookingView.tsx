@@ -5,13 +5,14 @@ import type { ManagedBooking } from '@/lib/booking/public'
 import type { CustomerKey } from '@/lib/booking/customer'
 import { customerRow, customerRules } from '@/lib/booking/customer'
 import { customerActionsFor, type CustomerCancelPlan } from '@/lib/booking/manage'
+import { CUSTOMER_ACCESS_ERRORS, isAccessRefusal } from '@/lib/booking/customer-access'
 import { totalLabel } from '@/lib/booking/present'
 import { fmt } from '@/lib/i18n/locale'
 import { formatMoney } from '@/lib/money'
 import { formatInZone } from '@/lib/time'
 import { Icon } from '@/components/ui/Icon'
 import { siteButtonClasses } from '@/components/site/primitives'
-import { cardPayable } from '@/lib/payments/owed'
+import { payStep, type CardAcceptance } from '@/lib/payments/owed'
 import { CustomerBookingActions, type CancelOffer } from './CustomerBookingActions'
 
 /** Statuses where "contact the business" still helps (a held booking is let go on its pay page) */
@@ -23,14 +24,14 @@ const OPEN = ['pending', 'confirmed', 'ready']
  * manage link (/booking/<token>) and the signed-in customer (/account/<reference>); `paths` are
  * that page's own.
  */
-export function ManagedBookingView({ business, m, locale, booking, bookingKey, takingCards, notice, paths }: {
+export function ManagedBookingView({ business, m, locale, booking, bookingKey, cards, notice, paths }: {
   business: Business
   m: Messages
   locale: Locale
   booking: ManagedBooking
   bookingKey: CustomerKey
-  /** The business takes card deposits now (cardDepositsAvailable) */
-  takingCards: boolean
+  /** What the business accepts by card now (cardAcceptanceCached) */
+  cards: CardAcceptance
   notice: string | null
   paths: { self: string; pay: string | null; calendar: string | null; reschedule: string | null }
 }) {
@@ -61,25 +62,28 @@ export function ManagedBookingView({ business, m, locale, booking, bookingKey, t
     [order ? o.reference : b.reference, booking.reference],
   ]
   const active = !order && ['pending', 'confirmed', 'awaiting_payment'].includes(booking.status)
-  // What can be paid by card, by the one card rule (held bookings finish paying on the pay page)
-  const owed = cardPayable({ status: booking.status, payment: booking.payment, endsAt: booking.endsAt, isEstimate: booking.pricing.isEstimate }, takingCards)
-  const payHref = owed && paths.pay
+  // Where the payment goes (payStep): what can be paid by card, or a held booking the business
+  // can't take card money for now, whose pay page says why and lets the time go
+  const step = payStep({ status: booking.status, payment: booking.payment, endsAt: booking.endsAt, isEstimate: booking.pricing.isEstimate }, cards)
+  const payHref = step && paths.pay
   const calendarHref = active && paths.calendar
 
-  const rules = customerRules(business.bookingSettings)
+  const rules = customerRules(business)
   const actions = customerActionsFor(customerRow(booking), rules)
   const cancel = actions.cancel.ok ? cancelOffer(actions.cancel.plan as CustomerCancelPlan) : null
   const rescheduleHref = actions.reschedule.ok ? paths.reschedule : null
   const vars = { business: business.name, hours: rules.cancellationWindowHours }
-  // Why the customer can't do it online, when it's the window or the business's choice
+  // Why the customer can't do it online: the window, the business itself (its lock or plan), or its choice
   const help =
     !actions.cancel.ok && actions.cancel.reason === 'outside_window'
       ? fmt(t.tooLate, vars)
-      : cancel && !order && !actions.reschedule.ok && actions.reschedule.reason === 'reschedule_off'
-        ? fmt(t.changeTimeContact, vars)
-        : !cancel && OPEN.includes(booking.status)
-          ? fmt(b.manageLater, vars)
-          : null
+      : cancel && !order && !actions.reschedule.ok && isAccessRefusal(actions.reschedule.reason)
+        ? m.errors[CUSTOMER_ACCESS_ERRORS[actions.reschedule.reason]]
+        : cancel && !order && !actions.reschedule.ok && actions.reschedule.reason === 'reschedule_off'
+          ? fmt(t.changeTimeContact, vars)
+          : !cancel && OPEN.includes(booking.status)
+            ? fmt(b.manageLater, vars)
+            : null
 
   function cancelOffer(plan: CustomerCancelPlan): CancelOffer {
     const kept = Math.max((booking.card?.refundableCents ?? 0) - plan.refundCents, 0)
@@ -122,9 +126,9 @@ export function ManagedBookingView({ business, m, locale, booking, bookingKey, t
       </dl>
       {(payHref || calendarHref) && (
         <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-          {payHref && owed && (
+          {payHref && step && (
             <a href={payHref} className={siteButtonClasses('solid')}>
-              {owed.purpose === 'hold' ? m.pay.finishPaying : `${m.pay.payByCard} · ${money(owed.cents)}`}
+              {step.kind === 'held' ? m.pay.heldOptions : step.owed.purpose === 'hold' ? m.pay.finishPaying : `${m.pay.payByCard} · ${money(step.owed.cents)}`}
             </a>
           )}
           {calendarHref && (

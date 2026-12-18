@@ -13,8 +13,10 @@ describe('readStripeConfig', () => {
       STRIPE_CONNECT_WEBHOOK_SECRET: 'whsec_live',
       STRIPE_CONNECT_WEBHOOK_SECRET_TEST: 'whsec_test',
       STRIPE_ACCOUNT_EVENTS_SECRET_TEST: 'whsec_acct',
+      STRIPE_WEBHOOK_SECRET: 'whsec_billing_live',
+      STRIPE_WEBHOOK_SECRET_TEST: 'whsec_billing_test',
     })
-    expect(config).toEqual({ secretKey: TEST, livemode: false, connectWebhookSecret: 'whsec_test', accountEventsSecret: 'whsec_acct' })
+    expect(config).toEqual({ secretKey: TEST, livemode: false, connectWebhookSecret: 'whsec_test', accountEventsSecret: 'whsec_acct', billingWebhookSecret: 'whsec_billing_test' })
   })
 
   it('never falls back to the live key when the test key is missing', () => {
@@ -35,6 +37,12 @@ describe('readStripeConfig', () => {
     }
   })
 
+  it('reads the billing endpoint’s secret under its own name, per mode', () => {
+    expect(readStripeConfig({ VERCEL_ENV: 'production', STRIPE_SECRET_KEY: LIVE, STRIPE_WEBHOOK_SECRET: 'whsec_billing_live', STRIPE_WEBHOOK_SECRET_TEST: 'whsec_billing_test' })?.billingWebhookSecret).toBe('whsec_billing_live')
+    // Another endpoint's secret is never taken for it
+    expect(readStripeConfig({ STRIPE_SECRET_KEY_TEST: TEST, STRIPE_CONNECT_WEBHOOK_SECRET_TEST: 'whsec_connect' })?.billingWebhookSecret).toBeNull()
+  })
+
   it('reads the plain names in production, in either mode', () => {
     expect(readStripeConfig({ VERCEL_ENV: 'production', STRIPE_SECRET_KEY: LIVE, STRIPE_SECRET_KEY_TEST: TEST })).toMatchObject({ secretKey: LIVE, livemode: true })
     expect(readStripeConfig({ VERCEL_ENV: 'production', STRIPE_SECRET_KEY: TEST })).toMatchObject({ livemode: false })
@@ -42,7 +50,7 @@ describe('readStripeConfig', () => {
   })
 
   it('treats a missing webhook secret as null', () => {
-    expect(readStripeConfig({ STRIPE_SECRET_KEY_TEST: TEST })).toMatchObject({ connectWebhookSecret: null, accountEventsSecret: null })
+    expect(readStripeConfig({ STRIPE_SECRET_KEY_TEST: TEST })).toMatchObject({ connectWebhookSecret: null, accountEventsSecret: null, billingWebhookSecret: null })
   })
 })
 

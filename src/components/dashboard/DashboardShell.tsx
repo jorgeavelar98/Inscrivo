@@ -8,7 +8,10 @@ import { Icon } from '@/components/ui/Icon'
 import type { Vertical } from '@/lib/businesses/model'
 import type { AccessVia } from '@/lib/team/rules'
 import { fmt } from '@/lib/i18n/locale'
+import type { Messages } from '@/lib/i18n/messages'
+import type { LapseReason } from '@/lib/billing/statuses'
 import { PLATFORM, marketingUrl } from '@/lib/brand'
+import { NavLink } from '@/components/ui/navigation'
 import { BusinessSwitcher, type SwitcherBusiness } from './BusinessSwitcher'
 import { LanguageSwitch } from './LanguageSwitch'
 import { DASHBOARD_NAV, mobileNavSplit } from './nav'
@@ -19,6 +22,8 @@ import { DASHBOARD_NAV, mobileNavSplit } from './nav'
  * and entitlement) from the server. On phones the sections are a bottom tab bar (mobileNavSplit
  * picks the tabs) with the rest, the site link, language and sign out in its More sheet.
  */
+export type DashboardShellBilling = { kind: 'warning'; daysLeft: number; plan: boolean; reason: LapseReason | null } | { kind: 'locked'; plan: boolean } | null
+
 export function DashboardShell({
   business,
   vertical,
@@ -32,6 +37,7 @@ export function DashboardShell({
   siteUrl,
   via,
   opsUrl,
+  billing = null,
   children,
 }: {
   business: SwitcherBusiness
@@ -53,6 +59,11 @@ export function DashboardShell({
   via: AccessVia
   /** The operator console, linked from the banner */
   opsUrl: string
+  /**
+   * A lockout countdown, worded by why it runs (`reason`; null for a member who can't see the
+   * plan), or the lock; null when billing is fine. `plan` is who can open Settings → Plan.
+   */
+  billing?: DashboardShellBilling
   children: ReactNode
 }) {
   const m = useMessages()
@@ -130,7 +141,17 @@ export function DashboardShell({
         ),
       }}
       banner={
-        via === 'operator' && (
+        <>
+        {billing && (
+          <div role="status" className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b px-gutter py-2.5 text-sm ${billing.kind === 'locked' ? 'border-danger/30 bg-danger-soft text-danger' : 'border-warning/30 bg-warning-soft text-warning'}`}>
+            <span className="flex items-center gap-2">
+              <Icon name="alert" className="h-4 w-4 shrink-0" />
+              {billingBannerText(billing, m.plan)}
+            </span>
+            {billing.plan && <NavLink href={`/${business.slug}/settings/plan`} className="font-semibold underline-offset-2 hover:underline">{billing.kind === 'warning' && billing.reason ? m.plan.lapse[billing.reason].action : m.plan.fixPayment}</NavLink>}
+          </div>
+        )}
+        {via === 'operator' && (
           <div role="status" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-warning/30 bg-warning-soft px-gutter py-2.5 text-sm text-warning">
             <span className="flex items-center gap-2">
               <Icon name="lock" className="h-4 w-4 shrink-0" />
@@ -138,7 +159,8 @@ export function DashboardShell({
             </span>
             <a href={opsUrl} className="font-semibold underline-offset-2 hover:underline">{m.support.backToOps}</a>
           </div>
-        )
+        )}
+        </>
       }
       footer={
         <div className="flex items-center gap-3 lg:flex-col lg:items-start">
@@ -160,4 +182,12 @@ export function DashboardShell({
     </AppShell>
     </>
   )
+}
+
+/** The banner's line: the lock, or the countdown worded by why it runs */
+function billingBannerText(billing: NonNullable<DashboardShellBilling>, t: Messages['plan']): string {
+  if (billing.kind === 'locked') return t.lockedBanner
+  const time = billing.daysLeft === 1 ? t.oneDay : fmt(t.manyDays, { days: String(billing.daysLeft) })
+  const lapse: Record<LapseReason, { banner: string }> = t.lapse
+  return fmt(billing.reason ? lapse[billing.reason].banner : t.lapseBannerMember, { time })
 }

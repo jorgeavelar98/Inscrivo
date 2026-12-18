@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { getTenantPage } from '@/lib/tenant/page'
 import { accountBooking } from '@/lib/booking/customer'
-import { cardDepositsAvailable } from '@/lib/payments/deposit'
+import { cardAcceptanceCached } from '@/lib/payments/deposit'
 import { ManagedBookingView } from '@/components/site/booking/ManagedBookingView'
 import { SiteLink } from '@/components/site/SiteLink'
 
@@ -31,7 +31,7 @@ export default async function AccountBookingPage({ params, searchParams }: PageP
         locale={locale}
         booking={booking}
         bookingKey={{ reference: booking.reference }}
-        takingCards={await cardDepositsAvailable(business)}
+        cards={await cardAcceptanceCached(business)}
         notice={typeof query.notice === 'string' ? query.notice : null}
         paths={{ self, pay: `${self}/pay`, calendar: `${self}/calendar`, reschedule: `${self}/reschedule` }}
       />

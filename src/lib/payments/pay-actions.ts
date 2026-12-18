@@ -3,7 +3,7 @@
 import { z } from 'zod'
 import { ActionError, parseInput, runAction } from '@/lib/actions'
 import { getLocale } from '@/lib/i18n/server'
-import { loadBookableBusiness } from '@/lib/booking/public'
+import { loadCustomerBusiness } from '@/lib/booking/public'
 import { bookingIdForToken } from '@/lib/booking/links'
 import { cancelHeldBooking, startDepositCheckout } from './checkout'
 
@@ -16,7 +16,10 @@ const input = z.object({ businessId: z.string().uuid(), token: z.string().min(1)
 
 async function resolve(raw: unknown) {
   const { businessId, token } = parseInput(input, raw)
-  const business = await loadBookableBusiness(businessId)
+  // The booking exists: whether a card may still pay it is the card rule's to answer
+  // (startDepositCheckout, from cardAcceptance: the business's lock and plan, read fresh), and
+  // letting a hold go takes no money
+  const business = await loadCustomerBusiness(businessId)
   if (!business) throw new ActionError('not_found')
   const bookingId = await bookingIdForToken(business.id, token)
   if (!bookingId) throw new ActionError('not_found')

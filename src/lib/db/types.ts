@@ -70,7 +70,7 @@ isOneToOne: false
           Views: {
             "client_overview": {
                   Row: {
-                    "booking_count": number | null,"created_at": string,"custom_domain": string | null,"entitlements": NonNullable<Json>,"id": string,"lead_status": string | null,"member_count": number | null,"monthly_price_cents": number | null,"name": string,"notes": string | null,"owner_emails": (string)[] | null,"owner_name": string | null,"owner_phone": string | null,"plan": string,"slug": string,"staff_count": number | null,"status": string,"stripe_setup_fee_paid": boolean | null,"subscription_status": string | null,"subscription_tier": string | null,"vertical": string
+                    "billing_lapse_at": string | null,"billing_state": string | null,"booking_count": number | null,"created_at": string,"custom_domain": string | null,"deposit_fee_bps": number | null,"entitlements": NonNullable<Json>,"id": string,"lead_status": string | null,"lock_takes_site_down": boolean | null,"locked_at": string | null,"lockout_days": number | null,"member_count": number | null,"monthly_price_cents": number | null,"name": string,"notes": string | null,"offer_monthly_cents": number | null,"offer_plan": string | null,"offer_setup_cents": number | null,"owner_emails": (string)[] | null,"owner_name": string | null,"owner_phone": string | null,"plan": string,"slug": string,"staff_count": number | null,"status": string,"stripe_setup_fee_paid": boolean | null,"subscription_status": string | null,"subscription_tier": string | null,"vertical": string
                   }
                   ComputedFields: never
                   Relationships: [
@@ -94,7 +94,73 @@ isOneToOne: false
           }
         },"public": {
           Tables: {
-            "booking_links": {
+            "billing_customers": {
+                  Row: {
+                    "business_id": string,"created_at": string,"livemode": boolean,"stripe_customer_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "business_id": string,"created_at"?: string,"livemode": boolean,"stripe_customer_id": string
+                  }
+                  Update: {
+                    "business_id"?: string,"created_at"?: string,"livemode"?: boolean,"stripe_customer_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "billing_customers_business_id_fkey"
+      columns: ["business_id"]
+isOneToOne: false
+      referencedRelation: "businesses"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"billing_offers": {
+                  Row: {
+                    "business_id": string,"created_at": string,"created_by": string | null,"id": string,"monthly_cents": number | null,"plan": string,"setup_cents": number | null,"updated_at": string,"version": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "business_id": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"monthly_cents"?: number | null,"plan": string,"setup_cents"?: number | null,"updated_at"?: string,"version"?: number
+                  }
+                  Update: {
+                    "business_id"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"monthly_cents"?: number | null,"plan"?: string,"setup_cents"?: number | null,"updated_at"?: string,"version"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "billing_offers_business_id_fkey"
+      columns: ["business_id"]
+isOneToOne: true
+      referencedRelation: "businesses"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"billing_subscriptions": {
+                  Row: {
+                    "business_id": string,"cancel_at": string | null,"created_at": string,"currency": string,"current_period_end": string | null,"ended_at": string | null,"id": string,"lapse_since": string | null,"latest_invoice_id": string | null,"livemode": boolean,"monthly_cents": number | null,"offer_id": string | null,"offer_version": number | null,"plan": string | null,"reconcile_after": string,"reconcile_attempts": number,"status": string,"stripe_created_at": string,"stripe_customer_id": string,"stripe_price_id": string | null,"stripe_subscription_id": string,"stripe_synced_at": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "business_id": string,"cancel_at"?: string | null,"created_at"?: string,"currency"?: string,"current_period_end"?: string | null,"ended_at"?: string | null,"id"?: string,"lapse_since"?: string | null,"latest_invoice_id"?: string | null,"livemode": boolean,"monthly_cents"?: number | null,"offer_id"?: string | null,"offer_version"?: number | null,"plan"?: string | null,"reconcile_after"?: string,"reconcile_attempts"?: number,"status": string,"stripe_created_at": string,"stripe_customer_id": string,"stripe_price_id"?: string | null,"stripe_subscription_id": string,"stripe_synced_at": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "business_id"?: string,"cancel_at"?: string | null,"created_at"?: string,"currency"?: string,"current_period_end"?: string | null,"ended_at"?: string | null,"id"?: string,"lapse_since"?: string | null,"latest_invoice_id"?: string | null,"livemode"?: boolean,"monthly_cents"?: number | null,"offer_id"?: string | null,"offer_version"?: number | null,"plan"?: string | null,"reconcile_after"?: string,"reconcile_attempts"?: number,"status"?: string,"stripe_created_at"?: string,"stripe_customer_id"?: string,"stripe_price_id"?: string | null,"stripe_subscription_id"?: string,"stripe_synced_at"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "billing_subscriptions_business_id_fkey"
+      columns: ["business_id"]
+isOneToOne: false
+      referencedRelation: "businesses"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "billing_subscriptions_offer_id_fkey"
+      columns: ["offer_id"]
+isOneToOne: false
+      referencedRelation: "billing_offers"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"booking_links": {
                   Row: {
                     "booking_id": string,"business_id": string,"created_at": string,"id": string,"purpose": string,"token_hash": string
                   }
@@ -226,6 +292,26 @@ isOneToOne: false
       foreignKeyName: "business_activity_business_id_fkey"
       columns: ["business_id"]
 isOneToOne: false
+      referencedRelation: "businesses"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"business_billing": {
+                  Row: {
+                    "announce_attempts": number,"announce_due_at": string | null,"announce_revision": number,"billing_lapse_at": string | null,"billing_state": string,"business_id": string,"deposit_fee_bps": number,"last_locked_at": string | null,"lock_takes_site_down": boolean | null,"locked_at": string | null,"lockout_days": number | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "announce_attempts"?: number,"announce_due_at"?: string | null,"announce_revision"?: number,"billing_lapse_at"?: string | null,"billing_state"?: string,"business_id": string,"deposit_fee_bps"?: number,"last_locked_at"?: string | null,"lock_takes_site_down"?: boolean | null,"locked_at"?: string | null,"lockout_days"?: number | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "announce_attempts"?: number,"announce_due_at"?: string | null,"announce_revision"?: number,"billing_lapse_at"?: string | null,"billing_state"?: string,"business_id"?: string,"deposit_fee_bps"?: number,"last_locked_at"?: string | null,"lock_takes_site_down"?: boolean | null,"locked_at"?: string | null,"lockout_days"?: number | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "business_billing_business_id_fkey"
+      columns: ["business_id"]
+isOneToOne: true
       referencedRelation: "businesses"
       referencedColumns: ["id"]
     }
@@ -496,14 +582,14 @@ isOneToOne: false
                   ]
                 },"payments": {
                   Row: {
-                    "actor": string | null,"actor_id": string | null,"amount_cents": number,"application_fee_cents": number,"booking_id": string,"business_id": string,"created_at": string,"currency": string,"dispute_status": string | null,"id": string,"kind": string,"livemode": boolean,"method": string,"note": string | null,"provider": string,"reconcile_after": string,"reconcile_attempts": number,"refund_of": string | null,"refunded_cents": number,"status": string,"stripe_account_id": string | null,"stripe_charge_id": string | null,"stripe_checkout_session_id": string | null,"stripe_payment_intent_id": string | null,"stripe_refund_id": string | null,"stripe_synced_at": string | null,"unapplied_reason": string | null,"updated_at": string
+                    "actor": string | null,"actor_id": string | null,"amount_cents": number,"application_fee_cents": number,"application_fee_refunded_cents": number,"booking_id": string,"business_id": string,"created_at": string,"currency": string,"dispute_status": string | null,"id": string,"kind": string,"livemode": boolean,"method": string,"note": string | null,"provider": string,"reconcile_after": string,"reconcile_attempts": number,"refund_of": string | null,"refunded_cents": number,"status": string,"stripe_account_id": string | null,"stripe_charge_id": string | null,"stripe_checkout_session_id": string | null,"stripe_payment_intent_id": string | null,"stripe_refund_id": string | null,"stripe_synced_at": string | null,"unapplied_reason": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "actor"?: string | null,"actor_id"?: string | null,"amount_cents": number,"application_fee_cents"?: number,"booking_id": string,"business_id": string,"created_at"?: string,"currency"?: string,"dispute_status"?: string | null,"id"?: string,"kind"?: string,"livemode"?: boolean,"method": string,"note"?: string | null,"provider": string,"reconcile_after"?: string,"reconcile_attempts"?: number,"refund_of"?: string | null,"refunded_cents"?: number,"status"?: string,"stripe_account_id"?: string | null,"stripe_charge_id"?: string | null,"stripe_checkout_session_id"?: string | null,"stripe_payment_intent_id"?: string | null,"stripe_refund_id"?: string | null,"stripe_synced_at"?: string | null,"unapplied_reason"?: string | null,"updated_at"?: string
+                    "actor"?: string | null,"actor_id"?: string | null,"amount_cents": number,"application_fee_cents"?: number,"application_fee_refunded_cents"?: number,"booking_id": string,"business_id": string,"created_at"?: string,"currency"?: string,"dispute_status"?: string | null,"id"?: string,"kind"?: string,"livemode"?: boolean,"method": string,"note"?: string | null,"provider": string,"reconcile_after"?: string,"reconcile_attempts"?: number,"refund_of"?: string | null,"refunded_cents"?: number,"status"?: string,"stripe_account_id"?: string | null,"stripe_charge_id"?: string | null,"stripe_checkout_session_id"?: string | null,"stripe_payment_intent_id"?: string | null,"stripe_refund_id"?: string | null,"stripe_synced_at"?: string | null,"unapplied_reason"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "actor"?: string | null,"actor_id"?: string | null,"amount_cents"?: number,"application_fee_cents"?: number,"booking_id"?: string,"business_id"?: string,"created_at"?: string,"currency"?: string,"dispute_status"?: string | null,"id"?: string,"kind"?: string,"livemode"?: boolean,"method"?: string,"note"?: string | null,"provider"?: string,"reconcile_after"?: string,"reconcile_attempts"?: number,"refund_of"?: string | null,"refunded_cents"?: number,"status"?: string,"stripe_account_id"?: string | null,"stripe_charge_id"?: string | null,"stripe_checkout_session_id"?: string | null,"stripe_payment_intent_id"?: string | null,"stripe_refund_id"?: string | null,"stripe_synced_at"?: string | null,"unapplied_reason"?: string | null,"updated_at"?: string
+                    "actor"?: string | null,"actor_id"?: string | null,"amount_cents"?: number,"application_fee_cents"?: number,"application_fee_refunded_cents"?: number,"booking_id"?: string,"business_id"?: string,"created_at"?: string,"currency"?: string,"dispute_status"?: string | null,"id"?: string,"kind"?: string,"livemode"?: boolean,"method"?: string,"note"?: string | null,"provider"?: string,"reconcile_after"?: string,"reconcile_attempts"?: number,"refund_of"?: string | null,"refunded_cents"?: number,"status"?: string,"stripe_account_id"?: string | null,"stripe_charge_id"?: string | null,"stripe_checkout_session_id"?: string | null,"stripe_payment_intent_id"?: string | null,"stripe_refund_id"?: string | null,"stripe_synced_at"?: string | null,"unapplied_reason"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -545,6 +631,34 @@ isOneToOne: false
       referencedRelation: "businesses"
       referencedColumns: ["id"]
     }
+                  ]
+                },"platform_activity": {
+                  Row: {
+                    "action": string,"actor_email": string | null,"created_at": string,"details": NonNullable<Json>,"id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "action": string,"actor_email"?: string | null,"created_at"?: string,"details"?: NonNullable<Json>,"id"?: string
+                  }
+                  Update: {
+                    "action"?: string,"actor_email"?: string | null,"created_at"?: string,"details"?: NonNullable<Json>,"id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"platform_settings": {
+                  Row: {
+                    "billing_livemode": boolean,"id": boolean,"lock_takes_site_down": boolean,"lockout_days": number,"stripe_tax": boolean,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "billing_livemode"?: boolean,"id"?: boolean,"lock_takes_site_down"?: boolean,"lockout_days"?: number,"stripe_tax"?: boolean,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "billing_livemode"?: boolean,"id"?: boolean,"lock_takes_site_down"?: boolean,"lockout_days"?: number,"stripe_tax"?: boolean,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    
                   ]
                 },"schedules": {
                   Row: {
@@ -695,6 +809,11 @@ isOneToOne: false
               "email": string,"joined_at": string,"name": string,"role": string,"user_id": string
             }[]
                            },
+"claim_due_announcements":
+{ Args: { "p_lease"?: string,"p_limit"?: number,"p_now"?: string }; Returns: {
+              "attempts": number,"business_id": string,"revision": number
+            }[]
+                           },
 "claim_due_emails":
 { Args: { "p_abandon_after"?: string,"p_limit"?: number }; Returns: {
               "attempts": number,
@@ -757,6 +876,9 @@ isOneToOne: false
 "create_booking":
 { Args: { "p": Json }; Returns: string
                            },
+"current_subscription_id":
+{ Args: { "p_business": string,"p_livemode": boolean }; Returns: string
+                           },
 "due_stripe_events":
 { Args: { "p_limit"?: number,"p_livemode": boolean }; Returns: {
               "account_id": string,"id": string,"resource_id": string,"resource_kind": string,"type": string
@@ -775,6 +897,12 @@ isOneToOne: false
                            },
 "record_card_payment":
 { Args: { "p": Json }; Returns: Json
+                           },
+"record_subscription":
+{ Args: { "p": Json }; Returns: Json
+                           },
+"rederive_billing":
+{ Args: Record<PropertyKey, never>; Returns: number
                            },
 "reorder_catalog_categories":
 { Args: { "p_business_id": string,"p_ids": (string)[] }; Returns: number
@@ -797,6 +925,9 @@ isOneToOne: false
 "save_staff_hours":
 { Args: { "p_business_id": string,"p_rows": Json,"p_staff_id": string }; Returns: number
                            },
+"schedule_announcements":
+{ Args: { "p": Json }; Returns: number
+                           },
 "schedule_reminders":
 { Args: { "p": Json }; Returns: number
                            },
@@ -805,6 +936,11 @@ isOneToOne: false
                            },
 "settle_refund":
 { Args: { "p": Json }; Returns: Json
+                           },
+"sync_billing_locks":
+{ Args: { "p_business"?: string,"p_now"?: string }; Returns: {
+              "business_id": string,"locked": boolean
+            }[]
                            },
 "transition_booking":
 { Args: { "p_audit": Json,"p_booking_id": string,"p_expected_status": string,"p_expected_version"?: number,"p_payment"?: Json,"p_to_status": string }; Returns: number

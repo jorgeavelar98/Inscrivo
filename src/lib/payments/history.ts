@@ -16,6 +16,9 @@ export interface HistoryEntry {
   status: string
   amountCents: number
   refundedCents: number
+  /** What the platform kept of a deposit (0: no fee), and how much of that Stripe has given back with refunds */
+  feeCents: number
+  feeReturnedCents: number
   disputeStatus: string | null
   /** Set when the money couldn't be applied to the booking (and was refunded) */
   unappliedReason: string | null
@@ -32,6 +35,8 @@ type Row = {
   status: string
   amount_cents: number
   refunded_cents: number
+  application_fee_cents: number
+  application_fee_refunded_cents: number
   dispute_status: string | null
   unapplied_reason: string | null
   actor: string | null
@@ -43,7 +48,7 @@ type Row = {
 export async function listPaymentHistory(db: Db, businessId: string, livemode: boolean, filter: HistoryFilter): Promise<HistoryEntry[]> {
   let query = db
     .from('payments')
-    .select('id, kind, status, amount_cents, refunded_cents, dispute_status, unapplied_reason, actor, note, created_at, bookings(id, reference, type, customers(name))')
+    .select('id, kind, status, amount_cents, refunded_cents, application_fee_cents, application_fee_refunded_cents, dispute_status, unapplied_reason, actor, note, created_at, bookings(id, reference, type, customers(name))')
     .eq('business_id', businessId)
     .eq('livemode', livemode)
     .eq('method', 'card')
@@ -64,6 +69,8 @@ export function toEntry(r: Row): HistoryEntry {
     status: r.status,
     amountCents: r.amount_cents,
     refundedCents: r.refunded_cents,
+    feeCents: r.kind === 'refund' ? 0 : r.application_fee_cents,
+    feeReturnedCents: r.kind === 'refund' ? 0 : r.application_fee_refunded_cents,
     disputeStatus: r.dispute_status,
     unappliedReason: r.unapplied_reason,
     actor: r.actor,

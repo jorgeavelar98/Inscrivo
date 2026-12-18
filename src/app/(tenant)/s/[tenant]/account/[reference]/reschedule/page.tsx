@@ -20,7 +20,7 @@ export default async function AccountReschedulePage({ params }: PageProps<'/s/[t
   const booking = await accountBooking(business, reference)
   if (!booking) redirect('/account')
   const back = `/account/${booking.reference}`
-  const planned = planCustomerAction(customerRow(booking), 'reschedule', customerRules(business.bookingSettings))
+  const planned = planCustomerAction(customerRow(booking), 'reschedule', customerRules(business))
   if (!planned.ok) redirect(back)
   const setup = await loadMoveSetup(business, booking.id)
   if (!setup) redirect(back)

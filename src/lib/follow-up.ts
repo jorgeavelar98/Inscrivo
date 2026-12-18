@@ -22,3 +22,26 @@ export async function followUp<T>(label: string, job: () => Promise<T>, fallback
     return fallback
   }
 }
+
+/** How a follow-up the caller reports went: done, not asked for, or failed with an error code */
+export type StepOutcome = { status: 'done' } | { status: 'skipped' } | { status: 'failed'; error: string }
+export const SKIPPED: StepOutcome = { status: 'skipped' }
+
+/**
+ * A follow-up whose outcome is shown to the person who asked (onboarding's owner invite and
+ * offer), instead of only logged: an action's refusal (`{ ok: false, error }`) and a thrown error
+ * both come back as `failed`, so the change it follows is never reported as failed, and the person
+ * still sees which step didn't happen and can do it by hand.
+ */
+export async function reportedFollowUp(label: string, job: () => Promise<{ ok: true } | { ok: false; error: string }>): Promise<StepOutcome> {
+  return followUp<StepOutcome>(
+    label,
+    async () => {
+      const result = await job()
+      if (result.ok) return { status: 'done' }
+      console.error(`[follow-up] ${label}: refused (${result.error})`)
+      return { status: 'failed', error: result.error }
+    },
+    { status: 'failed', error: 'unknown' },
+  )
+}

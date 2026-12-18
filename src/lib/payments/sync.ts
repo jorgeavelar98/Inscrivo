@@ -12,6 +12,7 @@ import { syncAccount } from './accounts'
 import { settleRefund, syncCheckoutSession, type AppliedOutcome } from './checkout'
 import { notifyDisputeOpened } from './notify'
 import { disputeOpen } from './summary'
+import { syncSubscription, type SubscriptionOutcome } from '@/lib/billing/sync'
 
 /**
  * Brings one Stripe object into the database, as Stripe reports it now. This is all handling a
@@ -30,9 +31,13 @@ export type SyncOutcome =
   | 'account_synced'
   | 'unknown_account'
   | 'unknown_payment'
+  | SubscriptionOutcome
 
-export async function syncStripeResource(handle: StripeHandle, target: { ref: StripeResourceRef; account: string }): Promise<SyncOutcome> {
+export async function syncStripeResource(handle: StripeHandle, target: { ref: StripeResourceRef; account: string | null }): Promise<SyncOutcome> {
   const { ref, account } = target
+  // What businesses pay Inscrivo: the platform's own account, no connected account behind it
+  // A Stripe event is retried until it succeeds: a follow-up that fails fails it
+  if (ref.kind === 'subscription') return syncSubscription(handle, ref.id, { onFailure: 'throw' })
   if (ref.kind === 'account') {
     const stored = await syncAccount(handle, ref.id)
     if (!stored) return 'unknown_account'
@@ -41,6 +46,7 @@ export async function syncStripeResource(handle: StripeHandle, target: { ref: St
   }
 
   // Payment objects live on a business's connected account
+  if (!account) throw new Error(`${ref.kind} event without a connected account`)
   const businessId = await businessForAccount(account, handle.config.livemode)
   if (!businessId) return 'unknown_account'
   const opts = { stripeAccount: account }

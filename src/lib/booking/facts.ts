@@ -2,7 +2,7 @@ import 'server-only'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { PLATFORM, appUrl } from '@/lib/brand'
 import type { Business } from '@/lib/businesses/model'
-import { cardDepositsAvailable } from '@/lib/payments/deposit'
+import { cardAcceptanceCached } from '@/lib/payments/deposit'
 import { bookingEmailFacts, type BookingEmailFacts } from './emails'
 import { emailDeposit } from './deposit-facts'
 import { manageLink, type LinkPurpose } from './links'
@@ -29,10 +29,10 @@ export function dashboardUrl(business: Business, f: BookingEmailFacts): string {
  * in memory), otherwise a new one. Owner-only emails pass `withLink: false`.
  */
 export async function bookingFacts(business: Business, booking: DashboardBooking, opts: { token?: string | null; withLink?: boolean; purpose?: LinkPurpose } = {}): Promise<BookingEmailFacts> {
-  const [link, cardAvailable, providers] = await Promise.all([
+  const [link, cards, providers] = await Promise.all([
     // Only customer emails carry the link: none is issued for owner-only emails or a customer without an email
     booking.customer.email && opts.withLink !== false ? manageLink(business, booking.id, { token: opts.token, purpose: opts.purpose ?? 'email' }) : null,
-    cardDepositsAvailable(business),
+    cardAcceptanceCached(business),
     // A solo provider isn't named anywhere, so the emails don't name them either
     booking.type === 'appointment' ? staffCount(business.id) : 0,
   ])
@@ -40,7 +40,7 @@ export async function bookingFacts(business: Business, booking: DashboardBooking
     platformName: PLATFORM.name,
     staffName: providers > 1 ? booking.staffName : null,
     manageUrl: link?.url ?? null,
-    deposit: emailDeposit({ booking, settings: business.bookingSettings, cardAvailable, payUrl: link?.payUrl ?? null }),
+    deposit: emailDeposit({ booking, settings: business.bookingSettings, cards, payUrl: link?.payUrl ?? null }),
   })
 }
 

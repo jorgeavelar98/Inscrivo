@@ -33,13 +33,14 @@ export async function dialogHistoryGone(page: Page) {
 }
 
 /** The 6-digit code Mailpit received for `address` since `since` (sign-in and booking codes) */
-export async function mailpitCode(mailpitUrl: string, address: string, since: number): Promise<string> {
+/** `slack` is how long before `since` a message still counts (the clocks of Mailpit and the test can differ a little) */
+export async function mailpitCode(mailpitUrl: string, address: string, since: number, slack = 5_000): Promise<string> {
   let code: string | null = null
   await expect
     .poll(
       async () => {
         const list = (await (await fetch(`${mailpitUrl}/api/v1/messages?limit=20`)).json()) as { messages?: { ID: string; Created: string; To?: { Address: string }[] }[] }
-        const message = list.messages?.find((m) => new Date(m.Created).getTime() >= since - 5_000 && m.To?.some((t) => t.Address === address))
+        const message = list.messages?.find((m) => new Date(m.Created).getTime() >= since - slack && m.To?.some((t) => t.Address === address))
         if (!message) return null
         const full = (await (await fetch(`${mailpitUrl}/api/v1/message/${message.ID}`)).json()) as { Text?: string; HTML?: string }
         code = (full.Text || full.HTML || '').match(/\b(\d{6})\b/)?.[1] ?? null

@@ -1,6 +1,6 @@
 import 'server-only'
 import type { Json } from '@/lib/db/types'
-import { tickDeadline } from '@/lib/cron'
+import { drainClaimed, tickDeadline } from '@/lib/cron'
 import { deliverEmail, queueEmails, type EmailJob } from '@/lib/email/outbox'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { bookingSettingsSchema } from './settings'
@@ -50,7 +50,7 @@ interface Row {
   created_at: string
   confirmed_at: string | null
   audit: unknown
-  businesses: { status: string; booking_settings: unknown } | null
+  businesses: { status: string; booking_settings: unknown; business_billing: { locked_at: string | null } | { locked_at: string | null }[] | null } | null
 }
 
 interface Next {
@@ -66,20 +66,23 @@ export async function queueDueReminders(opts: { now?: Date; deadline?: Date } = 
   const result: ReminderTickResult = { checked: 0, queued: 0, sent: 0 }
   const queued: string[] = []
 
-  while (Date.now() < deadline.getTime()) {
-    const { data, error } = await db.rpc('claim_due_reminders', { p_now: now.toISOString(), p_limit: PAGE })
-    if (error) throw new Error(`claim reminders: ${error.message}`)
-    const claimed = (data ?? []) as Claimed[]
-    if (!claimed.length) break
-    const { jobs, next } = await planReminders(db, claimed, now)
-    // Queued before the next time is written: a run cut short in between looks again after the
-    // lease, and finds the key already queued
-    queued.push(...(await queueEmails(jobs)))
-    const { error: scheduleError } = await db.rpc('schedule_reminders', { p: next as unknown as Json })
-    if (scheduleError) throw new Error(`schedule reminders: ${scheduleError.message}`)
-    result.checked += claimed.length
-    if (claimed.length < PAGE) break
-  }
+  result.checked = await drainClaimed<Claimed>({
+    deadline,
+    page: PAGE,
+    claim: async (limit) => {
+      const { data, error } = await db.rpc('claim_due_reminders', { p_now: now.toISOString(), p_limit: limit })
+      if (error) throw new Error(`claim reminders: ${error.message}`)
+      return (data ?? []) as Claimed[]
+    },
+    work: async (claimed) => {
+      const { jobs, next } = await planReminders(db, claimed, now)
+      // Queued before the next time is written: a run cut short in between looks again after the
+      // lease, and finds the key already queued
+      queued.push(...(await queueEmails(jobs)))
+      const { error } = await db.rpc('schedule_reminders', { p: next as unknown as Json })
+      if (error) throw new Error(`schedule reminders: ${error.message}`)
+    },
+  })
 
   result.queued = queued.length
   for (const key of queued) {
@@ -93,7 +96,7 @@ export async function queueDueReminders(opts: { now?: Date; deadline?: Date } = 
 async function planReminders(db: ReturnType<typeof createAdminClient>, claimed: readonly Claimed[], now: Date): Promise<{ jobs: EmailJob[]; next: Next[] }> {
   const { data, error } = await db
     .from('bookings')
-    .select('id, business_id, status, starts_at, created_at, confirmed_at, audit, businesses!inner(status, booking_settings)')
+    .select('id, business_id, status, starts_at, created_at, confirmed_at, audit, businesses!inner(status, booking_settings, business_billing(locked_at))')
     .in('id', claimed.map((c) => c.booking_id))
   if (error) throw new Error(`load reminder bookings: ${error.message}`)
   const rows = new Map(((data ?? []) as unknown as Row[]).map((r) => [r.id, r]))
@@ -118,9 +121,11 @@ async function planReminders(db: ReturnType<typeof createAdminClient>, claimed: 
         scheduledAt: scheduledAt(row.created_at, (row.audit ?? []) as AuditEntry[]),
         confirmedAt: row.confirmed_at,
       }
-      // A suspended business sends nothing, but its bookings still move on to their next time
-      // (it is marked again once it is back)
-      const due = row.businesses?.status === 'suspended' ? null : dueReminder(booking, hours, now)
+      // A suspended or locked (unpaid subscription) business sends nothing, but its bookings still
+      // move on to their next time (it is marked again once it is back: a trigger on both)
+      const billing = row.businesses?.business_billing
+      const locked = (Array.isArray(billing) ? billing[0]?.locked_at : billing?.locked_at) != null
+      const due = row.businesses?.status === 'suspended' || locked ? null : dueReminder(booking, hours, now)
       if (due) jobs.push(bookingEmailJob(row.business_id, row.id, due.kind, { occurrence: reminderOccurrence(due, row.starts_at), params: { hours: due.hours, startsAt: row.starts_at } }))
       dueAt = nextReminderAt(booking, hours, now)
     }

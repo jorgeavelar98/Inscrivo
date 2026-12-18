@@ -18,7 +18,7 @@ vi.mock('@/lib/supabase/admin', async () => {
 })
 vi.mock('@/lib/booking/notify', () => ({ notifyBookingPlaced: mocks.placed }))
 vi.mock('@/lib/payments/notify', () => ({ notifyRefundSucceeded: vi.fn(), notifyDisputeOpened: vi.fn(), notifyDepositPaidLater: vi.fn() }))
-vi.mock('@/lib/cache', () => ({ expireBusiness: mocks.expire }))
+vi.mock('@/lib/cache', async (original) => ({ ...(await original<object>()), expireBusiness: mocks.expire }))
 
 const ACCOUNT = 'acct_test_tick'
 const sessions = new Map<string, Partial<Stripe.Checkout.Session>>()
@@ -50,7 +50,7 @@ const stripe = {
   },
   v2: { core: { accounts: { retrieve: vi.fn(async (id: string) => accounts.get(id)) } } },
 }
-const handle = { stripe: stripe as unknown as Stripe, config: { livemode: false, secretKey: 'sk_test_unused', connectWebhookSecret: null, accountEventsSecret: null } }
+const handle = { stripe: stripe as unknown as Stripe, config: { livemode: false, secretKey: 'sk_test_unused', connectWebhookSecret: null, accountEventsSecret: null, billingWebhookSecret: null } }
 vi.mock('@/lib/payments/stripe', async (original) => ({ ...(await original<object>()), getStripe: () => handle }))
 
 const { runPaymentTick } = await import('@/lib/payments/tick')
@@ -418,6 +418,29 @@ describe('open card sessions follow the booking', () => {
     expect(stripe.checkout.sessions.create.mock.calls.length).toBe(calls)
   })
 
+  it("sends the business's own fee rate with the charge, read as it is when the payment starts", async () => {
+    const setRate = (bps: number) => admin.from('business_billing').update({ deposit_fee_bps: bps }).eq('business_id', SEED.businessId)
+    const make = async (day: string, bps: number) => {
+      const token = generateToken()
+      const { id } = await withSession(day, { status: 'confirmed', token, noSession: true })
+      await setRate(bps)
+      stripe.checkout.sessions.create.mockClear()
+      stripe.checkout.sessions.create.mockImplementationOnce(async (params) =>
+        atStripe({ id: `cs_test_fee_${bps}_${Date.now()}`, object: 'checkout.session', livemode: false, status: 'open', payment_status: 'unpaid', amount_total: 2000, currency: 'usd', payment_intent: null, url: 'https://checkout.stripe.test/fee', metadata: (params as { metadata: Record<string, string> }).metadata }))
+      await startDepositCheckout({ business: BUSINESS, bookingId: id, manageToken: token, locale: 'en' })
+      const sent = stripe.checkout.sessions.create.mock.calls[0][0] as { payment_intent_data: { application_fee_amount?: number } }
+      const { data: row } = await admin.from('payments').select('application_fee_cents').eq('booking_id', id).single()
+      return { sent: sent.payment_intent_data.application_fee_amount, stored: row!.application_fee_cents }
+    }
+    try {
+      expect(await make('2032-06-20T17:00:00Z', 0)).toEqual({ sent: undefined, stored: 0 })
+      // 2.5% of the $20 deposit
+      expect(await make('2032-06-21T17:00:00Z', 250)).toEqual({ sent: 50, stored: 50 })
+    } finally {
+      await setRate(0)
+    }
+  })
+
   it('never hands out a session for a hold let go while it was being started', async () => {
     const token = generateToken()
     const { id } = await withSession('2032-05-18T17:00:00Z', { token, noSession: true })
@@ -506,6 +529,31 @@ describe('open card sessions follow the booking', () => {
       const { id, session } = await withSession('2032-05-22T17:00:00Z', { status: 'confirmed', token, minutesOld: 2 })
       await expect(startDepositCheckout({ business: BUSINESS, bookingId: id, manageToken: token, locale: 'en' })).rejects.toMatchObject({ code: 'not_available' })
       expect(await state(id, session)).toBe('confirmed/canceled')
+    })
+  })
+
+  // A lock (an unpaid subscription) is not the owner's switch: the business takes no card money at
+  // all, so a held booking can't finish paying either, and the time is let go or runs out
+  describe('once the business is locked', () => {
+    const lock = (on: boolean) => admin.from('business_billing').update({ locked_at: on ? new Date().toISOString() : null }).eq('business_id', SEED.businessId)
+    beforeAll(() => lock(true))
+    afterAll(() => lock(false))
+
+    it('refuses to start a payment for a held booking, saying why, before anything reaches Stripe', async () => {
+      const token = generateToken()
+      const { id } = await withSession('2032-05-23T17:00:00Z', { token, noSession: true })
+      const calls = stripe.checkout.sessions.create.mock.calls.length
+      await expect(startDepositCheckout({ business: BUSINESS, bookingId: id, manageToken: token, locale: 'en' })).rejects.toMatchObject({ code: 'paused' })
+      expect(stripe.checkout.sessions.create.mock.calls.length).toBe(calls)
+      expect((await admin.from('payments').select('id').eq('booking_id', id)).data).toEqual([])
+    })
+
+    it('closes an open hold session (what the lock\'s announcement runs), so a customer still on Stripe can\'t pay', async () => {
+      const held = await withSession('2032-05-23T19:00:00Z', { minutesOld: 2 })
+      stripe.checkout.sessions.expire.mockClear()
+      await settleSessions(handle, BUSINESS, await markSessionsDue(SEED.businessId, false, held.id))
+      expect(stripe.checkout.sessions.expire).toHaveBeenCalledWith(held.session, {}, { stripeAccount: ACCOUNT })
+      expect((await state(held.id, held.session)).split('/')[1]).toBe('canceled')
     })
   })
 

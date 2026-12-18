@@ -1,7 +1,7 @@
 'use server'
 
 import { z } from 'zod'
-import { ActionError, parseInput, runAction } from '@/lib/actions'
+import { ActionError, parseInput, runAction, type ErrorCode } from '@/lib/actions'
 import { recordActivity } from '@/lib/activity'
 import { expireBusiness } from '@/lib/cache'
 import { followUp } from '@/lib/follow-up'
@@ -15,7 +15,8 @@ import { changeBookingStatus, changeBookingTime } from './change'
 import { customerBookingId, customerKeySchema, customerRow, customerRules } from './customer'
 import { bookingEmailJob, sendBookingEmails } from './email-jobs'
 import { planCustomerAction, type CustomerRefusal } from './manage'
-import { loadBookableBusiness, loadManagedBooking } from './public'
+import { CUSTOMER_ACCESS_ERRORS } from './customer-access'
+import { loadCustomerBusiness, loadManagedBooking } from './public'
 import { auditEntry } from './status'
 import { loadMoveSetup, moveTimes, pickMove } from './move'
 import type { DayAvailability } from './flow-actions'
@@ -27,13 +28,16 @@ import type { DayAvailability } from './flow-actions'
  * page showed: the version, and the refund it promised.
  */
 
-const REFUSALS: Record<CustomerRefusal, 'outside_window' | 'changed'> = {
+const REFUSALS: Record<CustomerRefusal, ErrorCode> = {
   outside_window: 'outside_window',
   // The page only offers what the plan allowed: anything else means the booking moved on
   not_allowed: 'changed',
   reschedule_off: 'changed',
   orders_cancel_only: 'changed',
   started: 'changed',
+  // Not "the booking moved on": the business itself doesn't let customers do this now, and no
+  // refresh will change that
+  ...CUSTOMER_ACCESS_ERRORS,
 }
 
 const cancelInput = z.object({
@@ -46,7 +50,9 @@ const cancelInput = z.object({
 })
 
 async function resolve(businessId: string, key: z.infer<typeof customerKeySchema>) {
-  const business = await loadBookableBusiness(businessId)
+  // The booking already exists: what the business's lock or plan refuses its customers is decided
+  // per action (customerRules → planCustomerAction), so a customer can still cancel and be refunded
+  const business = await loadCustomerBusiness(businessId)
   if (!business) throw new ActionError('not_found')
   const bookingId = await customerBookingId(business, key)
   const booking = bookingId ? await loadManagedBooking(business.id, bookingId) : null
@@ -65,7 +71,7 @@ export async function cancelMyBooking(raw: unknown) {
     const { businessId, key, expectedVersion, refundCents } = parseInput(cancelInput, raw)
     const { business, booking } = await resolve(businessId, key)
     if (booking.version !== expectedVersion) throw new ActionError('changed')
-    const planned = planCustomerAction(customerRow(booking), 'cancel', customerRules(business.bookingSettings))
+    const planned = planCustomerAction(customerRow(booking), 'cancel', customerRules(business))
     if (!planned.ok) throw new ActionError(REFUSALS[planned.reason])
     const { plan } = planned
     if (plan.refundCents !== refundCents) throw new ActionError('changed')
@@ -141,7 +147,7 @@ export async function getMoveTimes(raw: unknown) {
   return runAction<{ days: DayAvailability[] }>(async () => {
     const { businessId, key, anyone, from, to } = parseInput(timesInput, raw)
     const { business, booking } = await resolve(businessId, key)
-    const planned = planCustomerAction(customerRow(booking), 'reschedule', customerRules(business.bookingSettings))
+    const planned = planCustomerAction(customerRow(booking), 'reschedule', customerRules(business))
     if (!planned.ok) throw new ActionError(REFUSALS[planned.reason])
     const setup = await loadMoveSetup(business, booking.id)
     if (!setup) throw new ActionError('not_found')
@@ -171,7 +177,7 @@ export async function rescheduleMyBooking(raw: unknown) {
     const { businessId, key, expectedVersion, anyone, start } = parseInput(moveInput, raw)
     const { business, booking } = await resolve(businessId, key)
     if (booking.version !== expectedVersion) throw new ActionError('changed')
-    const planned = planCustomerAction(customerRow(booking), 'reschedule', customerRules(business.bookingSettings))
+    const planned = planCustomerAction(customerRow(booking), 'reschedule', customerRules(business))
     if (!planned.ok) throw new ActionError(REFUSALS[planned.reason])
     const setup = await loadMoveSetup(business, booking.id)
     if (!setup) throw new ActionError('not_found')

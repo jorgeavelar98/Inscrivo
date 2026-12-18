@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { getTenantPage } from '@/lib/tenant/page'
 import { loadBookingByToken } from '@/lib/booking/public'
-import { cardDepositsAvailable } from '@/lib/payments/deposit'
+import { cardAcceptanceCached } from '@/lib/payments/deposit'
 import { ManagedBookingView } from '@/components/site/booking/ManagedBookingView'
 import { SiteLink } from '@/components/site/SiteLink'
 
@@ -32,7 +32,7 @@ export default async function ManageBookingPage({ params, searchParams }: PagePr
         locale={locale}
         booking={booking}
         bookingKey={{ token }}
-        takingCards={await cardDepositsAvailable(business)}
+        cards={await cardAcceptanceCached(business)}
         notice={typeof query.notice === 'string' ? query.notice : null}
         paths={{ self, pay: `${self}/pay`, calendar: `${self}/calendar`, reschedule: `${self}/reschedule` }}
       />

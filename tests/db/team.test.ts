@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest'
 import { createHash, randomBytes } from 'node:crypto'
-import { SEED, adminClient, anonClient, userClient } from './local'
+import { SEED, adminClient, anonClient, userClient, userIdsByEmail } from './local'
 
 /**
  * Team access against the local stack (seed business "test-nails", owner@example.com):
@@ -28,8 +28,8 @@ describe('team access', () => {
   }
 
   afterAll(async () => {
-    const { data } = await admin.auth.admin.listUsers()
-    for (const u of data.users.filter((x) => x.email && createdEmails.includes(x.email))) {
+    const ids = await userIdsByEmail()
+    for (const u of createdEmails.flatMap((email) => (ids.has(email) ? [{ id: ids.get(email)! }] : []))) {
       await admin.from('business_members').delete().eq('user_id', u.id)
       await admin.auth.admin.deleteUser(u.id)
     }

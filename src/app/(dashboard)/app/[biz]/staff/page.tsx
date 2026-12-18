@@ -16,7 +16,7 @@ export default async function StaffPage({ params }: PageProps<'/app/[biz]/staff'
   return (
     <>
       <PageHeader title={m.nav.staff} description={m.staff.description} />
-      <StaffList businessId={business.id} slug={business.slug} staff={staff} limit={business.entitlements.staffCount} />
+      <StaffList businessId={business.id} slug={business.slug} staff={staff} limit={business.grants.staffCount} />
     </>
   )
 }

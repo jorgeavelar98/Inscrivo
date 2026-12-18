@@ -1,4 +1,5 @@
 import 'server-only'
+import { isLocked } from '@/lib/billing/lock'
 import { appUrl, PLATFORM } from '@/lib/brand'
 import { loadBusiness } from '@/lib/businesses/load'
 import type { Business } from '@/lib/businesses/model'
@@ -35,7 +36,7 @@ export function feedUrl(token: string): string {
   return appUrl(`/api/calendar/${token}.ics`)
 }
 
-/** The live feed behind a token, or null (unknown, reset, turned off, or its business suspended) */
+/** The live feed behind a token, or null (unknown, reset, turned off, or its business suspended or locked) */
 export async function loadFeed(token: string): Promise<LiveFeed | null> {
   if (!isWellFormedToken(token)) return null
   const db = createAdminClient()
@@ -43,7 +44,8 @@ export async function loadFeed(token: string): Promise<LiveFeed | null> {
   if (error) throw new Error(`load feed: ${error.message}`)
   if (!data) return null
   const business = await loadBusiness(data.business_id)
-  if (!business || business.status === 'suspended') return null
+  // A locked business (unpaid subscription) shows no feed either, as when suspended
+  if (!business || business.status === 'suspended' || isLocked(business.billing)) return null
   let staff: LiveFeed['staff'] = null
   if (data.staff_id) {
     const { data: s } = await db.from('staff').select('id, name, is_active').eq('id', data.staff_id).eq('business_id', business.id).maybeSingle()

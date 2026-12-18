@@ -2,15 +2,15 @@ import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
 import { getTenantPage } from '@/lib/tenant/page'
 import { loadBookingByToken } from '@/lib/booking/public'
-import { cardDepositsAvailable } from '@/lib/payments/deposit'
+import { acceptanceOf, cardTermsCached } from '@/lib/payments/deposit'
 import { syncBookingSession, type SyncedSession } from '@/lib/payments/checkout'
-import { cardPayable } from '@/lib/payments/owed'
+import { payStep } from '@/lib/payments/owed'
 import { holdSecondsLeft } from '@/lib/payments/hold'
 import { fmt } from '@/lib/i18n/locale'
 import { formatMoney } from '@/lib/money'
 import { formatInZone } from '@/lib/time'
 import { Icon } from '@/components/ui/Icon'
-import { siteButtonClasses } from '@/components/site/primitives'
+import { SiteAlert, siteButtonClasses } from '@/components/site/primitives'
 import { PayActions } from './PayActions'
 
 export async function generateMetadata({ params }: PageProps<'/s/[tenant]/booking/[token]/pay'>): Promise<Metadata> {
@@ -46,8 +46,12 @@ export default async function PayPage({ params, searchParams }: PageProps<'/s/[t
   const manage = `/booking/${token}`
   const again = order ? '/order' : '/book'
   const now = new Date()
-  // The one card rule: a deposit owed later is offered only while the business takes cards
-  const owed = cardPayable({ status: booking.status, payment: booking.payment, endsAt: booking.endsAt, isEstimate: booking.pricing.isEstimate }, await cardDepositsAvailable(business), now)
+  // The one card rule: a deposit owed later is offered only while the business takes cards, and
+  // nothing while it can't take card money at all (locked, a plan without deposits…)
+  const input = { status: booking.status, payment: booking.payment, endsAt: booking.endsAt, isEstimate: booking.pricing.isEstimate }
+  const terms = await cardTermsCached(business)
+  const step = payStep(input, acceptanceOf(terms), now)
+  const owed = step?.kind === 'pay' ? step.owed : null
   const amount = formatMoney(owed?.cents ?? booking.payment.depositCents, locale)
   const when = formatInZone(booking.startsAt, business.timezone, locale, { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 
@@ -63,6 +67,17 @@ export default async function PayPage({ params, searchParams }: PageProps<'/s/[t
   if (!owed && booking.payment.depositStatus === 'paid') redirect(`${manage}?notice=paid`)
 
   const heldSeconds = booking.status === 'awaiting_payment' ? holdSecondsLeft(booking.holdExpiresAt, now) : 0
+  // A hold the business can't take card money for now: the time stays held until it runs out, so
+  // the customer is told why and can let it go at once
+  const refused = heldSeconds > 0 && step?.kind === 'held' ? terms.hold : null
+  if (refused) {
+    return (
+      <Shell title={p.heldTitle} subtitle={`${booking.serviceName} · ${when}`}>
+        <SiteAlert>{m.errors[refused]}</SiteAlert>
+        <PayActions businessId={business.id} token={token} amount={amount} holdEndsAt={booking.holdExpiresAt} canPay={false} canRelease manageHref={manage} order={order} />
+      </Shell>
+    )
+  }
   if (owed?.purpose === 'hold' && heldSeconds > 0) {
     return (
       <Shell title={p.heldTitle} subtitle={`${booking.serviceName} · ${when}`}>

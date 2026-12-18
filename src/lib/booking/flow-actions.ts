@@ -29,7 +29,8 @@ import type { PricingSnapshot } from './pricing'
 import type { ManualMethod } from './settings'
 import { notifyBookingPlaced } from './notify'
 import { upsertCustomer } from './customers'
-import { cardDepositsAvailable } from '@/lib/payments/deposit'
+import { cardAcceptanceCached } from '@/lib/payments/deposit'
+import { cardOffered } from '@/lib/payments/owed'
 import { checkoutForHold, holdUntil, pickShown, refuseChangedCollection } from '@/lib/payments/submit'
 
 const BOOKING_UPLOADS_BUCKET = 'booking-uploads'
@@ -328,7 +329,7 @@ export async function submitBooking(input: unknown) {
     // A solo provider isn't named anywhere in the flow, so the emails don't name them either
     const showProvider = shouldAskProvider(providers)
 
-    const planned = planBooking({ item, selections: data.selections, provider, settings, cardAvailable: await cardDepositsAvailable(business), choice: pickShown(data.collection) })
+    const planned = planBooking({ item, selections: data.selections, provider, settings, cardAvailable: cardOffered(await cardAcceptanceCached(business)), choice: pickShown(data.collection) })
     if (!planned.ok) throw new ActionError('invalid', 'Options', Object.fromEntries(planned.problems.map((p) => [`selections.${p.groupId}`, [p.code]])))
     const { plan } = planned
     refuseChangedCollection(plan.deposit, data.collection)

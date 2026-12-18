@@ -12,6 +12,7 @@ const rules = (over: Partial<CustomerRules> = {}): CustomerRules => ({
   requestWithdraw: defaults.requestWithdraw,
   allowCustomerReschedule: defaults.allowCustomerReschedule,
   depositRefund: defaults.depositRefund,
+  access: { cancel: null, reschedule: null },
   ...over,
 })
 const noDeposit: PaymentSnapshot = { method: null, depositCents: 0, depositStatus: 'not_required', paidCents: 0 }
@@ -102,6 +103,24 @@ describe('customer reschedule', () => {
   it('follows the business switch, and leaves orders to cancel only', () => {
     expect(planCustomerAction(row(), 'reschedule', rules({ allowCustomerReschedule: false }), now)).toEqual({ ok: false, reason: 'reschedule_off' })
     expect(planCustomerAction(row({ type: 'preorder' }), 'reschedule', rules(), now)).toEqual({ ok: false, reason: 'orders_cancel_only' })
+  })
+
+  it('waits while the business’s own account is paused, but still lets them cancel', () => {
+    const paused = rules({ access: { cancel: null, reschedule: 'paused' } })
+    expect(planCustomerAction(row(), 'reschedule', paused, now)).toEqual({ ok: false, reason: 'paused' })
+    // Cancelling is the customer's money, not the business's service: it keeps working, refund and all
+    expect(planCustomerAction(row({ payment: cardPaid, card }), 'cancel', paused, now)).toEqual({
+      ok: true,
+      plan: { action: 'cancel', to: 'canceled', refundCents: 2000, late: false, withdraw: false, keptByHandCents: 0 },
+    })
+    expect(customerActionsFor(row(), paused, now)).toEqual({ cancel: { ok: true, plan: { action: 'cancel', to: 'canceled', refundCents: 0, late: false, withdraw: false, keptByHandCents: 0 } }, reschedule: { ok: false, reason: 'paused' } })
+  })
+
+  it('takes the business’s own answer for each action before the booking’s (plan, suspension)', () => {
+    expect(planCustomerAction(row(), 'reschedule', rules({ access: { cancel: null, reschedule: 'not_offered' } }), now)).toEqual({ ok: false, reason: 'not_offered' })
+    expect(planCustomerAction(row(), 'cancel', rules({ access: { cancel: 'unavailable', reschedule: 'unavailable' } }), now)).toEqual({ ok: false, reason: 'unavailable' })
+    // The booking's own facts still come first: an order is cancel-only whatever the business says
+    expect(planCustomerAction(row({ type: 'preorder' }), 'reschedule', rules({ access: { cancel: null, reschedule: 'not_offered' } }), now)).toEqual({ ok: false, reason: 'orders_cancel_only' })
   })
 
   it('lists both actions with their reasons', () => {

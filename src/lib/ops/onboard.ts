@@ -14,6 +14,9 @@ import { addressSchema, ratingSchema, reviewSchema, siteSchema } from '@/lib/sit
 import { getPlaceDetails, searchPlaces, PlacesApiError, placesConfigured } from '@/lib/places/client'
 import { placeToDraft, type BusinessDraft } from '@/lib/places/draft'
 import { inviteMember } from '@/lib/team/actions'
+import { offerInputSchema } from '@/lib/billing/offer'
+import { runOperatorBillingAction } from '@/lib/billing/operator'
+import { reportedFollowUp, SKIPPED, type StepOutcome } from '@/lib/follow-up'
 
 /**
  * /ops → Onboard: search Google Places for a business, read its details into an editable draft
@@ -29,6 +32,12 @@ async function requireOperator(): Promise<string> {
   const user = await getUser()
   if (!user) throw new ActionError('unauthenticated')
   return user.id
+}
+
+async function operatorEmail(): Promise<string> {
+  const user = await getUser()
+  if (!user?.email) throw new ActionError('unauthenticated')
+  return user.email
 }
 
 export interface PlaceCandidate {
@@ -87,11 +96,20 @@ const createSchema = z.object({
   ratings: z.array(ratingSchema).max(3),
   /** Invited as owner right away when given; left to invite later (Settings → Team) otherwise */
   ownerEmail: z.string().trim().toLowerCase().max(200).nullable(),
+  /** The plan to offer the business, set in the same step (the owner subscribes from Settings → Plan); none leaves it a demo */
+  offer: offerInputSchema.nullish(),
 })
 
-/** Creates the business (seedBusiness, no owner yet) and invites the owner when given an email. */
+/** What happened to each step that follows the creation: shown to the operator, each with its way to do it by hand */
+export type OnboardSteps = { invite: StepOutcome; offer: StepOutcome }
+
+/**
+ * Creates the business (seedBusiness, no owner yet), then invites the owner and sets the offer
+ * when given. Those two are follow-ups (reportedFollowUp): the business exists either way, so
+ * neither can fail the creation, and the result says how each went.
+ */
 export async function createBusinessFromDraft(input: unknown) {
-  return runAction<{ slug: string; invited: boolean }>(async () => {
+  return runAction<{ slug: string; steps: OnboardSteps }>(async () => {
     const operatorId = await requireOperator()
     const data = parseInput(createSchema, input)
     if ((await checkSlugAvailability(data.slug)) !== 'available') {
@@ -119,13 +137,13 @@ export async function createBusinessFromDraft(input: unknown) {
       firstService: null,
     })
 
-    let invited = false
-    if (data.ownerEmail) {
-      const result = await inviteMember({ businessId: business.id, email: data.ownerEmail, role: 'owner' })
-      invited = result.ok
+    const { ownerEmail, offer } = data
+    const steps: OnboardSteps = {
+      invite: ownerEmail ? await reportedFollowUp('onboard invite', () => inviteMember({ businessId: business.id, email: ownerEmail, role: 'owner' })) : SKIPPED,
+      offer: offer ? await reportedFollowUp('onboard offer', async () => runOperatorBillingAction(business.slug, { action: 'set_offer', offer }, await operatorEmail())) : SKIPPED,
     }
 
     expireBusiness(business.id, [business.slug])
-    return { slug: business.slug, invited }
+    return { slug: business.slug, steps }
   })
 }

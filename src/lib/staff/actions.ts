@@ -30,7 +30,7 @@ export async function createStaff(input: unknown) {
     const { businessId: id, name } = parseInput(createSchema, input)
     const ctx = await requireBusinessAccess(id, { feature: 'staff' })
     const rows = await staffRows(ctx)
-    if (staffLimitReached(rows.filter((r) => r.is_active).length, ctx.business.entitlements.staffCount, true)) throw new ActionError('staff_limit')
+    if (staffLimitReached(rows.filter((r) => r.is_active).length, ctx.business.grants.staffCount, true)) throw new ActionError('staff_limit')
     const created = check(
       await ctx.db
         .from('staff')
@@ -57,7 +57,7 @@ export async function updateStaff(input: unknown) {
     if (profile.photo && profile.photo !== current.photo && !isOwnMediaPath(bizId, profile.photo)) throw new ActionError('invalid', 'Images must be uploaded to this business')
     if (wouldLeaveNobody(rows.map((r) => ({ id: r.id, isActive: r.is_active })), id, profile.isActive)) throw new ActionError('last_staff')
     const becomingActive = profile.isActive && !current.is_active
-    if (staffLimitReached(rows.filter((r) => r.is_active).length, ctx.business.entitlements.staffCount, becomingActive)) throw new ActionError('staff_limit')
+    if (staffLimitReached(rows.filter((r) => r.is_active).length, ctx.business.grants.staffCount, becomingActive)) throw new ActionError('staff_limit')
 
     const { error } = await ctx.db
       .from('staff')

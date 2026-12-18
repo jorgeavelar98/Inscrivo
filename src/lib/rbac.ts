@@ -20,13 +20,15 @@ export const PERMISSIONS = [
   'website:write',
   'domains:manage',
   'team:manage',
+  /** Settings → Plan: subscribe, manage the card and invoices. Owners only. */
+  'billing:manage',
   'business:delete',
 ] as const
 export type Permission = (typeof PERMISSIONS)[number]
 
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   owner: PERMISSIONS,
-  admin: PERMISSIONS.filter((p) => p !== 'business:delete'),
+  admin: PERMISSIONS.filter((p) => p !== 'business:delete' && p !== 'billing:manage'),
   member: ['bookings:read', 'bookings:manage', 'bookings:cancel', 'customers:read', 'customers:write', 'catalog:write', 'hours:write', 'website:write'],
   support: ['bookings:read', 'bookings:manage', 'customers:read'],
 }

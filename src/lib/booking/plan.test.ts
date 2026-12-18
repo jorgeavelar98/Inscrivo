@@ -3,7 +3,7 @@ import { computeAppointmentSlots, isSlotAvailable } from '@/lib/availability/app
 import { wallTimeOf } from '@/lib/time'
 import type { OptionGroup } from '@/lib/catalog/schema'
 import { bookingSettingsSchema } from './settings'
-import { CARD_MIN_CENTS, cardPayable } from '@/lib/payments/owed'
+import { ALL_CARDS, CARD_MIN_CENTS, cardPayable } from '@/lib/payments/owed'
 import {
   bookingReference,
   buildAvailabilityInput,
@@ -342,7 +342,7 @@ describe('planBooking', () => {
     for (const cents of [1, CARD_MIN_CENTS - 1, CARD_MIN_CENTS, CARD_MIN_CENTS + 1, 2000]) {
       const offered = depositOptions(s, true, cents).includes('card')
       const plan = decideCollection({ depositCents: cents, approval: false, settings: s, cardAvailable: true })
-      const owed = cardPayable({ status: plan.status, payment: plan.payment, endsAt: null, isEstimate: false }, true)
+      const owed = cardPayable({ status: plan.status, payment: plan.payment, endsAt: null, isEstimate: false }, ALL_CARDS)
       expect(owed !== null).toBe(offered)
     }
   })

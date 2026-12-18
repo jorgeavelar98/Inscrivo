@@ -100,8 +100,8 @@ export async function disconnectStripe(input: unknown) {
     await closeUnpayableSessions(business, { close: { bookingStatus: 'expired', actor: 'system', reason: 'stripe_disconnected' } })
     // The card switch in booking rules is the owner's choice and has one value for both Stripe
     // modes (Preview and production share the database), so it stays as it is: without a
-    // chargeable account in this mode, card deposits stop here and only here (cardDepositsAvailable
-    // checks the account per mode), and customers get the manual methods (if any) right away.
+    // chargeable account in this mode, card deposits stop here and only here (cardTerms checks
+    // the account per mode), and customers get the manual methods (if any) right away.
     expireBusiness(business.id)
     await recordActivity(business.id, actorOf(ctx), 'payments.disconnect', { livemode: handle.config.livemode })
     return null
@@ -123,7 +123,7 @@ const refundSchema = z.object({
 export async function refundDeposit(input: unknown) {
   return runAction<{ result: 'succeeded' | 'pending' }>(async () => {
     const { businessId, bookingId, amountCents, note } = parseInput(refundSchema, input)
-    const ctx = await requireBusinessAccess(businessId, 'payments:manage')
+    const ctx = await requireBusinessAccess(businessId, { permission: 'payments:manage', whileLocked: true })
     const booking = await maybeOne(ctx.db.from('bookings').select('reference').eq('business_id', businessId).eq('id', bookingId).maybeSingle(), 'booking to refund')
     if (!booking) throw new ActionError('not_found')
     const target = await refundTarget(ctx, bookingId)

@@ -21,7 +21,7 @@ export default async function ReschedulePage({ params }: PageProps<'/s/[tenant]/
   const booking = await loadBookingByToken(business.id, token)
   if (!booking) notFound()
   const back = `/booking/${token}`
-  const planned = planCustomerAction(customerRow(booking), 'reschedule', customerRules(business.bookingSettings))
+  const planned = planCustomerAction(customerRow(booking), 'reschedule', customerRules(business))
   if (!planned.ok) redirect(back)
   const setup = await loadMoveSetup(business, booking.id)
   if (!setup) redirect(back)

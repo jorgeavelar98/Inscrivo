@@ -5,6 +5,7 @@
  * the row it just read, and the database swaps the status only if it is still the one seen.
  */
 import type { ErrorCode } from '@/lib/actions'
+import type { CustomerAccessRefusal, CustomerCapability } from './customer-access'
 import type { Permission } from '@/lib/rbac'
 import { refundOnCancel } from '@/lib/payments/refunds'
 import type { BookingSettings } from './settings'
@@ -125,15 +126,19 @@ export function refundBlocksClose(row: ManagedRow, can: (p: Permission) => boole
 // showed, so a payment or an owner's change since refuses (`changed`) instead of acting on old
 // facts.
 
-export const CUSTOMER_ACTIONS = ['cancel', 'reschedule'] as const
+// Each is also a customer capability (src/lib/booking/customer-access.ts): what the business lets
+// its customers do is decided there, what this booking allows here.
+export const CUSTOMER_ACTIONS = ['cancel', 'reschedule'] as const satisfies readonly CustomerCapability[]
 export type CustomerAction = (typeof CUSTOMER_ACTIONS)[number]
 
 /**
  * Why the customer can't: the status doesn't allow it (a held booking is let go from the pay
  * page; a ready order is already made), too close to the start (outside the window), the business
- * doesn't let customers move bookings, an order (cancel only), or the time has come.
+ * doesn't let customers move bookings, an order (cancel only), or the time has come — or the
+ * business itself doesn't let its customers do it now (`CustomerAccessRefusal`: locked, a plan
+ * without it, suspended).
  */
-export type CustomerRefusal = 'not_allowed' | 'outside_window' | 'reschedule_off' | 'orders_cancel_only' | 'started'
+export type CustomerRefusal = 'not_allowed' | 'outside_window' | 'reschedule_off' | 'orders_cancel_only' | 'started' | CustomerAccessRefusal
 
 /**
  * What a customer's page does after the server refused their change (cancel, move), the same on
@@ -158,8 +163,14 @@ export function refusalRecovery(code: ErrorCode): RefusalRecovery | null {
   return RECOVERY[code] ?? null
 }
 
-/** The business's rules for customers' own changes */
-export type CustomerRules = Pick<BookingSettings, 'cancellationWindowHours' | 'lateCancel' | 'requestWithdraw' | 'allowCustomerReschedule' | 'depositRefund'>
+/**
+ * The business's rules for customers' own changes, plus what the business lets its customers do
+ * at all right now (`customerAccess` for each action: its lock, its plan). `customerRules(business)`
+ * builds it, so every caller carries both without having to remember either.
+ */
+export interface CustomerRules extends Pick<BookingSettings, 'cancellationWindowHours' | 'lateCancel' | 'requestWithdraw' | 'allowCustomerReschedule' | 'depositRefund'> {
+  access: Record<CustomerAction, CustomerAccessRefusal | null>
+}
 
 export interface CustomerRow {
   status: BookingStatus
@@ -210,11 +221,15 @@ export function planCustomerAction(row: CustomerRow, action: CustomerAction, rul
 
   if (action === 'reschedule') {
     if (row.type !== 'appointment') return { ok: false, reason: 'orders_cancel_only' }
+    const refused = rules.access.reschedule
+    if (refused) return { ok: false, reason: refused }
     if (!rules.allowCustomerReschedule) return { ok: false, reason: 'reschedule_off' }
     if (!inWindow) return { ok: false, reason: 'outside_window' }
     return { ok: true, plan: { action: 'reschedule' } }
   }
 
+  const refused = rules.access.cancel
+  if (refused) return { ok: false, reason: refused }
   const keptByHandCents = handPaidCents(row)
   const card = row.card
   // A request nobody answered yet, which the business lets customers withdraw at any time

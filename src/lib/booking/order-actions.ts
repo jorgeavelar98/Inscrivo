@@ -10,7 +10,8 @@ import { computePickupOptions, ordersUsed, type PickupOption } from '@/lib/avail
 import { horizonEnd } from '@/lib/availability/appointments'
 import { addDays } from '@/lib/time'
 import { getLocale } from '@/lib/i18n/server'
-import { cardDepositsAvailable } from '@/lib/payments/deposit'
+import { cardAcceptanceCached } from '@/lib/payments/deposit'
+import { cardOffered } from '@/lib/payments/owed'
 import { checkoutForHold, holdUntil, pickShown, refuseChangedCollection } from '@/lib/payments/submit'
 import { getVerifiedBooker, loadBookableBusiness } from './public'
 import { getOrderSetup, getPickupBusy } from './data'
@@ -116,7 +117,7 @@ export async function submitOrder(input: unknown) {
     if (settings.policies.length && !data.acceptPolicies) throw new ActionError('invalid', 'Policies not accepted', { acceptPolicies: ['required'] })
 
     const setup = await getOrderSetup(business.id)
-    const planned = planOrder({ businessId: business.id, items: setup.items, cart: data.cart, settings, cardAvailable: await cardDepositsAvailable(business), choice: pickShown(data.collection) })
+    const planned = planOrder({ businessId: business.id, items: setup.items, cart: data.cart, settings, cardAvailable: cardOffered(await cardAcceptanceCached(business)), choice: pickShown(data.collection) })
     if (!planned.ok) {
       const unavailable = planned.problems.some((p) => p.field === 'item')
       throw new ActionError(unavailable ? 'not_available' : 'invalid', 'Cart', Object.fromEntries(planned.problems.map((p) => [problemKey(p), [p.code]])))

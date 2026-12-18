@@ -19,7 +19,7 @@ export const ERROR_CODES = [
   'daily_cap', 'window_full', 'price_changed', 'not_available', 'payment_failed', 'rate_limited', 'otp_invalid',
   'outside_window', 'last_owner', 'wrong_account', 'invite_unavailable', 'staff_limit', 'last_staff', 'staff_no_hours',
   'payments_unavailable', 'payment_changed', 'owner_only', 'refund_too_large', 'refund_invalid', 'refund_failed', 'refund_permission', 'hold_ended',
-  'domains_unavailable', 'domain_in_use', 'subdomain_failed', 'places_unavailable', 'unknown',
+  'domains_unavailable', 'domain_in_use', 'subdomain_failed', 'places_unavailable', 'locked', 'paused', 'not_offered', 'billing_unavailable', 'no_offer', 'already_subscribed', 'unknown',
 ] as const
 export type ErrorCode = (typeof ERROR_CODES)[number]
 

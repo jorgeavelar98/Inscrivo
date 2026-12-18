@@ -131,3 +131,7 @@ values (
   ((current_date + 10)::timestamp) at time zone 'America/Los_Angeles',
   'Family event'
 );
+
+-- Local development bills in Stripe test mode: only test-mode subscriptions change businesses here
+-- (hosted keeps the default, live). See migration 20261217100000_billing.sql.
+update public.platform_settings set billing_livemode = false;

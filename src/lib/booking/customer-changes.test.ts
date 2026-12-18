@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { getEntitlements } from '@/lib/entitlements'
 import { bookingSettingsSchema } from './settings'
 import type { ManagedBooking } from './public'
+import { refusalRecovery } from './manage'
 
 /**
  * cancelMyBooking and rescheduleMyBooking, with the database and Stripe replaced: what they
@@ -21,8 +23,12 @@ const mocks = vi.hoisted(() => ({
   activity: vi.fn(),
 }))
 
+/** A business paying for itself; what a lock changes for its customers has its own case below */
+const unlocked = { state: 'subscribed' as const, lapseAt: null, lockedAt: null, lastLockedAt: null, lockoutDays: null, lockTakesSiteDown: null }
+
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({}) }))
 vi.mock('./public', () => ({
+  loadCustomerBusiness: async () => mocks.business,
   loadBookableBusiness: async () => mocks.business,
   loadManagedBooking: async () => mocks.booking,
   getVerifiedBooker: async () => null,
@@ -66,7 +72,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   calls.length = 0
   mocks.bookingId = 'b1'
-  mocks.business = { id: '22222222-2222-4222-8222-222222222222', slug: 'test-nails', bookingSettings: bookingSettingsSchema.parse({}) }
+  mocks.business = { id: '22222222-2222-4222-8222-222222222222', slug: 'test-nails', status: 'active', grants: getEntitlements('standard', null), bookingSettings: bookingSettingsSchema.parse({}), billing: unlocked }
   mocks.booking = booking()
   mocks.change.mockImplementation(async () => (calls.push('change'), { ok: true, version: 8 }))
   mocks.refund.mockImplementation(async () => (calls.push('refund'), 'succeeded'))
@@ -177,6 +183,15 @@ describe('rescheduleMyBooking', () => {
     mocks.business = { ...(mocks.business as object), bookingSettings: bookingSettingsSchema.parse({ allowCustomerReschedule: false }) }
     mocks.booking = booking()
     expect(await rescheduleMyBooking(moveInput())).toMatchObject({ ok: false, error: 'changed' })
+    expect(mocks.move).not.toHaveBeenCalled()
+  })
+
+  it('refuses with `paused`, not `changed`, while the business’s own account is locked', async () => {
+    mocks.business = { ...(mocks.business as object), billing: { ...unlocked, lockedAt: '2026-12-15T09:00:00.000Z' } }
+    mocks.booking = booking()
+    // Not a refusal a refresh can fix, so the page must not send them round the same loop again
+    expect(await rescheduleMyBooking(moveInput())).toMatchObject({ ok: false, error: 'paused' })
+    expect(refusalRecovery('paused')).toBeNull()
     expect(mocks.move).not.toHaveBeenCalled()
   })
 })

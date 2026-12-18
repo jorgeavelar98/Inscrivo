@@ -43,11 +43,29 @@ export function anonClient(): SupabaseClient<Database> {
   return createClient<Database>(env.url, env.publishableKey, { auth: { persistSession: false } })
 }
 
+/**
+ * Every auth user's id by email, read page by page: `listUsers()` alone returns only the first
+ * page (50), so once runs have left more users behind, a lookup would miss the seeded owner.
+ */
+export async function userIdsByEmail(): Promise<Map<string, string>> {
+  const admin = adminClient()
+  const ids = new Map<string, string>()
+  for (let page = 1; ; page++) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 })
+    if (error) throw error
+    for (const u of data.users) if (u.email) ids.set(u.email, u.id)
+    if (data.users.length < 1000) return ids
+  }
+}
+
+export async function userIdByEmail(email: string): Promise<string | undefined> {
+  return (await userIdsByEmail()).get(email)
+}
+
 /** A fresh confirmed user, signed in. */
 export async function userClient(email: string, password = 'password123'): Promise<{ client: SupabaseClient<Database>; userId: string }> {
   const admin = adminClient()
-  const { data: existing } = await admin.auth.admin.listUsers()
-  let userId = existing.users.find((u) => u.email === email)?.id
+  let userId = await userIdByEmail(email)
   if (!userId) {
     const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true })
     if (error) throw error
@@ -108,24 +126,29 @@ export function mockAllows(role: Role, entitlements: Entitlements, db: SupabaseC
  * A stand-in for `requireBusinessAccess` (there is no request to sign in through): the same two
  * checks as the real one, for a permission gate and a `{ feature }` gate alike, so every DB test
  * that stubs it behaves like production and none keeps its own copy. `business` builds the
- * business object an action reads (its entitlements decide `allows`).
+ * business object an action reads (its `grants`, what the plan gives lock or no lock, decide
+ * `allows`, as in production).
  */
 export function mockRequireAccess(o: {
   role: () => Role
   userId: () => string
-  business: (businessId: string, db: SupabaseClient<Database>) => Promise<{ entitlements: Entitlements }>
+  business: (businessId: string, db: SupabaseClient<Database>) => Promise<{ grants: Entitlements }>
 }) {
-  return async (businessId: string, gate: Permission | { feature: Feature; permission?: Permission }) => {
+  return async (businessId: string, gate: Permission | { feature: Feature; permission?: Permission } | { permission: Permission; whileLocked: true }) => {
     const { ActionError } = await import('@/lib/actions')
     const { hasPermission } = await import('@/lib/rbac')
     const role = o.role()
     const can = (p: Permission) => hasPermission(role, p)
-    const permission = typeof gate === 'string' ? gate : (gate.permission ?? FEATURES[gate.feature].permission)
+    const permission = typeof gate === 'string' ? gate : 'feature' in gate ? (gate.permission ?? FEATURES[gate.feature].permission) : gate.permission
     if (permission && !can(permission)) throw new ActionError('forbidden')
     const db = adminClient()
     const business = await o.business(businessId, db)
-    const allows = mockAllows(role, business.entitlements, db, businessId)
-    if (typeof gate !== 'string' && !(await allows(gate.feature, gate.permission))) throw new ActionError('not_available')
+    const allows = mockAllows(role, business.grants, db, businessId)
+    if (typeof gate !== 'string' && 'feature' in gate && !(await allows(gate.feature, gate.permission))) throw new ActionError('not_available')
+    // The same rule as the real requireBusinessAccess: a locked business's dashboard is read-only
+    const { lockRefuses } = await import('@/lib/billing/lock')
+    const locked = (await adminClient().from('business_billing').select('locked_at').eq('business_id', businessId).maybeSingle()).data?.locked_at ?? null
+    if (lockRefuses(gate, { locked: locked !== null, via: 'member' })) throw new ActionError('locked')
     return { user: { id: o.userId(), email: SEED.ownerEmail }, business, role, via: 'member' as const, db, can, allows }
   }
 }
@@ -136,5 +159,6 @@ export async function businessWith<C extends string>(db: SupabaseClient<Database
   const { data, error } = await db.from('businesses').select(`plan, entitlements, ${columns}`).eq('id', businessId).single()
   if (error) throw error
   const row = data as unknown as { plan: string; entitlements: unknown } & Record<string, unknown>
-  return { ...row, id: businessId, entitlements: getEntitlements(row.plan, row.entitlements) } as { id: string; entitlements: Entitlements } & Record<string, unknown>
+  const grants = getEntitlements(row.plan, row.entitlements)
+  return { ...row, id: businessId, grants, entitlements: grants } as { id: string; grants: Entitlements; entitlements: Entitlements } & Record<string, unknown>
 }

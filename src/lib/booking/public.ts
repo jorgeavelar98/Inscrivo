@@ -9,7 +9,8 @@ import type { CatalogCategory, CatalogItem } from '@/lib/catalog/schema'
 import { isPubliclyListed } from '@/lib/catalog/present'
 import { horizonEnd } from '@/lib/availability/appointments'
 import { localDateOf } from '@/lib/time'
-import { cardDepositsAvailable } from '@/lib/payments/deposit'
+import { cardAcceptanceCached } from '@/lib/payments/deposit'
+import { cardOffered } from '@/lib/payments/owed'
 import { SESSION_COOKIE, type Channel } from './verification'
 import { getBookingSetup, getOrderSetup, providersForItem } from './data'
 import type { BookingSettings } from './settings'
@@ -20,17 +21,47 @@ import { bookingIdForToken } from './links'
 import { findCustomerByBooker } from './customers'
 import { cardSummary, type CardSummary } from '@/lib/payments/summary'
 import { stripeMode } from '@/lib/payments/stripe'
+import { ActionError } from '@/lib/actions'
+import { CUSTOMER_ACCESS_ERRORS, customerAccess, customerNeedsOffers, servesCustomers, type CustomerAccessRefusal, type CustomerCapability } from './customer-access'
+import { getBookingOffers } from './dashboard'
 
 /**
  * Server helpers for the public booking flow. It runs without a member session, so it reads and
- * writes with the admin client, and every input is checked here: the business must exist, not be
- * suspended, and have the booking entitlement.
+ * writes with the admin client, and every input is checked here. What the business lets its
+ * customers do is `customerAccess` (src/lib/booking/customer-access.ts); the helpers below are
+ * that rule with the business read fresh.
  */
+
+/**
+ * The business a customer is dealing with, or null when there is none to deal with (missing, or
+ * suspended: it answers like one that is gone). Asks nothing else: what the customer may do with
+ * it is one capability at a time (`requireCustomer`, `customerRules`, the card rule), so a locked
+ * business, or one whose plan dropped booking, still honours the bookings it took.
+ */
+export async function loadCustomerBusiness(businessId: string): Promise<Business | null> {
+  const row = await maybeOne(createAdminClient().from('businesses').select(BUSINESS_COLUMNS).eq('id', businessId).maybeSingle<BusinessRow>(), 'customer business')
+  return row && servesCustomers(row) ? toBusiness(row) : null
+}
+
+/** The business as the booking and ordering flows need it: taking something new right now. */
 export async function loadBookableBusiness(businessId: string): Promise<Business | null> {
-  const row = await maybeOne(createAdminClient().from('businesses').select(BUSINESS_COLUMNS).eq('id', businessId).maybeSingle<BusinessRow>(), 'bookable business')
-  if (!row || row.status === 'suspended') return null
-  const business = toBusiness(row)
-  return business.entitlements.booking ? business : null
+  const business = await loadCustomerBusiness(businessId)
+  return business && customerAccess(business, 'book') === null ? business : null
+}
+
+/**
+ * Whether the business lets its customers do `capability` now, reading what it offers only when
+ * the capability needs it (like `ctx.allows` in the dashboard).
+ */
+export async function customerAllows(business: Business, capability: CustomerCapability): Promise<CustomerAccessRefusal | null> {
+  const offers = customerNeedsOffers(capability) ? await getBookingOffers(createAdminClient(), business.id) : undefined
+  return customerAccess(business, capability, offers)
+}
+
+/** For server actions: `customerAllows`, refused with its error code (`paused`, `not_offered`, `not_found`). */
+export async function requireCustomer(business: Business, capability: CustomerCapability): Promise<void> {
+  const refused = await customerAllows(business, capability)
+  if (refused) throw new ActionError(CUSTOMER_ACCESS_ERRORS[refused])
 }
 
 export interface VerifiedBooker {
@@ -112,7 +143,7 @@ export async function loadBookingFlow(business: Business, slug: string | null): 
     categories: setup.categories,
     providers,
     settings,
-    cardAvailable: await cardDepositsAvailable(business),
+    cardAvailable: cardOffered(await cardAcceptanceCached(business)),
     phoneEnabled: env.phoneOtpEnabled(),
     today: localDateOf(now, business.timezone),
     lastDay: horizonEnd(now, business.timezone, business.bookingSettings.maxDaysAhead),
@@ -167,7 +198,7 @@ export async function loadOrderFlow(business: Business, slug: string | null): Pr
     items,
     categories: setup.categories,
     settings,
-    cardAvailable: await cardDepositsAvailable(business),
+    cardAvailable: cardOffered(await cardAcceptanceCached(business)),
     phoneEnabled: env.phoneOtpEnabled(),
     today: localDateOf(now, business.timezone),
     lastDay: horizonEnd(now, business.timezone, business.bookingSettings.preorderMaxDaysAhead),

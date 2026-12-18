@@ -11,6 +11,8 @@ import { revalidateTag, unstable_cache } from 'next/cache'
 export const tags = {
   tenantKey: (key: string) => `tenant-key:${key}`,
   business: (businessId: string) => `biz:${businessId}`,
+  /** The operator's platform-wide switches (src/lib/platform/settings.ts) */
+  platform: 'platform-settings',
 }
 
 /** Expire a business's public data and the lookups behind each of its addresses. */

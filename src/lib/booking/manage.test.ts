@@ -4,6 +4,7 @@ import { ERROR_CODES } from '@/lib/actions'
 import { hasPermission, type Role } from '@/lib/rbac'
 import type { PaymentSnapshot } from './status'
 import { emailDeposit } from './deposit-facts'
+import { ALL_CARDS } from '@/lib/payments/owed'
 import { bookingSettingsSchema } from './settings'
 
 const noDeposit: PaymentSnapshot = { method: null, depositCents: 0, depositStatus: 'not_required', paidCents: 0 }
@@ -39,7 +40,7 @@ describe('owner actions', () => {
     const r = planOwnerAction(appt('pending', leftFromHold), 'deposit_received')
     expect(r.ok && r.plan.payment).toEqual({ method: null, depositCents: 2000, depositStatus: 'paid', paidCents: 2000 })
     // So the customer's email doesn't say it was paid by card
-    expect(emailDeposit({ booking: { status: 'confirmed', payment: r.ok ? r.plan.payment : null, endsAt: null, isEstimate: false }, settings: bookingSettingsSchema.parse({}), cardAvailable: true, payUrl: null }).collection).not.toBe('card')
+    expect(emailDeposit({ booking: { status: 'confirmed', payment: r.ok ? r.plan.payment : null, endsAt: null, isEstimate: false }, settings: bookingSettingsSchema.parse({}), cards: ALL_CARDS, payUrl: null }).collection).not.toBe('card')
   })
 
   it('maps actions to status, permission and email', () => {

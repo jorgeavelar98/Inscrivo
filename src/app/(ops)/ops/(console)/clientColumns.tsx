@@ -5,6 +5,7 @@ import { Icon } from '@/components/ui/Icon'
 import { formatCurrency, formatDate, toExternalUrl } from '@/lib/format'
 import { appUrl } from '@/lib/brand'
 import {
+  billingBadges,
   BUSINESS_STATUS_TONES,
   CLIENT_LEAD_STATUSES,
   CLIENT_LEAD_STATUS_LABELS,
@@ -126,6 +127,30 @@ export const CLIENT_COLUMNS: Column<Client, ClientState>[] = [
         </div>
       )
     },
+  },
+  {
+    key: 'billing',
+    header: 'Billing',
+    cell: (client) => (
+      <>
+        <div className="flex flex-wrap items-center gap-1">
+          {billingBadges(client).map((b) => (
+            <Badge key={b.label} tone={b.tone}>{b.label}</Badge>
+          ))}
+        </div>
+        {client.offer_plan && client.billing_state === 'offered' && (
+          <div className="mt-1 text-xs capitalize text-muted">
+            {client.offer_plan}
+            {client.offer_monthly_cents ? ` · ${formatCurrency(client.offer_monthly_cents)}/mo` : ''}
+          </div>
+        )}
+        {client.deposit_fee_bps > 0 && <div className="mt-1 text-xs text-muted">{client.deposit_fee_bps / 100}% deposit fee</div>}
+        <a href={`/ops/billing/${client.slug}`} className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-accent-dark transition-colors hover:text-primary">
+          Billing
+          <Icon name="arrowRight" className="h-3 w-3" />
+        </a>
+      </>
+    ),
   },
   {
     key: 'subscription',

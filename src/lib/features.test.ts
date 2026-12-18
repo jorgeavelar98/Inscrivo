@@ -3,7 +3,7 @@ import { getEntitlements, type Entitlements } from '@/lib/entitlements'
 import type { BookingOffers } from '@/lib/booking/offers'
 import { FEATURES, featureAllowed, featureGranted, featureNeedsOffers, type Feature } from './features'
 
-const ALL_ON: Entitlements = getEntitlements('free', null)
+const ALL_ON: Entitlements = getEntitlements('custom', null)
 const NONE: BookingOffers = { appointments: false, hasBookings: false, preorders: false, hasOrders: false }
 const APPOINTMENTS: BookingOffers = { ...NONE, appointments: true }
 const PREORDERS: BookingOffers = { ...NONE, preorders: true }

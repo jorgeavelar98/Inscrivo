@@ -22,8 +22,10 @@ export interface BookingOffers {
  * - `preorders`: Pickup times, needed only to take preorders.
  * - `orders`: the Orders page, kept while orders exist (like `bookings`).
  * - `bookingRules`: Settings → Booking (policies, deposits, payment methods), for either.
+ * - `customers`: a customer's own bookings (/account), while the business offers either kind or
+ *   has any on record, whatever its plan says now (bookings outlive it).
  */
-export type BookingNeed = 'appointments' | 'bookings' | 'preorders' | 'orders' | 'bookingRules'
+export type BookingNeed = 'appointments' | 'bookings' | 'preorders' | 'orders' | 'bookingRules' | 'customers'
 
 export function meetsNeed(need: BookingNeed | undefined, offers: BookingOffers): boolean {
   switch (need) {
@@ -39,5 +41,7 @@ export function meetsNeed(need: BookingNeed | undefined, offers: BookingOffers):
       return offers.preorders || offers.hasOrders
     case 'bookingRules':
       return offers.appointments || offers.preorders
+    case 'customers':
+      return meetsNeed('bookings', offers) || meetsNeed('orders', offers)
   }
 }

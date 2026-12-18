@@ -43,6 +43,8 @@ const FEATURE_KEYS = {
   /** Settings → Calendar: feed links for what the business has booked */
   calendarFeeds: { permission: 'settings:write', entitlement: 'booking' },
   settings: { permission: 'team:manage' },
+  /** Settings → Plan: the subscription. Owners only; the one feature a locked business keeps (see src/lib/auth/access.ts). */
+  plan: { permission: 'billing:manage' },
 } as const satisfies Record<string, FeatureSpec>
 
 export type Feature = keyof typeof FEATURE_KEYS
