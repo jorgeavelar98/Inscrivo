@@ -49,7 +49,7 @@ export default function ClientsClient({ clients }: { clients: Client[] }) {
         <StatCard
           label="Monthly revenue"
           value={formatCurrency(stats.mrrCents)}
-          hint={`${stats.activeSubscriptions} active subscription${stats.activeSubscriptions === 1 ? '' : 's'}`}
+          hint={`${stats.payingSubscriptions} paying subscription${stats.payingSubscriptions === 1 ? '' : 's'}`}
           icon="dollar"
           tone="success"
         />
@@ -71,11 +71,11 @@ export default function ClientsClient({ clients }: { clients: Client[] }) {
           active={onlyStatus('demo_sent')}
         />
         <StatCard
-          label="Setup fee unpaid"
-          value={stats.setupFeesUnpaid}
-          hint="Active clients only"
+          label="Overdue"
+          value={stats.overdue}
+          hint="Payment overdue or locked"
           icon="card"
-          tone={stats.setupFeesUnpaid > 0 ? 'warning' : 'neutral'}
+          tone={stats.overdue > 0 ? 'warning' : 'neutral'}
         />
       </StatGrid>
 

@@ -11,20 +11,24 @@ import { APP_PREFIX, REQUEST_PATH_HEADER, TENANT_PREFIX, tenantKeyForHost } from
  *   app.inscrivo.com/<path>      -> /app/<path>            (owner dashboard)
  *   <slug>.inscrivo.com/<path>   -> /s/<slug>/<path>       (tenant site + booking)
  *   custom.domain/<path>         -> /s/<custom.domain>/<path>
- *   preordy.com/*                -> 301 to inscrivo.com (and /b/<slug> to the tenant site)
+ *   preordy.com/*                -> "Preordy is now Inscrivo" (/preordy); /b/<slug> 301s to the tenant site
  *
  * /api and /auth are never rewritten: route handlers read the Host header themselves.
  * Unknown tenants and old slugs are handled in the tenant layout, which can reach the database.
  */
+/** The page every legacy (preordy.com) path shows */
+const LEGACY_PAGE = '/preordy'
+
 export async function proxy(request: NextRequest) {
   const host = request.headers.get('host') ?? ''
   const { pathname, search } = request.nextUrl
   const target = classifyHost(host, PLATFORM.rootDomain, PLATFORM.legacyHosts)
 
   if (target.kind === 'legacy') {
+    // An old storefront link goes to the business's site; everything else shows that Preordy moved
     const preordyStorefront = pathname.match(/^\/b\/([a-z0-9-]+)/)
-    const to = preordyStorefront ? tenantUrl(preordyStorefront[1]) : marketingUrl(pathname + search)
-    return NextResponse.redirect(to, 301)
+    if (preordyStorefront) return NextResponse.redirect(tenantUrl(preordyStorefront[1]), 301)
+    return NextResponse.rewrite(new URL(LEGACY_PAGE, request.url))
   }
 
   const passThrough = pathname.startsWith('/api/') || pathname.startsWith('/auth/')

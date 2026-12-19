@@ -2,12 +2,13 @@
  * Client types, vocabulary and summary stats for the operator Clients page (/ops). Safe to
  * import from client and server code; the database queries live in clients-server.ts.
  *
- * inscrivo.clients and the client_overview view are defined in the InscrivoSites repo. Keep
+ * inscrivo.client_accounts and the client_overview view are in supabase/migrations. Keep
  * CLIENT_LEAD_STATUSES in sync with the lead_status CHECK constraint there.
  */
 
 import type { Tone } from '@/components/ui/tones'
 import { isBillingState, type BillingState } from '@/lib/billing/state'
+import { statusEffect } from '@/lib/billing/statuses'
 
 export const CLIENT_LEAD_STATUSES = ['prospect', 'demo_sent', 'active', 'churned'] as const
 export type ClientLeadStatus = (typeof CLIENT_LEAD_STATUSES)[number]
@@ -34,30 +35,6 @@ export function isClientLeadStatus(value: unknown): value is ClientLeadStatus {
 export function parseClientStatusFilter(param: string | string[] | undefined): ClientLeadStatus[] {
   const raw = Array.isArray(param) ? param.join(',') : (param ?? '')
   return raw.split(',').filter(isClientLeadStatus)
-}
-
-/** Stripe subscription statuses → tone. Unknown statuses read as neutral. */
-export function subscriptionTone(status: string | null): Tone {
-  switch (status) {
-    case 'active':
-    case 'trialing':
-      return 'success'
-    case 'past_due':
-    case 'incomplete':
-      return 'warning'
-    case 'canceled':
-    case 'unpaid':
-    case 'incomplete_expired':
-      return 'danger'
-    default:
-      return 'neutral'
-  }
-}
-
-/** "past_due" → "Past due". */
-export function subscriptionLabel(status: string): string {
-  const words = status.replace(/_+/g, ' ')
-  return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
 /** The platform's own facts about the business, next to the operator's CRM fields (status, plan…). */
@@ -90,7 +67,31 @@ export function billingBadges(b: { billing_state: string; locked_at: string | nu
   return badges
 }
 
-/** A row on the Clients page: client_overview plus the operator token from client_secrets. */
+/**
+ * The business's current subscription to the platform in the billing mode (currentSubscription,
+ * src/lib/billing/current.ts): what it pays and whether it is paying.
+ */
+export interface ClientSubscription {
+  status: string
+  plan: string | null
+  monthlyCents: number | null
+}
+
+/** A subscription's status as a badge: paying, a payment overdue, not paid yet, or ended. */
+export function subscriptionBadge(status: string): { label: string; tone: Tone } {
+  switch (statusEffect(status)) {
+    case 'live':
+      return { label: 'Paying', tone: 'success' }
+    case 'lapsing':
+      return { label: 'Payment overdue', tone: 'warning' }
+    case 'ended':
+      return { label: 'Ended', tone: 'danger' }
+    default:
+      return { label: 'Not paid yet', tone: 'neutral' }
+  }
+}
+
+/** A row on the Clients page: client_overview plus the business's current subscription. */
 export interface Client {
   slug: string
   name: string
@@ -99,14 +100,9 @@ export interface Client {
   owner_phone: string | null
   preview_url: string | null
   custom_domain: string | null
-  subscription_status: string | null
-  subscription_tier: string | null
-  monthly_price_cents: number | null
-  stripe_setup_fee_paid: boolean
   lead_status: ClientLeadStatus
   notes: string | null
   created_at: string | null
-  operator_token: string | null
   /** The platform's own state: whether it's live, what it's on, and how much it's used */
   status: BusinessStatus
   plan: string
@@ -122,6 +118,7 @@ export interface Client {
   offer_monthly_cents: number | null
   offer_setup_cents: number | null
   deposit_fee_bps: number
+  subscription: ClientSubscription | null
 }
 
 /** The columns the Clients page may change. */
@@ -131,13 +128,13 @@ export interface ClientPatch {
 }
 
 export interface ClientStats {
-  /** Monthly recurring revenue: the monthly price of every active subscription */
+  /** Monthly recurring revenue: the monthly price of every subscription that is paying */
   mrrCents: number
-  activeSubscriptions: number
+  payingSubscriptions: number
   activeClients: number
   demosSent: number
-  /** Active clients who haven't paid the setup fee */
-  setupFeesUnpaid: number
+  /** Businesses whose payment is overdue or that are locked */
+  overdue: number
 }
 
 /**
@@ -145,16 +142,14 @@ export interface ClientStats {
  * are edited.
  */
 export function getClientStats(clients: Client[]): ClientStats {
-  const stats: ClientStats = { mrrCents: 0, activeSubscriptions: 0, activeClients: 0, demosSent: 0, setupFeesUnpaid: 0 }
+  const stats: ClientStats = { mrrCents: 0, payingSubscriptions: 0, activeClients: 0, demosSent: 0, overdue: 0 }
   for (const client of clients) {
-    if (client.subscription_status === 'active') {
-      stats.activeSubscriptions++
-      stats.mrrCents += client.monthly_price_cents ?? 0
+    if (client.subscription && statusEffect(client.subscription.status) === 'live') {
+      stats.payingSubscriptions++
+      stats.mrrCents += client.subscription.monthlyCents ?? 0
     }
-    if (client.lead_status === 'active') {
-      stats.activeClients++
-      if (!client.stripe_setup_fee_paid) stats.setupFeesUnpaid++
-    }
+    if (client.locked_at || client.billing_lapse_at) stats.overdue++
+    if (client.lead_status === 'active') stats.activeClients++
     if (client.lead_status === 'demo_sent') stats.demosSent++
   }
   return stats

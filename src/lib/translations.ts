@@ -140,6 +140,17 @@ interface Translation {
     copyright: string;
     links: NavLink[];
   };
+  /** preordy.com's page: Preordy became part of the platform */
+  preordyMoved: {
+    title: string;
+    body: string;
+    customersHeading: string;
+    customersBody: string;
+    ownersHeading: string;
+    ownersBody: string;
+    ownersCta: string;
+    visitCta: string;
+  };
 }
 
 const en: Translation = {
@@ -364,6 +375,16 @@ const en: Translation = {
       "Inscrivo is my answer to that gap. A real team that handles everything for you, honest pricing, and a website that works as hard as you do.",
     signature: "— Jorge, Founder of Inscrivo",
     imageAlt: "Jorge, founder of Inscrivo",
+  },
+  preordyMoved: {
+    title: "Preordy is now Inscrivo",
+    body: "Preordy has become part of Inscrivo. Businesses that took preorders with Preordy now run their website, preorders and bookings on Inscrivo.",
+    customersHeading: "Ordering from a business?",
+    customersBody: "Each business has its own website now, with its menu and pickup times. A link to a business's Preordy page takes you to its new site.",
+    ownersHeading: "Run a business on Preordy?",
+    ownersBody: "Your dashboard is now on Inscrivo. Sign in with your email to see your orders and menu.",
+    ownersCta: "Go to my dashboard",
+    visitCta: "See what Inscrivo does",
   },
   footer: {
     tagline: "Professional websites for businesses — designed, hosted, and yours to control.",
@@ -599,6 +620,16 @@ const es: Translation = {
       "Inscrivo es mi respuesta a esa brecha: un equipo real que se encarga de todo por ti, precios honestos y un sitio web que trabaja tan duro como tú.",
     signature: "— Jorge, Fundador de Inscrivo",
     imageAlt: "Jorge, fundador de Inscrivo",
+  },
+  preordyMoved: {
+    title: "Preordy ahora es Inscrivo",
+    body: "Preordy ahora forma parte de Inscrivo. Los negocios que recibían pedidos anticipados con Preordy ahora manejan su sitio web, sus pedidos y sus reservas en Inscrivo.",
+    customersHeading: "¿Vas a hacer un pedido?",
+    customersBody: "Cada negocio tiene ahora su propio sitio web, con su menú y sus horarios para recoger. Un enlace a la página de un negocio en Preordy te lleva a su nuevo sitio.",
+    ownersHeading: "¿Tienes un negocio en Preordy?",
+    ownersBody: "Tu panel ahora está en Inscrivo. Inicia sesión con tu correo para ver tus pedidos y tu menú.",
+    ownersCta: "Ir a mi panel",
+    visitCta: "Conoce Inscrivo",
   },
   footer: {
     tagline: "Sitios web profesionales para negocios: diseñados, alojados y bajo tu control.",

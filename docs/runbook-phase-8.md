@@ -52,7 +52,7 @@ Do this only after Phase 8 works live for at least one paying business and the o
 **Done 2026-12-18 (B1–B3):** lookup keys set on the 4 live Basic/Standard prices; portal configuration `bpc_1UoBA825az0Y8BLQ3zHezL9n`; billing webhook `we_1UoBA925az0Y8BLQCbsA70yb`; `STRIPE_WEBHOOK_SECRET` in Production, redeployed, checks passed. Part A: A2–A4 done the same day (Connect webhook `we_1Uo7IB25az0Y8BLQ16OZb7ZU`, account events destination `ed_61VxVFXNDPhqShJM616UhweF0HSQCBNSV05IiROtMXNY`), A1 done by the user; A5 waits for a business to connect.
 
 ### B4. Retire v1
-Each of these is its own approval.
+Each of these is its own approval. **Done 2026-12-18 (1–3, and 4 by the deletion):** payment link `plink_1URl4G25az0Y8BLQod90Szl1` (Arsenal's v1 custom link) deactivated, its page says deactivated; v1 webhook `we_1URkzs25az0Y8BLQkgybAxzq` deleted (the live endpoints left are the billing and Connect ones); the `inscrivo-billing` Vercel project deleted (its URL answers 404), which took its v1 price and portal variables with it; the `inscrivo` project never had them and no code reads them. Stripe had 0 customers and 0 subscriptions.
 1. Deactivate the one active v1 payment link. Check: the link URL shows "no longer active". Undo: reactivate it.
 2. Delete the v1 webhook that points at `inscrivo-billing.vercel.app`. Check: the endpoint list no longer has it. Undo: recreate it (keep its secret out of git).
 3. Delete the `inscrivo-billing` Vercel project. Check: the project is gone and nothing else references it. Undo: none (redeploy from the InscrivoSites repo if needed); keep the repo until the end.

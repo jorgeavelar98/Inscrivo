@@ -13,7 +13,7 @@ One Next.js app serves the marketing site, the owner dashboard, the operator con
 | `inscrivo.com` / `localhost:3000` | unchanged | `src/app/(marketing)`, `src/app/(ops)/ops` |
 | `app.<root>` | `/app/*` | `src/app/(dashboard)/app` |
 | `<slug>.<root>` or a verified custom domain | `/s/<key>/*` | `src/app/(tenant)/s/[tenant]` |
-| `preordy.com` | 301 to the tenant site | n/a |
+| `preordy.com` | `/preordy` ("Preordy is now Inscrivo"); `/b/<slug>` 301s to the tenant site | `src/app/(moved)` |
 
 - `/api/*` and `/auth/*` are never rewritten.
 - The prefixes live in `src/lib/routing.ts` (`APP_PREFIX`, `TENANT_PREFIX`). Links inside a host use visible paths (`/website`, not `/app/...`).

@@ -10,19 +10,30 @@ import {
   CLIENT_LEAD_STATUSES,
   CLIENT_LEAD_STATUS_LABELS,
   CLIENT_LEAD_STATUS_TONES,
-  subscriptionLabel,
-  subscriptionTone,
+  subscriptionBadge,
   type BusinessStatus,
   type Client,
   type ClientPatch,
+  type ClientSubscription,
 } from '@/lib/clients'
 import BadgeSelect from './_components/BadgeSelect'
-import CopyButton from '@/components/ui/CopyButton'
 import { EmptyValue, type Column } from '@/components/ui/DataTable'
 import NotesCell from './_components/NotesCell'
 import { usePatchRow, type PatchRowState } from './_lib/usePatchRow'
 
 type ClientState = PatchRowState<Client, ClientPatch>
+
+/** The business's current subscription: its plan and price, and its status unless it is paying. */
+function SubscriptionLine({ subscription }: { subscription: ClientSubscription }) {
+  const badge = subscriptionBadge(subscription.status)
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted">
+      <span className="capitalize">{subscription.plan ?? 'Plan'}</span>
+      {subscription.monthlyCents != null && <span>· {formatCurrency(subscription.monthlyCents)}/mo</span>}
+      {badge.tone !== 'success' && <Badge tone={badge.tone}>{badge.label}</Badge>}
+    </div>
+  )
+}
 
 /** The per-row hook for the Clients table: optimistic edits saved to the clients API. */
 export function useClientRow(client: Client): ClientState {
@@ -138,6 +149,7 @@ export const CLIENT_COLUMNS: Column<Client, ClientState>[] = [
             <Badge key={b.label} tone={b.tone}>{b.label}</Badge>
           ))}
         </div>
+        {client.subscription && <SubscriptionLine subscription={client.subscription} />}
         {client.offer_plan && client.billing_state === 'offered' && (
           <div className="mt-1 text-xs capitalize text-muted">
             {client.offer_plan}
@@ -153,58 +165,12 @@ export const CLIENT_COLUMNS: Column<Client, ClientState>[] = [
     ),
   },
   {
-    key: 'subscription',
-    header: 'Subscription',
-    cell: (client) =>
-      client.subscription_status ? (
-        <>
-          <Badge tone={subscriptionTone(client.subscription_status)}>{subscriptionLabel(client.subscription_status)}</Badge>
-          {client.subscription_tier && <div className="mt-1 text-xs capitalize text-muted">{client.subscription_tier}</div>}
-        </>
-      ) : (
-        <EmptyValue />
-      ),
-  },
-  {
-    key: 'price',
-    header: '$/mo',
-    className: 'whitespace-nowrap font-semibold text-primary tabular-nums',
-    cell: (client) => (client.monthly_price_cents != null ? formatCurrency(client.monthly_price_cents) : <EmptyValue />),
-  },
-  {
-    key: 'setup-fee',
-    header: 'Setup fee',
-    cell: (client) =>
-      client.stripe_setup_fee_paid ? (
-        <Badge tone="success">
-          <Icon name="check" className="h-3 w-3" />
-          Paid
-        </Badge>
-      ) : (
-        <Badge tone="neutral">Pending</Badge>
-      ),
-  },
-  {
     key: 'notes',
     header: 'Notes',
     className: 'md:w-56 md:min-w-48',
     cell: (client, { shown, save }) => (
       <NotesCell heading={client.name} value={shown.notes} onSave={(notes) => save({ notes })} />
     ),
-  },
-  {
-    key: 'token',
-    header: 'Token',
-    cell: (client) =>
-      client.operator_token ? (
-        <CopyButton
-          value={client.operator_token}
-          label={`${client.operator_token.slice(0, 12)}…`}
-          className="max-w-40 font-mono"
-        />
-      ) : (
-        <EmptyValue />
-      ),
   },
   {
     key: 'since',
