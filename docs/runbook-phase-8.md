@@ -35,7 +35,7 @@ Names used below: `PLATFORM` = the live Stripe account. "Production" = the Verce
 Do this only after Phase 8 works live for at least one paying business and the old subscribers (none today) are accounted for.
 
 ### B1. Lookup keys on the live prices
-- **Do:** Set lookup keys on the live Basic and Standard prices (monthly and setup): `inscrivo_basic_monthly`, `inscrivo_basic_setup`, `inscrivo_standard_monthly`, `inscrivo_standard_setup` (the names the code reads, `src/lib/billing/plans.ts`). Pro has no live prices yet: create them and the same pair of keys (`inscrivo_pro_*`) once the price is decided.
+- **Do:** Set lookup keys on the live Basic and Standard prices (monthly and setup): `inscrivo_basic_monthly`, `inscrivo_basic_setup`, `inscrivo_standard_monthly`, `inscrivo_standard_setup` (the names the code reads, `src/lib/billing/plans.ts`). Pro: created 2026-12-18 ($1,199 setup and $199/month, products "Website Setup — Pro" and "Website Hosting — Pro", keys `inscrivo_pro_setup` and `inscrivo_pro_monthly`).
 - **Check:** Prices list filtered by `lookup_keys` returns exactly one active price per key.
 - **Undo:** Clear the lookup key (Stripe lets you transfer or remove a key).
 
