@@ -12,10 +12,8 @@ import { Card } from '@/components/ui/Card'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Input } from '@/components/ui/Field'
 import { MoneyInput } from '@/components/ui/MoneyInput'
-import PageHeader from '@/components/ui/PageHeader'
 import { Select } from '@/components/ui/Select'
-import { NavLink } from '@/components/ui/navigation'
-import { useOperatorAction } from '../../_lib/useOperatorAction'
+import { useOperatorAction } from '../../../_lib/useOperatorAction'
 
 const PLAN_LABELS: Record<Plan, string> = { basic: 'Basic', standard: 'Standard', pro: 'Pro', custom: 'Custom' }
 const PLAN_OPTIONS = PLANS.map((p) => ({ value: p, label: PLAN_LABELS[p] }))
@@ -57,11 +55,6 @@ export function BillingPanel({ data, links }: { data: BillingPanelData; links: R
 
   return (
     <>
-      <PageHeader title={data.name} description={`Billing for ${data.slug}`} />
-      <p className="-mt-4 mb-6 text-sm">
-        <NavLink href="/ops" className="font-semibold text-accent-dark hover:text-primary">← Clients</NavLink>
-      </p>
-
       <div className="space-y-6">
         {data.banner === 'locked' && <Alert tone="danger" title="Locked">The business is locked since {formatDate(data.lockedAt)}. Booking, ordering, card deposits and reminders are off until it pays.</Alert>}
         {data.banner === 'warning' && <Alert tone="warning" title="Payment overdue">Overdue since {formatDate(data.lapseAt)}. It locks after {data.lockoutDaysInForce} days.</Alert>}

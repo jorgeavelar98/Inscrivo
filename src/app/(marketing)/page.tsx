@@ -8,8 +8,14 @@ import { Faq } from "@/components/marketing/Faq";
 import { Founder } from "@/components/marketing/Founder";
 import { Contact } from "@/components/marketing/Contact";
 import { Footer } from "@/components/marketing/Footer";
+import { publicPrices } from "@/lib/billing/catalog";
 
-export default function Home() {
+// Prerendered, and regenerated at most every 5 minutes: the prices come from Stripe (kept an hour,
+// expired at once from /ops), so a page built while Stripe was unreachable doesn't stay that way.
+export const revalidate = 300;
+
+export default async function Home() {
+  const prices = await publicPrices();
   return (
     <>
       <Navbar />
@@ -20,9 +26,9 @@ export default function Home() {
           <HowItWorks />
           <FeatureShowcase />
         </div>
-        <Pricing />
+        <Pricing prices={prices} />
         <div className="sections-surface-first">
-          <Faq />
+          <Faq prices={prices} />
           <Founder />
           <Contact />
         </div>

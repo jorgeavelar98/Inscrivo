@@ -87,6 +87,30 @@ describe('reminders from the tick', () => {
     expect(await log(later.id)).toEqual([])
   })
 
+  it('sends nothing while an operator has booking off for the business, and reminds once it is back on', async () => {
+    const start = '2033-03-21T18:00:00.000Z'
+    const { id, reference } = await book(start, 'confirmed')
+    const set = async (booking: boolean | null) => {
+      const { error } = await admin.rpc('operator_update_business', { p_business: SEED.businessId, p_patch: { entitlements: { booking } }, p_actor: 'reminders-test@example.com' })
+      if (error) throw new Error(error.message)
+    }
+    try {
+      await set(false)
+      await queueDueReminders({ now: hoursBefore(start, 23) })
+      expect(await log(id)).toEqual([])
+      const looked = await schedule(id)
+      // Back on: the trigger marks the booking due again, so the next tick looks at it under the new rule
+      await set(null)
+      expect((await schedule(id)).revision).toBeGreaterThan(looked.revision)
+    } finally {
+      await set(null)
+      await admin.from('platform_activity').delete().eq('actor_email', 'reminders-test@example.com')
+    }
+    await queueDueReminders({ now: hoursBefore(start, 22) })
+    expect((await log(id)).map((r) => r.kind)).toEqual(['reminder'])
+    expect(sentAbout(reference)).toHaveLength(1)
+  })
+
   it('reminds the business of a request it hasn’t answered, not the customer', async () => {
     const start = '2033-03-08T18:00:00.000Z'
     const { id, reference } = await book(start, 'pending')

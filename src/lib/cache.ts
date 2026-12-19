@@ -13,6 +13,8 @@ export const tags = {
   business: (businessId: string) => `biz:${businessId}`,
   /** The operator's platform-wide switches (src/lib/platform/settings.ts) */
   platform: 'platform-settings',
+  /** The fixed plans' prices read from Stripe for the marketing site (src/lib/billing/catalog.ts) */
+  pricing: 'pricing',
 }
 
 /** Expire a business's public data and the lookups behind each of its addresses. */

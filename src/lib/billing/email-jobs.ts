@@ -1,7 +1,6 @@
 import 'server-only'
 import { appUrl, marketingUrl, PLATFORM } from '@/lib/brand'
 import type { Json } from '@/lib/db/types'
-import { env } from '@/lib/env'
 import { fmt } from '@/lib/i18n/locale'
 import { messages } from '@/lib/i18n/messages'
 import { loadBusiness } from '@/lib/businesses/load'
@@ -9,7 +8,8 @@ import type { Business } from '@/lib/businesses/model'
 import { renderEmail } from '@/lib/email/render'
 import { deliverEmail, queueEmails, type EmailBuilder, type EmailJob, type OutboxRow } from '@/lib/email/outbox'
 import type { OutgoingEmail } from '@/lib/email/send'
-import { parseOperatorEmails } from '@/lib/operator-access'
+import { allOperatorEmails } from '@/lib/platform/operators'
+import { effectiveAlertRecipients } from '@/lib/platform/switches'
 import { getPlatformSettingsNow } from '@/lib/platform/settings'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { isOwnerKind, type BillingEmailKind, type BillingEmailRequest } from './announce'
@@ -56,13 +56,17 @@ async function ownerAddresses(business: Business): Promise<string[]> {
   return emails.length ? emails : fallback ? [fallback] : []
 }
 
-export const operatorAddresses = (): string[] => [...parseOperatorEmails(env.operatorEmails())]
+/** Who gets the operator alerts now: the list set in /ops, else every operator (src/lib/platform/switches.ts) */
+export async function operatorAddresses(): Promise<string[]> {
+  const [settings, operators] = await Promise.all([getPlatformSettingsNow(), allOperatorEmails()])
+  return effectiveAlertRecipients(settings.alertEmails, operators)
+}
 
 /** Queues the email for each address it goes to and sends each at once. Throws if the database refuses to queue. */
 export async function sendBillingEmails(business: Business, requests: readonly BillingEmailRequest[]): Promise<void> {
   const jobs: EmailJob[] = []
   for (const r of requests) {
-    const addresses = isOwnerKind(r.kind) ? await ownerAddresses(business) : operatorAddresses()
+    const addresses = isOwnerKind(r.kind) ? await ownerAddresses(business) : await operatorAddresses()
     for (const to of addresses) jobs.push({ businessId: business.id, bookingId: null, kind: r.kind, key: `${r.kind}:${business.id}:${r.occurrence}:${to.toLowerCase()}`, params: { ...r.params, to } })
   }
   await queueEmails(jobs)

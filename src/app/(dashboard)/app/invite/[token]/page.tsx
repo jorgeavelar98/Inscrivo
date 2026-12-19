@@ -1,3 +1,4 @@
+import { googleSignInEnabled } from '@/lib/platform/settings'
 import type { Metadata } from 'next'
 import { getUser } from '@/lib/auth/session'
 import { signOut } from '@/lib/auth/actions'
@@ -5,7 +6,6 @@ import { getInvitePreview } from '@/lib/team/data'
 import { getMessages } from '@/lib/i18n/server'
 import { fmt } from '@/lib/i18n/locale'
 import { PLATFORM, marketingUrl } from '@/lib/brand'
-import { env } from '@/lib/env'
 import { Alert } from '@/components/ui/Alert'
 import { Button, ButtonLink } from '@/components/ui/Button'
 import { BusinessMark } from '@/components/dashboard/BusinessMark'
@@ -53,7 +53,7 @@ export default async function InvitePage({ params }: PageProps<'/app/invite/[tok
         {!user ? (
           <>
             <p className="mt-6 text-sm font-semibold text-primary">{fmt(t.signInPrompt, vars)}</p>
-            <SignInForm next={here} initialEmail={invite.email} googleEnabled={env.googleAuthEnabled()} className="mt-3" />
+            <SignInForm next={here} initialEmail={invite.email} googleEnabled={await googleSignInEnabled()} className="mt-3" />
           </>
         ) : sameEmail ? (
           <AcceptInviteButton token={token} />

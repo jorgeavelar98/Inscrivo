@@ -2,13 +2,14 @@ import 'server-only'
 import { env } from '@/lib/env'
 
 /**
- * Sends one SMS through Twilio's REST API (no SDK). Off unless NEXT_PUBLIC_PHONE_OTP_ENABLED and
- * the TWILIO_* variables are set (env.phoneOtpEnabled). Best effort: never throws.
+ * Sends one SMS through Twilio's REST API (no SDK). Whether SMS codes are offered at all is the
+ * caller's check (phoneVerificationEnabled, read fresh before any code is stored); this only needs
+ * the TWILIO_* variables, so it never fails after a code row exists. Best effort: never throws.
  *
  * Not yet exercised against a real Twilio account: the credentials haven't been provided.
  */
 export async function sendSms(to: string, body: string): Promise<{ sent: boolean }> {
-  if (!env.phoneOtpEnabled()) return { sent: false }
+  if (!env.twilioConfigured()) return { sent: false }
   const { accountSid, authToken, from } = env.twilio()
   const form = new URLSearchParams({ To: to, Body: body })
   form.set(from.startsWith('MG') ? 'MessagingServiceSid' : 'From', from)

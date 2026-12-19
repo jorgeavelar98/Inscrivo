@@ -3,16 +3,35 @@ import { cache } from 'react'
 import { forbidden, redirect } from 'next/navigation'
 import { getUser } from '@/lib/auth/session'
 import { env } from '@/lib/env'
-import { operatorAccess, opsLoginUrl, parseOperatorEmails, type OperatorAccess } from '@/lib/operator-access'
+import { operatorAccess, operatorLookupFor, opsLoginUrl, parseOperatorEmails, type OperatorAccess } from '@/lib/operator-access'
+import { createAdminClient } from '@/lib/supabase/admin'
 
 /**
  * The operator console's gate: a Supabase session (verified with getUser(), never getSession())
- * whose confirmed email is in OPERATOR_EMAILS. Sessions are per host, so operators sign in at
- * /ops/login on the host that serves /ops. Deduplicated per request.
+ * whose confirmed email is a permanent operator (OPERATOR_EMAILS) or one added from /ops
+ * (public.operators). Read fresh on every request, so a removed operator is out on their next
+ * one; deduplicated per request. Sessions are per host, so operators sign in at /ops/login on the
+ * host that serves /ops.
  */
 export const getOperatorAccess = cache(async (): Promise<OperatorAccess> => {
-  return operatorAccess(await getUser(), parseOperatorEmails(env.operatorEmails()))
+  const user = await getUser()
+  const roots = parseOperatorEmails(env.operatorEmails())
+  const lookup = operatorLookupFor(user, roots)
+  return operatorAccess(user, roots, lookup ? await addedOperator(lookup) : new Set())
 })
+
+/**
+ * The address as an added operator, if it is one. A failed read lets nobody in through the table
+ * (the permanent operators still get in), and says so in the logs: failing closed is the safe way.
+ */
+async function addedOperator(email: string): Promise<ReadonlySet<string>> {
+  const { data, error } = await createAdminClient().from('operators').select('email').eq('email', email).maybeSingle()
+  if (error) {
+    console.error('[operators] read failed; only OPERATOR_EMAILS get in', error.message)
+    return new Set()
+  }
+  return new Set(data ? [data.email] : [])
+}
 
 export async function isOperator(): Promise<boolean> {
   return (await getOperatorAccess()).status === 'operator'

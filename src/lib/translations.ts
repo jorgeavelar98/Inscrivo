@@ -40,12 +40,12 @@ interface Feature {
   imageAlt: string;
 }
 
-/** One plan card. Prices match the live Stripe prices (lookup keys in src/lib/billing/plans.ts). */
+/** One plan card. Its prices are read from Stripe (src/lib/billing/catalog.ts), never typed here. */
 interface PricingPlan {
+  /** The plan whose Stripe prices the card shows */
+  plan: "basic" | "standard" | "pro";
   name: string;
   tagline: string;
-  setupPrice: string;
-  monthlyPrice: string;
   /** Shown above the list: "What's included", or "Everything in Basic, plus:" */
   includedHeading: string;
   included: string[];
@@ -55,7 +55,9 @@ interface PricingPlan {
 
 interface FaqItem {
   question: string;
+  /** May name prices ({basicSetup}, {basicMonthly}, …, from Stripe); then `answerWithoutPrices` is shown when they can't be read */
   answer: string;
+  answerWithoutPrices?: string;
 }
 
 interface Translation {
@@ -98,6 +100,10 @@ interface Translation {
     setupLabel: string;
     monthlyLabel: string;
     popularLabel: string;
+    /** In place of a plan's price when Stripe's can't be read */
+    askLabel: string;
+    /** Under the monthly price of a plan without a setup fee */
+    noSetupLabel: string;
     plans: PricingPlan[];
     cta: string;
     fineprint: string;
@@ -250,12 +256,13 @@ const en: Translation = {
     setupLabel: "one-time setup",
     monthlyLabel: "/ month",
     popularLabel: "Most popular",
+    askLabel: "Ask us for pricing",
+    noSetupLabel: "No setup fee",
     plans: [
       {
+        plan: "basic",
         name: "Basic",
         tagline: "A professional website, hosted and kept up to date for you.",
-        setupPrice: "$399",
-        monthlyPrice: "$69",
         includedHeading: "What's included",
         included: [
           "Custom-designed website (home, menu, gallery, hours, location, contact)",
@@ -269,10 +276,9 @@ const en: Translation = {
         ],
       },
       {
+        plan: "standard",
         name: "Standard",
         tagline: "Your website, plus online booking and preorders.",
-        setupPrice: "$699",
-        monthlyPrice: "$99",
         includedHeading: "Everything in Basic, plus:",
         included: [
           "Online booking for your services",
@@ -285,10 +291,9 @@ const en: Translation = {
         popular: true,
       },
       {
+        plan: "pro",
         name: "Pro",
         tagline: "For businesses that want us one step away.",
-        setupPrice: "$1,199",
-        monthlyPrice: "$199",
         includedHeading: "Everything in Standard, plus:",
         included: [
           "Priority support — same-day replies, first in line for changes",
@@ -338,7 +343,9 @@ const en: Translation = {
       {
         question: "What does it cost?",
         answer:
-          "Three plans. Basic is $399 to set up and $69 a month for your website, hosting and unlimited content updates. Standard is $699 and $99 a month and adds online booking, preorders and card deposits. Pro is $1,199 and $199 a month and adds priority support and custom features. No per-change fees and no long-term contract. Need something in between? We'll put together a custom plan.",
+          "Three plans. Basic is {basicSetup} to set up and {basicMonthly} a month for your website, hosting and unlimited content updates. Standard is {standardSetup} and {standardMonthly} a month and adds online booking, preorders and card deposits. Pro is {proSetup} and {proMonthly} a month and adds priority support and custom features. No per-change fees and no long-term contract. Need something in between? We'll put together a custom plan.",
+        answerWithoutPrices:
+          "Three plans, each a one-time setup and then a monthly fee. Basic covers your website, hosting and unlimited content updates. Standard adds online booking, preorders and card deposits. Pro adds priority support and custom features. No per-change fees and no long-term contract. Write to us below and we'll send you the current prices, or put together a custom plan.",
       },
     ],
   },
@@ -495,12 +502,13 @@ const es: Translation = {
     setupLabel: "pago único de instalación",
     monthlyLabel: "/ mes",
     popularLabel: "El más elegido",
+    askLabel: "Pregúntanos el precio",
+    noSetupLabel: "Sin costo de instalación",
     plans: [
       {
+        plan: "basic",
         name: "Básico",
         tagline: "Un sitio web profesional, alojado y al día, sin que tengas que hacer nada.",
-        setupPrice: "$399",
-        monthlyPrice: "$69",
         includedHeading: "Qué incluye",
         included: [
           "Sitio web con diseño personalizado (inicio, menú, galería, horarios, ubicación, contacto)",
@@ -514,10 +522,9 @@ const es: Translation = {
         ],
       },
       {
+        plan: "standard",
         name: "Estándar",
         tagline: "Tu sitio web, más reservas y pedidos anticipados en línea.",
-        setupPrice: "$699",
-        monthlyPrice: "$99",
         includedHeading: "Todo lo del Básico, más:",
         included: [
           "Reservas en línea para tus servicios",
@@ -530,10 +537,9 @@ const es: Translation = {
         popular: true,
       },
       {
+        plan: "pro",
         name: "Pro",
         tagline: "Para negocios que nos quieren a un mensaje de distancia.",
-        setupPrice: "$1,199",
-        monthlyPrice: "$199",
         includedHeading: "Todo lo del Estándar, más:",
         included: [
           "Soporte prioritario: respuesta el mismo día y primeros en la fila para cambios",
@@ -583,7 +589,9 @@ const es: Translation = {
       {
         question: "¿Cuánto cuesta?",
         answer:
-          "Tres planes. El Básico cuesta $399 de instalación y $69 al mes por tu sitio web, alojamiento y actualizaciones de contenido ilimitadas. El Estándar cuesta $699 y $99 al mes y suma reservas en línea, pedidos anticipados y depósitos con tarjeta. El Pro cuesta $1,199 y $199 al mes y suma soporte prioritario y funciones a la medida. Sin cobros por cada cambio y sin contrato a largo plazo. ¿Necesitas algo intermedio? Armamos un plan a la medida.",
+          "Tres planes. El Básico cuesta {basicSetup} de instalación y {basicMonthly} al mes por tu sitio web, alojamiento y actualizaciones de contenido ilimitadas. El Estándar cuesta {standardSetup} y {standardMonthly} al mes y suma reservas en línea, pedidos anticipados y depósitos con tarjeta. El Pro cuesta {proSetup} y {proMonthly} al mes y suma soporte prioritario y funciones a la medida. Sin cobros por cada cambio y sin contrato a largo plazo. ¿Necesitas algo intermedio? Armamos un plan a la medida.",
+        answerWithoutPrices:
+          "Tres planes, cada uno con un pago único de instalación y luego una cuota mensual. El Básico cubre tu sitio web, alojamiento y actualizaciones de contenido ilimitadas. El Estándar suma reservas en línea, pedidos anticipados y depósitos con tarjeta. El Pro suma soporte prioritario y funciones a la medida. Sin cobros por cada cambio y sin contrato a largo plazo. Escríbenos abajo y te mandamos los precios actuales, o armamos un plan a la medida.",
       },
     ],
   },

@@ -1,5 +1,6 @@
 "use client";
 
+import { CONTACT_LIMITS } from "@/lib/contact-form";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "@/lib/i18n/provider";
 import { Reveal } from "@/components/marketing/Reveal";
@@ -121,6 +122,7 @@ export function Contact() {
                     <input
                       id="name"
                       name="name"
+                      maxLength={CONTACT_LIMITS.name}
                       type="text"
                       required
                       autoComplete="name"
@@ -138,6 +140,7 @@ export function Contact() {
                     <input
                       id="email"
                       name="email"
+                      maxLength={CONTACT_LIMITS.email}
                       type="email"
                       required
                       autoComplete="email"
@@ -155,6 +158,7 @@ export function Contact() {
                     <input
                       id="business"
                       name="business"
+                      maxLength={CONTACT_LIMITS.business}
                       type="text"
                       required
                       placeholder={t.contact.businessPlaceholder}
@@ -171,6 +175,7 @@ export function Contact() {
                     <input
                       id="phone"
                       name="phone"
+                      maxLength={CONTACT_LIMITS.phone}
                       type="tel"
                       autoComplete="tel"
                       placeholder={t.contact.phonePlaceholder}
@@ -187,6 +192,7 @@ export function Contact() {
                     <textarea
                       id="message"
                       name="message"
+                      maxLength={CONTACT_LIMITS.message}
                       rows={3}
                       placeholder={t.contact.messagePlaceholder}
                       className={`${inputClasses} resize-y`}

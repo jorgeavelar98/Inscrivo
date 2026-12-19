@@ -104,7 +104,7 @@ describe('new businesses and plans', () => {
     expect((await admin.from('businesses').update({ plan: 'free' }).eq('id', id)).error).not.toBeNull()
     expect((await admin.from('business_billing').update({ deposit_fee_bps: 2501 }).eq('business_id', id)).error).not.toBeNull()
     expect((await admin.from('business_billing').update({ lockout_days: 366 }).eq('business_id', id)).error).not.toBeNull()
-    expect((await admin.from('platform_settings').insert({ id: false })).error).not.toBeNull()
+    expect((await admin.from('platform_settings').insert({ id: false, contact_inbox: 'second@example.com' })).error).not.toBeNull()
   })
 
   it('an offer is a fixed plan without amounts, or a custom one with a monthly amount', async () => {

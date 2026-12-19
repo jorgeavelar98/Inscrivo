@@ -130,7 +130,7 @@ const STEP_COPY: Record<keyof OnboardSteps, { done: string; skipped: string; fai
     skipped: 'No plan was offered: it stays a demo until you make an offer.',
     failed: 'The offer wasn’t saved.',
     fix: 'Make the offer from its billing page',
-    fixHref: (slug) => `/ops/billing/${slug}`,
+    fixHref: (slug) => `/ops/clients/${slug}/billing`,
   },
 }
 

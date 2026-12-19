@@ -28,9 +28,11 @@ export const env = {
   googlePlacesApiKey: () => process.env.GOOGLE_PLACES_API_KEY ?? null,
   /** Comma-separated emails allowed into /ops; unset means nobody (see src/lib/operator-access.ts) */
   operatorEmails: () => process.env.OPERATOR_EMAILS ?? '',
-  /** Phone codes for booking verification (Twilio); off until the switch and all Twilio variables are set */
-  phoneOtpEnabled: () =>
-    process.env.NEXT_PUBLIC_PHONE_OTP_ENABLED === 'true' && Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM),
+  /** Twilio's secrets for SMS codes. Whether customers get SMS codes is the operator's switch (platform_settings.phone_verification), on only while these are set. */
   twilio: () => ({ accountSid: process.env.TWILIO_ACCOUNT_SID ?? '', authToken: process.env.TWILIO_AUTH_TOKEN ?? '', from: process.env.TWILIO_FROM ?? '' }),
+  twilioConfigured: () => Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM),
+  /** The Google button's fallback until an operator sets platform_settings.google_sign_in */
   googleAuthEnabled: () => process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === 'true',
+  /** The fallback until an operator sets platform_settings.lead_assignees (SUPPORT_EMAIL's is PLATFORM.email.support) */
+  operatorAssignees: () => process.env.OPERATOR_ASSIGNEES ?? null,
 }

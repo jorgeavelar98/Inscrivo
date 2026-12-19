@@ -30,8 +30,8 @@ const ONE_ROW_READS = [
 ];
 
 // Emails that must arrive go through the outbox (src/lib/email/outbox.ts), which retries them;
-// sendEmail directly only for sign-in codes and team invites, where the person waits on screen
-const EMAIL_SENDERS = ["src/lib/email/outbox.ts", "src/lib/booking/flow-actions.ts", "src/lib/team/actions.ts", "src/lib/email/send.ts", "src/**/*.test.ts"];
+// sendEmail directly only for sign-in codes, team invites and the contact form, where the person waits on screen
+const EMAIL_SENDERS = ["src/lib/email/outbox.ts", "src/lib/booking/flow-actions.ts", "src/lib/team/actions.ts", "src/lib/contact.ts", "src/lib/email/send.ts", "src/**/*.test.ts"];
 const EMAIL_SENDER = [{ name: "@/lib/email/send", importNames: ["sendEmail"], message: "Queue booking emails in the outbox (src/lib/booking/email-jobs.ts), which retries them." }];
 // Billing decides from the settings as they are now: a mode switched in SQL by hand clears no cache.
 // Only the Plan page (a page, whose actions check again) reads the cached copy.

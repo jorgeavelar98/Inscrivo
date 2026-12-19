@@ -2,6 +2,7 @@ import 'server-only'
 import type { Json } from '@/lib/db/types'
 import { drainClaimed, tickDeadline } from '@/lib/cron'
 import { deliverEmail, queueEmails, type EmailJob } from '@/lib/email/outbox'
+import { getEntitlements } from '@/lib/entitlements'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { bookingSettingsSchema } from './settings'
 import { bookingEmailJob, buildBookingEmail } from './email-jobs'
@@ -50,7 +51,7 @@ interface Row {
   created_at: string
   confirmed_at: string | null
   audit: unknown
-  businesses: { status: string; booking_settings: unknown; business_billing: { locked_at: string | null } | { locked_at: string | null }[] | null } | null
+  businesses: { status: string; plan: string; entitlements: unknown; booking_settings: unknown; business_billing: { locked_at: string | null } | { locked_at: string | null }[] | null } | null
 }
 
 interface Next {
@@ -96,7 +97,7 @@ export async function queueDueReminders(opts: { now?: Date; deadline?: Date } = 
 async function planReminders(db: ReturnType<typeof createAdminClient>, claimed: readonly Claimed[], now: Date): Promise<{ jobs: EmailJob[]; next: Next[] }> {
   const { data, error } = await db
     .from('bookings')
-    .select('id, business_id, status, starts_at, created_at, confirmed_at, audit, businesses!inner(status, booking_settings, business_billing(locked_at))')
+    .select('id, business_id, status, starts_at, created_at, confirmed_at, audit, businesses!inner(status, plan, entitlements, booking_settings, business_billing(locked_at))')
     .in('id', claimed.map((c) => c.booking_id))
   if (error) throw new Error(`load reminder bookings: ${error.message}`)
   const rows = new Map(((data ?? []) as unknown as Row[]).map((r) => [r.id, r]))
@@ -121,11 +122,14 @@ async function planReminders(db: ReturnType<typeof createAdminClient>, claimed: 
         scheduledAt: scheduledAt(row.created_at, (row.audit ?? []) as AuditEntry[]),
         confirmedAt: row.confirmed_at,
       }
-      // A suspended or locked (unpaid subscription) business sends nothing, but its bookings still
-      // move on to their next time (it is marked again once it is back: a trigger on both)
-      const billing = row.businesses?.business_billing
+      // A suspended or locked (unpaid subscription) business, or one whose plan or override takes
+      // booking away, sends nothing, but its bookings still move on to their next time (they are
+      // marked again once it is back: a trigger on each)
+      const biz = row.businesses
+      const billing = biz?.business_billing
       const locked = (Array.isArray(billing) ? billing[0]?.locked_at : billing?.locked_at) != null
-      const due = row.businesses?.status === 'suspended' || locked ? null : dueReminder(booking, hours, now)
+      const bookingOn = biz ? getEntitlements(biz.plan, biz.entitlements).booking : false
+      const due = biz?.status === 'suspended' || locked || !bookingOn ? null : dueReminder(booking, hours, now)
       if (due) jobs.push(bookingEmailJob(row.business_id, row.id, due.kind, { occurrence: reminderOccurrence(due, row.starts_at), params: { hours: due.hours, startsAt: row.starts_at } }))
       dueAt = nextReminderAt(booking, hours, now)
     }

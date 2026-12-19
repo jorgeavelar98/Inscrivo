@@ -15,7 +15,7 @@ vi.mock('@/lib/supabase/admin', async () => {
   return { createAdminClient: () => local() }
 })
 vi.mock('@/lib/activity', async (original) => ({ ...(await original<object>()), recordActivity: async () => {} }))
-vi.mock('@/lib/cache', async (original) => ({ ...(await original<object>()), expireBusiness: () => {} }))
+vi.mock('@/lib/cache', async (original) => ({ ...(await original<object>()), expireBusiness: () => {}, cachedRead: <T,>(fn: T) => fn }))
 // Lets a test make setting the offer refuse or fail, the way a database hiccup would
 vi.mock('@/lib/billing/operator', async (original) => {
   const actual = await original<typeof import('@/lib/billing/operator')>()

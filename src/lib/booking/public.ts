@@ -4,7 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { maybeOne } from '@/lib/supabase/read'
 import { BUSINESS_COLUMNS, toBusiness, type Business, type BusinessRow } from '@/lib/businesses/model'
 import { hashToken, isWellFormedToken } from '@/lib/tokens'
-import { env } from '@/lib/env'
+import { phoneVerificationEnabled } from '@/lib/platform/settings'
 import type { CatalogCategory, CatalogItem } from '@/lib/catalog/schema'
 import { isPubliclyListed } from '@/lib/catalog/present'
 import { horizonEnd } from '@/lib/availability/appointments'
@@ -144,7 +144,7 @@ export async function loadBookingFlow(business: Business, slug: string | null): 
     providers,
     settings,
     cardAvailable: cardOffered(await cardAcceptanceCached(business)),
-    phoneEnabled: env.phoneOtpEnabled(),
+    phoneEnabled: await phoneVerificationEnabled(),
     today: localDateOf(now, business.timezone),
     lastDay: horizonEnd(now, business.timezone, business.bookingSettings.maxDaysAhead),
     initialItemId: linked?.id ?? null,
@@ -199,7 +199,7 @@ export async function loadOrderFlow(business: Business, slug: string | null): Pr
     categories: setup.categories,
     settings,
     cardAvailable: cardOffered(await cardAcceptanceCached(business)),
-    phoneEnabled: env.phoneOtpEnabled(),
+    phoneEnabled: await phoneVerificationEnabled(),
     today: localDateOf(now, business.timezone),
     lastDay: horizonEnd(now, business.timezone, business.bookingSettings.preorderMaxDaysAhead),
     initialItemId: linked?.id ?? null,

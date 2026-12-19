@@ -1,10 +1,12 @@
 import 'server-only'
 import { z } from 'zod'
-import { recordActivity, type ActivityActor } from '@/lib/activity'
 import { expireBusiness } from '@/lib/cache'
 import { loadBusiness } from '@/lib/businesses/load'
 import { PLANS } from '@/lib/entitlements'
 import { getStripe, stripeErrorSummary } from '@/lib/payments/stripe'
+import { BPS_MAX } from '@/lib/businesses/overrides'
+import { updateBusinessOverrides } from '@/lib/businesses/operator-settings'
+import { recordOperatorActivity } from '@/lib/platform/activity'
 import { getPlatformSettingsNow } from '@/lib/platform/settings'
 import type { TablesUpdate } from '@/lib/db/types'
 import { followUp } from '@/lib/follow-up'
@@ -17,17 +19,16 @@ import { offerInputSchema } from './offer'
 import { OPERATOR_MOVES, operatorMovesFor, type MoveRule, type OperatorBillingMove } from './state'
 import { closeOpenSubscriptionSessions } from './stripe'
 import { syncSubscription } from './sync'
-import { syncLocks } from './tick'
 
 /**
  * What an operator does about one business's billing from /ops (src/app/api/operator/billing):
  * the offer and plan, comped or demo, the lockout days, the card deposit fee, whether a lock takes
  * the site down, canceling the subscription, and emailing the owner the link to Settings → Plan.
- * One function so every change is validated the same way and written to the business's activity
- * log with the operator's address. Money moves through Stripe and comes back as events: a cancel
+ * One function so every change is validated the same way and written to the operator log
+ * (platform_activity, which the business's own members can't read) with the operator's address. Money moves through Stripe and comes back as events: a cancel
  * is made at Stripe, then read back at once (the same sync the events run).
  */
-export const BPS_MAX = 2500
+export { BPS_MAX }
 
 export const operatorBillingAction = z.discriminatedUnion('action', [
   z.object({ action: z.literal('set_offer'), offer: offerInputSchema }),
@@ -64,11 +65,10 @@ export async function runOperatorBillingAction(slug: string, input: unknown, act
   const business = await loadBusiness(row.id)
   if (!business) return fail('client not found', 404)
   const id = business.id
-  const actor: ActivityActor = { userId: null, email: actorEmail, via: 'operator' }
   const state = business.billing.state
   const { offer: offerNow, subscriptions, context } = await loadBillingContext(db, business, (await getPlatformSettingsNow()).billingLivemode)
   const current = subscriptions[0]
-  const log = (name: string, details: Record<string, string | number | boolean | null> = {}) => recordActivity(id, actor, `operator.billing.${name}`, details)
+  const log = (name: string, details: Record<string, string | number | boolean | null> = {}) => recordOperatorActivity(id, actorEmail, `operator.billing.${name}`, details)
   // One writer for every business_billing column, so no branch can answer ok after a failed write
   const patchBilling = async (patch: TablesUpdate<'business_billing'>) => {
     const { error } = await db.from('business_billing').update(patch).eq('business_id', id)
@@ -113,23 +113,22 @@ export async function runOperatorBillingAction(slug: string, input: unknown, act
       if (rule.offer !== 'keep' && (offerNow || rule.offer === 'set')) await closeOpenCheckouts(db, id)
       break
     }
+    // The billing numbers are the business's own switches: changed and logged in one transaction
+    // (public.operator_update_business), the lock brought in line at once when the days change
     case 'set_lockout_days': {
       if (action.days !== null && !validLockoutDays(action.days)) return fail('days must be a whole number from 0 to 365')
-      await patchBilling({ lockout_days: action.days })
-      await log('lockout_days', { from: business.billing.lockoutDays, to: action.days })
-      // More days can lift a lock, fewer can start one: now, not at the next tick. One statement
-      // for this business alone; what the change calls for is announced by the tick.
-      await syncLocks(new Date(), id)
+      const done = await updateBusinessOverrides(slug, { lockoutDays: action.days }, actorEmail)
+      if (!done.ok) return fail(done.error, done.status)
       break
     }
     case 'set_deposit_fee': {
-      await patchBilling({ deposit_fee_bps: action.bps })
-      await log('deposit_fee_bps', { from: business.depositFeeBps, to: action.bps })
+      const done = await updateBusinessOverrides(slug, { depositFeeBps: action.bps }, actorEmail)
+      if (!done.ok) return fail(done.error, done.status)
       break
     }
     case 'set_lock_takes_site_down': {
-      await patchBilling({ lock_takes_site_down: action.value })
-      await log('lock_takes_site_down', { from: business.billing.lockTakesSiteDown, to: action.value })
+      const done = await updateBusinessOverrides(slug, { lockTakesSiteDown: action.value }, actorEmail)
+      if (!done.ok) return fail(done.error, done.status)
       break
     }
     case 'cancel': {

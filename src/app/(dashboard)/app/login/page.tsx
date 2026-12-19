@@ -1,9 +1,9 @@
+import { googleSignInEnabled } from '@/lib/platform/settings'
 import { redirect } from 'next/navigation'
 import { getUser } from '@/lib/auth/session'
 import { getMessages } from '@/lib/i18n/server'
 import { fmt } from '@/lib/i18n/locale'
 import { PLATFORM } from '@/lib/brand'
-import { env } from '@/lib/env'
 import { safeNextPath } from '@/lib/routing'
 import { Wordmark } from '@/components/ui/Wordmark'
 import { Alert } from '@/components/ui/Alert'
@@ -31,7 +31,7 @@ export default async function LoginPage({ searchParams }: PageProps<'/app/login'
           {params.error && (
             <Alert tone="danger" className="mt-5">{m.auth.callbackError}</Alert>
           )}
-          <SignInForm next={next} googleEnabled={env.googleAuthEnabled()} />
+          <SignInForm next={next} googleEnabled={await googleSignInEnabled()} />
         </div>
         <p className="mt-6 text-center text-xs text-muted">{m.auth.terms}</p>
       </div>

@@ -1,4 +1,5 @@
 // Server only: uses the service-role Supabase client. Client code imports '@/lib/leads' instead.
+import { leadAssignees } from '@/lib/platform/settings'
 import { createOperatorClient } from '@/lib/supabase-admin'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { todayForOperators } from '@/lib/format'
@@ -129,7 +130,7 @@ export interface LeadFacets {
   categories: string[]
   /** "City, ST" */
   locations: string[]
-  /** Names leads are currently assigned to (may include people no longer in OPERATOR_ASSIGNEES) */
+  /** Names leads are currently assigned to (may include people no longer among the assignees) */
   assignees: string[]
 }
 
@@ -159,16 +160,14 @@ export async function getLeadFacets(): Promise<LeadFacets> {
 let warnedNoAssignees = false
 
 /**
- * The people leads can be assigned to, from OPERATOR_ASSIGNEES (comma-separated names), so no
- * names live in code. Empty when unset: the page then hides assignment rather than failing.
+ * The people leads can be assigned to: the list set in /ops (Settings), else OPERATOR_ASSIGNEES,
+ * so no names live in code. Empty when neither is set: the page then hides assignment rather than
+ * failing. Read past the cache by the route that checks an assignment.
  */
-export function getAssignees(): string[] {
-  const names = (process.env.OPERATOR_ASSIGNEES ?? '')
-    .split(',')
-    .map((name) => name.trim())
-    .filter(Boolean)
+export async function getAssignees(o?: { fresh?: boolean }): Promise<string[]> {
+  const names = await leadAssignees(o)
   if (names.length === 0 && !warnedNoAssignees) {
-    console.warn('[leads] OPERATOR_ASSIGNEES is not set — lead assignment is hidden. Set it to a comma-separated list of names.')
+    console.warn('[leads] No lead assignees are set — assignment is hidden. Add names in /ops → Settings.')
     warnedNoAssignees = true
   }
   return names

@@ -156,7 +156,21 @@ function ShellFrame({
       </aside>
 
       {bottomNav ? (
-        <MobileBottomNav pathname={pathname} current={current} sections={sections} navLabel={navLabel} identity={identity?.mobile} nav={bottomNav} />
+        <MobileBottomNav
+          pathname={pathname}
+          current={current}
+          sections={sections}
+          navLabel={navLabel}
+          identity={
+            identity?.mobile ?? (
+              <NavLink href={homeHref} className="flex min-w-0 items-baseline gap-2">
+                <Wordmark tone="light" />
+                <span className="truncate text-xs font-semibold uppercase tracking-widest text-chrome-fg/65">{subtitle}</span>
+              </NavLink>
+            )
+          }
+          nav={bottomNav}
+        />
       ) : (
         <header className="sticky top-0 z-40 bg-chrome text-chrome-fg shadow-lg shadow-black/10 lg:hidden print:hidden">
           <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">

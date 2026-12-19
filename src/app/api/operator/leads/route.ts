@@ -26,8 +26,8 @@ export async function PATCH(request: NextRequest) {
     update.status = status as LeadStatus
   }
   if (assigned_to !== undefined) {
-    if (assigned_to !== null && (typeof assigned_to !== 'string' || !getAssignees().includes(assigned_to))) {
-      return Response.json({ error: 'assigned_to must be one of OPERATOR_ASSIGNEES or null' }, { status: 400 })
+    if (assigned_to !== null && (typeof assigned_to !== 'string' || !(await getAssignees({ fresh: true })).includes(assigned_to))) {
+      return Response.json({ error: 'assigned_to must be one of the lead assignees or null' }, { status: 400 })
     }
     update.assigned_to = assigned_to
   }

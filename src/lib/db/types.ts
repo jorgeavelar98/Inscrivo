@@ -528,6 +528,20 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"operators": {
+                  Row: {
+                    "added_at": string,"added_by": string | null,"email": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "added_at"?: string,"added_by"?: string | null,"email": string
+                  }
+                  Update: {
+                    "added_at"?: string,"added_by"?: string | null,"email"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"option_group_templates": {
                   Row: {
                     "business_id": string,"category_id": string | null,"created_at": string,"definition": NonNullable<Json>,"id": string,"is_active": boolean,"sort": number,"updated_at": string
@@ -634,28 +648,34 @@ isOneToOne: false
                   ]
                 },"platform_activity": {
                   Row: {
-                    "action": string,"actor_email": string | null,"created_at": string,"details": NonNullable<Json>,"id": string
+                    "action": string,"actor_email": string | null,"business_id": string | null,"created_at": string,"details": NonNullable<Json>,"id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "action": string,"actor_email"?: string | null,"created_at"?: string,"details"?: NonNullable<Json>,"id"?: string
+                    "action": string,"actor_email"?: string | null,"business_id"?: string | null,"created_at"?: string,"details"?: NonNullable<Json>,"id"?: string
                   }
                   Update: {
-                    "action"?: string,"actor_email"?: string | null,"created_at"?: string,"details"?: NonNullable<Json>,"id"?: string
+                    "action"?: string,"actor_email"?: string | null,"business_id"?: string | null,"created_at"?: string,"details"?: NonNullable<Json>,"id"?: string
                   }
                   Relationships: [
-                    
+                    {
+      foreignKeyName: "platform_activity_business_id_fkey"
+      columns: ["business_id"]
+isOneToOne: false
+      referencedRelation: "businesses"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"platform_settings": {
                   Row: {
-                    "billing_livemode": boolean,"id": boolean,"lock_takes_site_down": boolean,"lockout_days": number,"stripe_tax": boolean,"updated_at": string,"updated_by": string | null
+                    "alert_emails": (string)[],"billing_livemode": boolean,"contact_inbox": string,"google_sign_in": boolean | null,"id": boolean,"lead_assignees": (string)[] | null,"lock_takes_site_down": boolean,"lockout_days": number,"phone_verification": boolean,"stripe_tax": boolean,"support_email": string | null,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "billing_livemode"?: boolean,"id"?: boolean,"lock_takes_site_down"?: boolean,"lockout_days"?: number,"stripe_tax"?: boolean,"updated_at"?: string,"updated_by"?: string | null
+                    "alert_emails"?: (string)[],"billing_livemode"?: boolean,"contact_inbox": string,"google_sign_in"?: boolean | null,"id"?: boolean,"lead_assignees"?: (string)[] | null,"lock_takes_site_down"?: boolean,"lockout_days"?: number,"phone_verification"?: boolean,"stripe_tax"?: boolean,"support_email"?: string | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "billing_livemode"?: boolean,"id"?: boolean,"lock_takes_site_down"?: boolean,"lockout_days"?: number,"stripe_tax"?: boolean,"updated_at"?: string,"updated_by"?: string | null
+                    "alert_emails"?: (string)[],"billing_livemode"?: boolean,"contact_inbox"?: string,"google_sign_in"?: boolean | null,"id"?: boolean,"lead_assignees"?: (string)[] | null,"lock_takes_site_down"?: boolean,"lockout_days"?: number,"phone_verification"?: boolean,"stripe_tax"?: boolean,"support_email"?: string | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     
@@ -801,6 +821,9 @@ isOneToOne: false
               "business_id": string,"outcome": string,"role": string
             }[]
                            },
+"add_operator":
+{ Args: { "p_actor": string,"p_email": string }; Returns: boolean
+                           },
 "adjust_booking_price":
 { Args: { "p_adjust_cents": number,"p_audit": Json,"p_booking_id": string,"p_expected_status": string,"p_expected_version"?: number,"p_note": string,"p_payment": Json,"p_pricing": Json }; Returns: number
                            },
@@ -895,6 +918,9 @@ isOneToOne: false
               "business_id": string,"hostname": string
             }[]
                            },
+"operator_update_business":
+{ Args: { "p_actor": string,"p_business": string,"p_patch": Json }; Returns: Json
+                           },
 "record_card_payment":
 { Args: { "p": Json }; Returns: Json
                            },
@@ -903,6 +929,9 @@ isOneToOne: false
                            },
 "rederive_billing":
 { Args: Record<PropertyKey, never>; Returns: number
+                           },
+"remove_operator":
+{ Args: { "p_actor": string,"p_email": string }; Returns: boolean
                            },
 "reorder_catalog_categories":
 { Args: { "p_business_id": string,"p_ids": (string)[] }; Returns: number
@@ -950,6 +979,28 @@ isOneToOne: false
               "booking_id": string,"business_id": string,"due_cents": number,"payment_id": string,"payment_intent_id": string,"stripe_account_id": string,"unapplied_reason": string
             }[]
                            },
+"update_platform_settings":
+{ Args: { "p_actor": string,"p_patch": Json }; Returns: {
+              "alert_emails": (string)[],
+"billing_livemode": boolean,
+"contact_inbox": string,
+"google_sign_in": boolean | null,
+"id": boolean,
+"lead_assignees": (string)[] | null,
+"lock_takes_site_down": boolean,
+"lockout_days": number,
+"phone_verification": boolean,
+"stripe_tax": boolean,
+"support_email": string | null,
+"updated_at": string,
+"updated_by": string | null
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "platform_settings"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "update_team_member":
 { Args: { "p_business_id": string,"p_role": string,"p_user_id": string }; Returns: string
                            }

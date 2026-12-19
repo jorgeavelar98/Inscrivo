@@ -38,7 +38,8 @@ export async function fixedPrices(handle: StripeHandle, plan: FixedPlan): Promis
   return fixedPriceMemo(`${handle.config.livemode}:${plan}`, () => readFixedPrices(handle, plan))
 }
 
-async function readFixedPrices(handle: StripeHandle, plan: FixedPlan): Promise<FixedPrices | null> {
+/** The same, read from Stripe this moment (the marketing site's prices keep their own cache). */
+export async function readFixedPrices(handle: StripeHandle, plan: FixedPlan): Promise<FixedPrices | null> {
   const keys = PLAN_LOOKUP_KEYS[plan]
   const { data } = await handle.stripe.prices.list({ lookup_keys: [keys.monthly, keys.setup], active: true, limit: 10 })
   const monthly = data.find((p) => p.lookup_key === keys.monthly)

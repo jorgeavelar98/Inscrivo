@@ -1,5 +1,6 @@
 'use server'
 
+import { supportEmail } from '@/lib/platform/settings'
 import { z } from 'zod'
 import { requireBusinessAccess, type BusinessContext } from '@/lib/auth/access'
 import { getUser } from '@/lib/auth/session'
@@ -81,7 +82,8 @@ async function issueInvite(ctx: BusinessContext, email: string, inviteRole: Role
     text,
     businessName: business.name,
     // An operator's invite often goes to the business's own contact address, so replies go to support
-    replyTo: ctx.via === 'member' ? ctx.user.email : PLATFORM.email.support,
+    // An invite the person waits on never fails over its reply-to: the brand's address stands in
+    replyTo: ctx.via === 'member' ? ctx.user.email : await supportEmail().catch((error: unknown) => (console.error('[invite] support email', error), PLATFORM.email.support)),
   })
   await recordActivity(business.id, actorOf(ctx), 'team.invite', { email, role: inviteRole, emailed: sent })
   return { url, emailed: sent }

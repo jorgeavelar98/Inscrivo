@@ -96,7 +96,14 @@ async function makeBusiness() {
 const run = (slug: string, input: Record<string, unknown>) => runOperatorBillingAction(slug, input, OPS)
 const billing = async (id: string) => (await admin.from('business_billing').select('*').eq('business_id', id).single()).data!
 const offerOf = async (id: string) => (await admin.from('billing_offers').select('*').eq('business_id', id).maybeSingle()).data
-const log = async (id: string, action: string) => (await admin.from('business_activity').select('actor_email, via, details').eq('business_id', id).eq('action', action)).data ?? []
+/**
+ * The log entries of `action` about a business: an operator's own changes in the operator log
+ * (platform_activity, which the business's members can't read), billing events in the business's.
+ */
+const log = async (id: string, action: string) =>
+  action.startsWith('operator.') || action === 'business.settings'
+    ? (await admin.from('platform_activity').select('actor_email, details').eq('business_id', id).eq('action', action).order('created_at')).data ?? []
+    : (await admin.from('business_activity').select('actor_email, via, details').eq('business_id', id).eq('action', action)).data ?? []
 const post = (body: unknown) => POST(new Request('http://localhost/api/operator/billing', { method: 'POST', body: JSON.stringify(body) }) as never)
 
 beforeAll(async () => {
@@ -126,7 +133,9 @@ describe('the offer', () => {
     expect(await run(b.slug, { action: 'set_offer', offer: { plan: 'custom', monthlyCents: 3900, setupCents: null } })).toEqual({ ok: true })
     expect(await offerOf(b.id)).toMatchObject({ monthly_cents: 3900, setup_cents: null, version: 2 })
     expect(await log(b.id, 'operator.billing.offer')).toHaveLength(2)
-    expect((await log(b.id, 'operator.billing.offer'))[0]).toMatchObject({ actor_email: OPS, via: 'operator' })
+    expect((await log(b.id, 'operator.billing.offer'))[0]).toMatchObject({ actor_email: OPS })
+    // The business's own members read business_activity: nothing the operator did is there
+    expect((await admin.from('business_activity').select('id').eq('business_id', b.id).like('action', 'operator.%')).data).toEqual([])
     expect(await run(b.slug, { action: 'remove_offer' })).toEqual({ ok: true })
     expect(await offerOf(b.id)).toBeNull()
     expect((await billing(b.id)).billing_state).toBe('demo')
@@ -219,7 +228,12 @@ describe('the numbers', () => {
     expect((await billing(b.id)).locked_at).toBeNull()
     expect(await run(b.slug, { action: 'set_lockout_days', days: null })).toEqual({ ok: true })
     expect((await billing(b.id)).lockout_days).toBeNull()
-    expect((await log(b.id, 'operator.billing.lockout_days'))).toHaveLength(3)
+    // Each change logged with what it was and what it became, in the operator log
+    expect((await log(b.id, 'business.settings')).map((e) => e.details)).toEqual([
+      { lockout_days: { from: null, to: 5 } },
+      { lockout_days: { from: 5, to: 30 } },
+      { lockout_days: { from: 30, to: null } },
+    ])
     // Refused: not a whole number of days in range
     for (const days of [-1, 366, 1.5]) expect(await run(b.slug, { action: 'set_lockout_days', days })).toMatchObject({ ok: false, status: 400 })
   })
@@ -228,7 +242,7 @@ describe('the numbers', () => {
     const b = await makeBusiness()
     expect(await run(b.slug, { action: 'set_deposit_fee', bps: 150 })).toEqual({ ok: true })
     expect((await billing(b.id)).deposit_fee_bps).toBe(150)
-    expect(await log(b.id, 'operator.billing.deposit_fee_bps')).toEqual([{ actor_email: OPS, via: 'operator', details: { from: 0, to: 150 } }])
+    expect(await log(b.id, 'business.settings')).toEqual([{ actor_email: OPS, details: { deposit_fee_bps: { from: 0, to: 150 } } }])
     for (const bps of [-1, 2501, 1.5, 'x']) expect(await run(b.slug, { action: 'set_deposit_fee', bps })).toMatchObject({ ok: false, status: 400 })
     expect((await billing(b.id)).deposit_fee_bps).toBe(150)
     for (const value of [true, false, null]) {
@@ -389,7 +403,7 @@ describe('the routes', () => {
     expect(res.status).toBe(200)
     expect((await admin.from('platform_settings').select('lockout_days, lock_takes_site_down').single()).data).toEqual({ lockout_days: 7, lock_takes_site_down: true })
     const { data } = await admin.from('platform_activity').select('actor_email, action, details').eq('actor_email', OPS).order('created_at', { ascending: false }).limit(1)
-    expect(data![0]).toMatchObject({ action: 'platform.settings', details: { lockoutDays: { from: 14, to: 7 }, lockTakesSiteDown: { from: false, to: true } } })
+    expect(data![0]).toMatchObject({ action: 'platform.settings', details: { lockout_days: { from: 14, to: 7 }, lock_takes_site_down: { from: false, to: true } } })
     for (const body of [{ lockoutDays: -1 }, { lockoutDays: 1000 }, { lockTakesSiteDown: 'yes' }, { surprise: 1 }]) expect((await patch(body)).status).toBe(400)
     // Nothing changed: nothing logged
     const before = (await admin.from('platform_activity').select('id', { count: 'exact', head: true }).eq('actor_email', OPS)).count

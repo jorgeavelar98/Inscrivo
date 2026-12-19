@@ -44,8 +44,9 @@ export async function loadFeed(token: string): Promise<LiveFeed | null> {
   if (error) throw new Error(`load feed: ${error.message}`)
   if (!data) return null
   const business = await loadBusiness(data.business_id)
-  // A locked business (unpaid subscription) shows no feed either, as when suspended
-  if (!business || business.status === 'suspended' || isLocked(business.billing)) return null
+  // A locked business (unpaid subscription) shows no feed either, as when suspended, nor one whose
+  // plan or override takes booking away
+  if (!business || business.status === 'suspended' || isLocked(business.billing) || !business.grants.booking) return null
   let staff: LiveFeed['staff'] = null
   if (data.staff_id) {
     const { data: s } = await db.from('staff').select('id, name, is_active').eq('id', data.staff_id).eq('business_id', business.id).maybeSingle()

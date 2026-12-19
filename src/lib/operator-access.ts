@@ -1,13 +1,13 @@
 /**
  * Who may open the operator console (/ops). Pure, so it is unit-tested without a session:
- * src/lib/operator-auth.ts feeds it the verified Supabase user and OPERATOR_EMAILS.
+ * src/lib/operator-auth.ts feeds it the verified Supabase user, OPERATOR_EMAILS and public.operators.
  */
 
 export const OPS_HOME = '/ops'
 export const OPS_LOGIN_PATH = '/ops/login'
 
 /**
- * OPERATOR_EMAILS as a set of lowercase addresses: comma-separated, trimmed, case-insensitive.
+ * OPERATOR_EMAILS (the permanent operators) as a set of lowercase addresses: comma-separated, trimmed, case-insensitive.
  * An empty or unset value gives an empty set, so nobody gets in.
  */
 export function parseOperatorEmails(raw: string | null | undefined): ReadonlySet<string> {
@@ -23,16 +23,68 @@ export function parseOperatorEmails(raw: string | null | undefined): ReadonlySet
 export type OperatorCandidate = { email?: string | null; email_confirmed_at?: string | null }
 
 export type OperatorAccess =
-  | { status: 'operator'; email: string }
+  /** `root`: on OPERATOR_EMAILS, a permanent operator who may add and remove the others */
+  | { status: 'operator'; email: string; root: boolean }
   | { status: 'signed_out' }
   /** Signed in, but without a confirmed email on the allow-list */
   | { status: 'forbidden'; email: string | null }
 
-export function operatorAccess(user: OperatorCandidate | null, allowed: ReadonlySet<string>): OperatorAccess {
+/** The candidate's address, lowercase and trimmed, when it is confirmed; else null. */
+function confirmedEmail(user: OperatorCandidate): string | null {
+  const email = user.email?.trim().toLowerCase() || null
+  return email && user.email_confirmed_at ? email : null
+}
+
+/**
+ * Who may open the console: a confirmed email among the permanent operators (`roots`,
+ * OPERATOR_EMAILS) or the ones added from /ops (`added`, public.operators).
+ */
+export function operatorAccess(user: OperatorCandidate | null, roots: ReadonlySet<string>, added: ReadonlySet<string> = new Set()): OperatorAccess {
   if (!user) return { status: 'signed_out' }
   const email = user.email?.trim().toLowerCase() || null
-  if (!email || !user.email_confirmed_at || !allowed.has(email)) return { status: 'forbidden', email }
-  return { status: 'operator', email }
+  const confirmed = confirmedEmail(user)
+  if (confirmed && roots.has(confirmed)) return { status: 'operator', email: confirmed, root: true }
+  if (confirmed && added.has(confirmed)) return { status: 'operator', email: confirmed, root: false }
+  return { status: 'forbidden', email }
+}
+
+/**
+ * The address to look up among the added operators, or null when that can't change the answer
+ * (signed out, unconfirmed, or already a permanent operator): so a member's dashboard request
+ * never asks the operators table.
+ */
+export function operatorLookupFor(user: OperatorCandidate | null, roots: ReadonlySet<string>): string | null {
+  const email = user ? confirmedEmail(user) : null
+  return email && !roots.has(email) ? email : null
+}
+
+/** An address as public.operators keeps it (lowercase, trimmed), or null when it isn't one. */
+export function normalizeOperatorEmail(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null
+  const email = raw.trim().toLowerCase()
+  return email.length <= 254 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? email : null
+}
+
+export type OperatorChangeRefusal = 'not_root' | 'invalid_email' | 'permanent' | 'already_operator' | 'not_operator'
+
+/**
+ * Whether `actor` may add or remove `email` as an operator. Only a permanent operator changes the
+ * list, and never a permanent one (they live in OPERATOR_EMAILS), so nobody can lock every
+ * operator out from /ops.
+ */
+export function operatorChangeRefusal(
+  change: { kind: 'add' | 'remove'; email: unknown },
+  actor: { root: boolean },
+  roots: ReadonlySet<string>,
+  added: ReadonlySet<string>,
+): OperatorChangeRefusal | null {
+  if (!actor.root) return 'not_root'
+  const email = normalizeOperatorEmail(change.email)
+  if (!email) return 'invalid_email'
+  if (roots.has(email)) return 'permanent'
+  if (change.kind === 'add' && added.has(email)) return 'already_operator'
+  if (change.kind === 'remove' && !added.has(email)) return 'not_operator'
+  return null
 }
 
 export function isOpsPath(path: string): boolean {

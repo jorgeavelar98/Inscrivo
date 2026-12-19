@@ -10,7 +10,7 @@ import { mediaUrl } from '@/lib/media'
 import { renderEmail } from '@/lib/email/render'
 import { sendEmail } from '@/lib/email/send'
 import { sendSms } from '@/lib/notifications/sms'
-import { env } from '@/lib/env'
+import { phoneVerificationEnabled } from '@/lib/platform/settings'
 import { fmt } from '@/lib/i18n/locale'
 import { getLocale, getMessages } from '@/lib/i18n/server'
 import { generateToken, hashToken } from '@/lib/tokens'
@@ -57,7 +57,8 @@ const sendSchema = z.object({ businessId }).and(destinationSchema)
 export async function sendBookingCode(input: unknown) {
   return runAction<{ masked: string } | { problem: CodeProblem }>(async () => {
     const { businessId: bizId, channel, destination } = parseInput(sendSchema, input)
-    if (channel === 'sms' && !env.phoneOtpEnabled()) throw new ActionError('not_available')
+    // Read past the cache: an operator who turned SMS codes off stops them at once
+    if (channel === 'sms' && !(await phoneVerificationEnabled({ fresh: true }))) throw new ActionError('not_available')
     const business = await requireBusiness(bizId)
     const admin = createAdminClient()
     const now = new Date()

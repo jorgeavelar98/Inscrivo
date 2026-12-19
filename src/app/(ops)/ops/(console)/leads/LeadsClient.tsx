@@ -51,7 +51,7 @@ export default function LeadsClient({
   locations: string[]
   /** Everyone leads can be filtered by */
   assigneeOptions: string[]
-  /** Everyone leads can be assigned to (OPERATOR_ASSIGNEES); empty hides assignment */
+  /** Everyone leads can be assigned to (the lead assignees set in /ops, else OPERATOR_ASSIGNEES); empty hides assignment */
   assignees: string[]
   /** YYYY-MM-DD in the operators' time zone, from the server so it matches the "due" filter */
   today: string

@@ -2,10 +2,10 @@ import { type NextRequest } from 'next/server'
 import { ZodError } from 'zod'
 import { readOperatorJson } from '@/lib/operator-api'
 import { getOperatorAccess } from '@/lib/operator-auth'
-import { updatePlatformSettings } from '@/lib/platform/settings'
+import { PlatformSettingRefused, updatePlatformSettings } from '@/lib/platform/settings'
 import { syncLocks } from '@/lib/billing/tick'
 
-/** Changes the platform's operator switches (lockout days, lock takes site down, Stripe Tax, billing mode); each change is logged. */
+/** Changes the platform's operator switches (src/lib/platform/settings.ts); each change is logged with it. */
 export async function PATCH(request: NextRequest) {
   const parsed = await readOperatorJson(request)
   if ('error' in parsed) return parsed.error
@@ -23,6 +23,7 @@ export async function PATCH(request: NextRequest) {
     await syncLocks()
     return Response.json({ ok: true, settings })
   } catch (error) {
+    if (error instanceof PlatformSettingRefused) return Response.json({ error: error.code }, { status: 409 })
     if (error instanceof ZodError) return Response.json({ error: error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ') }, { status: 400 })
     throw error
   }

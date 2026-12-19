@@ -4,9 +4,11 @@ import { useState } from "react";
 import { useTranslation } from "@/lib/i18n/provider";
 import { Reveal } from "@/components/marketing/Reveal";
 import { SectionHeading } from "@/components/marketing/SectionHeading";
+import { answerWithPrices, type PublicPrices } from "@/lib/billing/public-prices";
 
-export function Faq() {
-  const { t } = useTranslation();
+/** The FAQ; the answer about cost quotes Stripe's prices, or names none when they can't be read. */
+export function Faq({ prices }: { prices: PublicPrices | null }) {
+  const { t, locale } = useTranslation();
   const [openIndex, setOpenIndex] = useState<number | null>(0);
 
   return (
@@ -54,7 +56,7 @@ export function Faq() {
                 >
                   <div className="overflow-hidden">
                     <p className="px-6 pb-5 leading-relaxed text-muted">
-                      {item.answer}
+                      {answerWithPrices(item, prices, locale)}
                     </p>
                   </div>
                 </div>

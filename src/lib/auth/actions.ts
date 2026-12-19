@@ -1,5 +1,6 @@
 'use server'
 
+import { googleSignInEnabled } from '@/lib/platform/settings'
 import { z } from 'zod'
 import { redirect } from 'next/navigation'
 import { headers } from 'next/headers'
@@ -47,7 +48,13 @@ export async function verifySignInCode(input: unknown) {
   })
 }
 
+/**
+ * Owner sign-in with Google. Refused while the operator's switch hides the button
+ * (platform_settings.google_sign_in), so turning it off isn't only cosmetic; Supabase's own
+ * Google provider is never touched from here.
+ */
 export async function signInWithGoogle(next = '/') {
+  if (!(await googleSignInEnabled({ fresh: true }))) redirect(`/login?error=oauth`)
   const supabase = await createClient()
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',

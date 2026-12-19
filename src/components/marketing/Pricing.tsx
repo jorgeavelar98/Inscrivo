@@ -4,14 +4,15 @@ import { useTranslation } from "@/lib/i18n/provider";
 import { Reveal } from "@/components/marketing/Reveal";
 import { CtaButton } from "@/components/marketing/CtaButton";
 import { SectionHeading } from "@/components/marketing/SectionHeading";
+import { planPriceText, type PublicPrices } from "@/lib/billing/public-prices";
 
 /**
- * The three public plans (Basic, Standard, Pro). Their prices are copy in src/lib/translations.ts
- * and must match the live Stripe prices the billing code charges (lookup keys in
- * src/lib/billing/plans.ts). Custom plans are offered in person, so only the fine print mentions them.
+ * The three public plans (Basic, Standard, Pro). Their prices are Stripe's (src/lib/billing/catalog.ts,
+ * the lookup keys the checkout charges); when they can't be read, each card says to ask instead.
+ * Custom plans are offered in person, so only the fine print mentions them.
  */
-export function Pricing() {
-  const { t } = useTranslation();
+export function Pricing({ prices }: { prices: PublicPrices | null }) {
+  const { t, locale } = useTranslation();
 
   return (
     <section id="pricing" className="bg-primary py-20 text-white lg:py-28">
@@ -42,16 +43,10 @@ export function Pricing() {
                     )}
                   </div>
                   <p className="mt-3 text-pretty text-sm text-muted lg:min-h-10">{plan.tagline}</p>
-                  <div className="mt-4 flex flex-wrap items-end justify-center gap-x-2 gap-y-1">
-                    <span className="text-5xl font-extrabold text-primary">
-                      {plan.setupPrice}
-                    </span>
-                    <span className="mb-1.5 text-muted">{t.pricing.setupLabel}</span>
-                  </div>
-                  <p className="mt-2 text-lg text-primary">
-                    <span className="font-bold">{plan.monthlyPrice}</span>{" "}
-                    <span className="text-muted">{t.pricing.monthlyLabel}</span>
-                  </p>
+                  <PlanPrice
+                    price={planPriceText(prices, plan.plan, locale)}
+                    labels={t.pricing}
+                  />
                 </div>
 
                 <div className="flex flex-1 flex-col px-8 py-8">
@@ -96,5 +91,45 @@ export function Pricing() {
         </p>
       </div>
     </section>
+  );
+}
+
+/** A card's price: the setup fee large and the monthly fee under it, or "ask us" when Stripe's prices can't be read. */
+function PlanPrice({
+  price,
+  labels,
+}: {
+  price: { monthly: string; setup: string | null } | null;
+  labels: { setupLabel: string; monthlyLabel: string; askLabel: string; noSetupLabel: string };
+}) {
+  if (!price) {
+    return (
+      <p data-testid="plan-price" className="mt-4 text-2xl font-extrabold text-primary lg:min-h-[5.5rem] lg:content-center">
+        {labels.askLabel}
+      </p>
+    );
+  }
+  if (!price.setup) {
+    return (
+      <div data-testid="plan-price">
+        <div className="mt-4 flex flex-wrap items-end justify-center gap-x-2 gap-y-1">
+          <span className="text-5xl font-extrabold text-primary">{price.monthly}</span>
+          <span className="mb-1.5 text-muted">{labels.monthlyLabel}</span>
+        </div>
+        <p className="mt-2 text-lg text-muted">{labels.noSetupLabel}</p>
+      </div>
+    );
+  }
+  return (
+    <div data-testid="plan-price">
+      <div className="mt-4 flex flex-wrap items-end justify-center gap-x-2 gap-y-1">
+        <span className="text-5xl font-extrabold text-primary">{price.setup}</span>
+        <span className="mb-1.5 text-muted">{labels.setupLabel}</span>
+      </div>
+      <p className="mt-2 text-lg text-primary">
+        <span className="font-bold">{price.monthly}</span>{" "}
+        <span className="text-muted">{labels.monthlyLabel}</span>
+      </p>
+    </div>
   );
 }

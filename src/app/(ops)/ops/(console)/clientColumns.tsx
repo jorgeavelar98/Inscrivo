@@ -157,7 +157,7 @@ export const CLIENT_COLUMNS: Column<Client, ClientState>[] = [
           </div>
         )}
         {client.deposit_fee_bps > 0 && <div className="mt-1 text-xs text-muted">{client.deposit_fee_bps / 100}% deposit fee</div>}
-        <a href={`/ops/billing/${client.slug}`} className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-accent-dark transition-colors hover:text-primary">
+        <a href={`/ops/clients/${client.slug}`} className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-accent-dark transition-colors hover:text-primary">
           Billing
           <Icon name="arrowRight" className="h-3 w-3" />
         </a>

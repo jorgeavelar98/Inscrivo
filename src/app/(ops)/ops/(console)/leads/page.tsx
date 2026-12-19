@@ -25,8 +25,8 @@ export default async function LeadsPage({
   ])
   if ('outOfRange' in page) redirect(`/ops/leads${toLeadsQueryString({ ...filters, page: 1 })}`)
 
-  const assignees = getAssignees()
-  // Filter by anyone leads are assigned to, including names since removed from OPERATOR_ASSIGNEES
+  const assignees = await getAssignees()
+  // Filter by anyone leads are assigned to, including names since removed from the assignees
   const assigneeOptions = Array.from(new Set([...assignees, ...facets.assignees]))
 
   return (

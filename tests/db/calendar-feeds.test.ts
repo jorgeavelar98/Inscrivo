@@ -145,6 +145,23 @@ describe('calendar feeds', () => {
     expect(await turnOffFeed({ businessId: SEED.businessId, feedId: business[0].id })).toMatchObject({ ok: false, error: 'changed' })
   })
 
+  it('an operator turning booking off for the business stops its feed, and turning it back on serves it again', async () => {
+    const url = await makeFeed(null)
+    expect((await fetchFeed(url)).status).toBe(200)
+    const set = async (booking: boolean | null) => {
+      const { error } = await admin.rpc('operator_update_business', { p_business: SEED.businessId, p_patch: { entitlements: { booking } }, p_actor: 'feeds-test@example.com' })
+      if (error) throw new Error(error.message)
+    }
+    try {
+      await set(false)
+      expect((await fetchFeed(url)).status).toBe(404)
+    } finally {
+      await set(null)
+      await admin.from('platform_activity').delete().eq('actor_email', 'feeds-test@example.com')
+    }
+    expect((await fetchFeed(url)).status).toBe(200)
+  })
+
   it('answers 404 to anything but a live token', async () => {
     for (const file of ['nope.ics', `${'a'.repeat(43)}.ics`, `${'a'.repeat(43)}`, '../x.ics']) {
       expect((await fetchFeed(`http://app.localhost:3000/api/calendar/${file}`)).status).toBe(404)

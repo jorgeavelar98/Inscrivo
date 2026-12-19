@@ -8,7 +8,7 @@ import { signedInCustomer } from '@/lib/booking/customer'
 import { customerAccountRows } from '@/lib/booking/account'
 import { accountSections, type AccountEntry } from '@/lib/booking/account-list'
 import { cardAcceptanceCached } from '@/lib/payments/deposit'
-import { env } from '@/lib/env'
+import { phoneVerificationEnabled } from '@/lib/platform/settings'
 import { fmt, type Locale } from '@/lib/i18n/locale'
 import type { Messages } from '@/lib/i18n/messages'
 import { formatMoney } from '@/lib/money'
@@ -42,7 +42,7 @@ export default async function AccountPage({ params }: PageProps<'/s/[tenant]/acc
     return (
       <div className="mx-auto w-full max-w-xl px-4 py-12 sm:px-6">
         <h1 className="font-heading text-3xl font-bold">{title}</h1>
-        <AccountSignIn businessId={business.id} phoneEnabled={env.phoneOtpEnabled()} />
+        <AccountSignIn businessId={business.id} phoneEnabled={await phoneVerificationEnabled()} />
       </div>
     )
   }

@@ -132,7 +132,7 @@ export function leadColumns({ assignees, today }: { assignees: string[]; today: 
       header: 'Assigned',
       show: assignees.length > 0,
       cell: (_lead, { shown, save }) => {
-        // A name no longer in OPERATOR_ASSIGNEES still shows rather than appearing unassigned
+        // A name no longer among the assignees still shows rather than appearing unassigned
         const choices =
           shown.assigned_to && !assignees.includes(shown.assigned_to) ? [...assignees, shown.assigned_to] : assignees
         return (
