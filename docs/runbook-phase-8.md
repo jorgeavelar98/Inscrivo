@@ -49,6 +49,8 @@ Do this only after Phase 8 works live for at least one paying business and the o
 - **Check:** Unsigned `POST` answers `400`; a test delivery answers 200.
 - **Undo:** Disable the endpoint; remove the variable.
 
+**Done 2026-12-18 (B1–B3):** lookup keys set on the 4 live Basic/Standard prices; portal configuration `bpc_1UoBA825az0Y8BLQ3zHezL9n`; billing webhook `we_1UoBA925az0Y8BLQCbsA70yb`; `STRIPE_WEBHOOK_SECRET` in Production, redeployed, checks passed. Part A: A2–A4 done the same day (Connect webhook `we_1Uo7IB25az0Y8BLQ16OZb7ZU`, account events destination `ed_61VxVFXNDPhqShJM616UhweF0HSQCBNSV05IiROtMXNY`), A1 done by the user; A5 waits for a business to connect.
+
 ### B4. Retire v1
 Each of these is its own approval.
 1. Deactivate the one active v1 payment link. Check: the link URL shows "no longer active". Undo: reactivate it.

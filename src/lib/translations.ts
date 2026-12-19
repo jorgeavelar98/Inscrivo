@@ -40,6 +40,19 @@ interface Feature {
   imageAlt: string;
 }
 
+/** One plan card. Prices match the live Stripe prices (lookup keys in src/lib/billing/plans.ts). */
+interface PricingPlan {
+  name: string;
+  tagline: string;
+  setupPrice: string;
+  monthlyPrice: string;
+  /** Shown above the list: "What's included", or "Everything in Basic, plus:" */
+  includedHeading: string;
+  included: string[];
+  /** The plan most businesses pick, shown with the popular label */
+  popular?: boolean;
+}
+
 interface FaqItem {
   question: string;
   answer: string;
@@ -82,13 +95,10 @@ interface Translation {
   pricing: {
     heading: string;
     subheading: string;
-    planName: string;
-    setupPrice: string;
     setupLabel: string;
-    monthlyPrice: string;
     monthlyLabel: string;
-    includedHeading: string;
-    included: string[];
+    popularLabel: string;
+    plans: PricingPlan[];
     cta: string;
     fineprint: string;
   };
@@ -225,27 +235,60 @@ const en: Translation = {
   },
   pricing: {
     heading: "Simple, honest pricing",
-    subheading: "One plan. Everything included. No surprises.",
-    planName: "Standard",
-    setupPrice: "$699",
+    subheading: "Pick the plan that fits your business. No surprises.",
     setupLabel: "one-time setup",
-    monthlyPrice: "$99",
-    monthlyLabel: "/ month — hosting + unlimited content updates",
-    includedHeading: "What's included",
-    included: [
-      "Custom-designed website (home, menu, gallery, hours, location, contact)",
-      "Unlimited update requests — we make the changes for you within 48 hours",
-      "Owner dashboard — update content, hours, photos, and text yourself, anytime",
-      "Mobile-optimized and fast",
-      "Photo gallery + content management",
-      "Click-to-call, directions, and online-ordering / reservation links",
-      "Custom domain support",
-      "Page-view analytics",
-      "Ongoing hosting and support",
+    monthlyLabel: "/ month",
+    popularLabel: "Most popular",
+    plans: [
+      {
+        name: "Basic",
+        tagline: "A professional website, hosted and kept up to date for you.",
+        setupPrice: "$399",
+        monthlyPrice: "$69",
+        includedHeading: "What's included",
+        included: [
+          "Custom-designed website (home, menu, gallery, hours, location, contact)",
+          "Unlimited update requests — we make the changes for you within 48 hours",
+          "Owner dashboard — update content, hours, photos, and text yourself, anytime",
+          "Mobile-optimized and fast",
+          "Click-to-call, directions, and ordering / reservation links",
+          "Custom domain support",
+          "Page-view analytics",
+          "Ongoing hosting and support",
+        ],
+      },
+      {
+        name: "Standard",
+        tagline: "Your website, plus online booking and preorders.",
+        setupPrice: "$699",
+        monthlyPrice: "$99",
+        includedHeading: "Everything in Basic, plus:",
+        included: [
+          "Online booking for your services",
+          "Preorders for pickup",
+          "Card deposits, paid straight to your own Stripe account",
+          "Confirmation and reminder emails, sent automatically",
+          "Customers can reschedule or cancel on their own",
+          "Bookings in your phone's calendar",
+        ],
+        popular: true,
+      },
+      {
+        name: "Pro",
+        tagline: "For businesses that want us one step away.",
+        setupPrice: "$1,199",
+        monthlyPrice: "$199",
+        includedHeading: "Everything in Standard, plus:",
+        included: [
+          "Priority support — same-day replies, first in line for changes",
+          "Custom features built for your business",
+          "No \"Powered by\" badge on your site",
+        ],
+      },
     ],
     cta: "Get started",
     fineprint:
-      "$699 one-time setup, then $99/month. Cancel anytime. No long-term contract.",
+      "One-time setup, then billed monthly. No long-term contract. Need something different? Ask us about a custom plan.",
   },
   faq: {
     heading: "Questions, answered",
@@ -284,7 +327,7 @@ const en: Translation = {
       {
         question: "What does it cost?",
         answer:
-          "One simple plan: $699 one-time setup and $99 a month for hosting plus unlimited content updates. No per-change fees, no long-term contract — cancel anytime.",
+          "Three plans. Basic is $399 to set up and $69 a month for your website, hosting and unlimited content updates. Standard is $699 and $99 a month and adds online booking, preorders and card deposits. Pro is $1,199 and $199 a month and adds priority support and custom features. No per-change fees and no long-term contract. Need something in between? We'll put together a custom plan.",
       },
     ],
   },
@@ -427,27 +470,60 @@ const es: Translation = {
   },
   pricing: {
     heading: "Precio sencillo y honesto",
-    subheading: "Un solo plan. Todo incluido. Sin sorpresas.",
-    planName: "Estándar",
-    setupPrice: "$699",
+    subheading: "Elige el plan que le queda a tu negocio. Sin sorpresas.",
     setupLabel: "pago único de instalación",
-    monthlyPrice: "$99",
-    monthlyLabel: "/ mes — alojamiento + actualizaciones de contenido ilimitadas",
-    includedHeading: "Qué incluye",
-    included: [
-      "Sitio web con diseño personalizado (inicio, menú, galería, horarios, ubicación, contacto)",
-      "Solicitudes de actualización ilimitadas — hacemos los cambios por ti en 48 horas",
-      "Panel de dueño: actualiza tú mismo el contenido, horarios, fotos y textos cuando quieras",
-      "Optimizado para celular y muy rápido",
-      "Galería de fotos + administración de contenido",
-      "Botón para llamar, cómo llegar y enlaces de pedidos / reservaciones en línea",
-      "Compatible con dominio propio",
-      "Estadísticas de visitas",
-      "Alojamiento y soporte continuos",
+    monthlyLabel: "/ mes",
+    popularLabel: "El más elegido",
+    plans: [
+      {
+        name: "Básico",
+        tagline: "Un sitio web profesional, alojado y al día, sin que tengas que hacer nada.",
+        setupPrice: "$399",
+        monthlyPrice: "$69",
+        includedHeading: "Qué incluye",
+        included: [
+          "Sitio web con diseño personalizado (inicio, menú, galería, horarios, ubicación, contacto)",
+          "Solicitudes de actualización ilimitadas — hacemos los cambios por ti en 48 horas",
+          "Panel de dueño: actualiza tú mismo el contenido, horarios, fotos y textos cuando quieras",
+          "Optimizado para celular y muy rápido",
+          "Botón para llamar, cómo llegar y enlaces de pedidos / reservaciones",
+          "Compatible con dominio propio",
+          "Estadísticas de visitas",
+          "Alojamiento y soporte continuos",
+        ],
+      },
+      {
+        name: "Estándar",
+        tagline: "Tu sitio web, más reservas y pedidos anticipados en línea.",
+        setupPrice: "$699",
+        monthlyPrice: "$99",
+        includedHeading: "Todo lo del Básico, más:",
+        included: [
+          "Reservas en línea para tus servicios",
+          "Pedidos anticipados para recoger",
+          "Depósitos con tarjeta, directo a tu propia cuenta de Stripe",
+          "Correos de confirmación y recordatorio, enviados automáticamente",
+          "Tus clientes pueden cambiar o cancelar su cita por su cuenta",
+          "Tus reservas en el calendario de tu celular",
+        ],
+        popular: true,
+      },
+      {
+        name: "Pro",
+        tagline: "Para negocios que nos quieren a un mensaje de distancia.",
+        setupPrice: "$1,199",
+        monthlyPrice: "$199",
+        includedHeading: "Todo lo del Estándar, más:",
+        included: [
+          "Soporte prioritario: respuesta el mismo día y primeros en la fila para cambios",
+          "Funciones a la medida de tu negocio",
+          "Sin la insignia \"Powered by\" en tu sitio",
+        ],
+      },
     ],
     cta: "Empezar",
     fineprint:
-      "$699 de instalación una sola vez, luego $99 al mes. Cancela cuando quieras. Sin contrato a largo plazo.",
+      "Instalación de un solo pago y después un cobro mensual. Sin contrato a largo plazo. ¿Necesitas algo distinto? Pregúntanos por un plan a la medida.",
   },
   faq: {
     heading: "Resolvemos tus dudas",
@@ -486,7 +562,7 @@ const es: Translation = {
       {
         question: "¿Cuánto cuesta?",
         answer:
-          "Un solo plan sencillo: $699 de instalación una sola vez y $99 al mes por alojamiento más actualizaciones de contenido ilimitadas. Sin cobros por cada cambio y sin contrato a largo plazo; cancela cuando quieras.",
+          "Tres planes. El Básico cuesta $399 de instalación y $69 al mes por tu sitio web, alojamiento y actualizaciones de contenido ilimitadas. El Estándar cuesta $699 y $99 al mes y suma reservas en línea, pedidos anticipados y depósitos con tarjeta. El Pro cuesta $1,199 y $199 al mes y suma soporte prioritario y funciones a la medida. Sin cobros por cada cambio y sin contrato a largo plazo. ¿Necesitas algo intermedio? Armamos un plan a la medida.",
       },
     ],
   },
